@@ -24,34 +24,23 @@ Use only supplied active account and category IDs. If a reference cannot be reso
 For receipts: distinguish subtotal from total paid. Prefer the final amount actually paid/charged. Do not infer account from card digits.
 Return structured output matching the provided schema. Do not include prose outside the schema.`;
 
+function _geminiConfig() {
+  if (typeof Config !== 'undefined') return Config;
+  return require('./Config.js').Config;
+}
+
 class GeminiClient {
   constructor(apiKey = null, model = null) {
     this._apiKey = apiKey;
-    this._model = model || 'gemini-2.5-flash-lite';
+    this._model = model || null; // null -> Script Property GEMINI_MODEL or default
   }
 
   getApiKey() {
-    if (this._apiKey) return this._apiKey;
-    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties) {
-      const key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
-      if (key) return key;
-    }
-    if (typeof process !== 'undefined' && process.env && process.env.GEMINI_API_KEY) {
-      return process.env.GEMINI_API_KEY;
-    }
-    throw new Error('GEMINI_API_KEY is not configured in Script Properties or environment.');
+    return this._apiKey || _geminiConfig().require('GEMINI_API_KEY');
   }
 
   getModel() {
-    if (this._model) return this._model;
-    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties) {
-      const m = PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL');
-      if (m) return m;
-    }
-    if (typeof process !== 'undefined' && process.env && process.env.GEMINI_MODEL) {
-      return process.env.GEMINI_MODEL;
-    }
-    return 'gemini-2.5-flash-lite';
+    return this._model || _geminiConfig().get('GEMINI_MODEL');
   }
 
   /**
@@ -132,57 +121,79 @@ class GeminiClient {
   }
 
   /**
-   * Helper to execute HTTP POST to Gemini API with retry for transient errors (503/429)
+   * Helper to execute HTTP POST to Gemini API with model fallback and retry for transient errors
    */
-  _callApi(requestBody, maxRetries = 2) {
+  _callApi(requestBody, maxRetries = 1, timeBudgetMs = 18000) {
+    // The gateway gives Apps Script ~25s in total. Stop trying fallback models once the
+    // budget is spent so the user gets an error reply instead of no reply at all.
+    const startedAt = Date.now();
     const apiKey = this.getApiKey();
-    const model = this.getModel();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-    const payloadStr = JSON.stringify(requestBody);
+    const primaryModel = this.getModel();
+    const candidateModels = [
+      primaryModel,
+      'gemini-3.1-flash-lite',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3-flash-preview'
+    ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
     let lastError = null;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        if (typeof UrlFetchApp !== 'undefined' && UrlFetchApp.fetch) {
-          const response = UrlFetchApp.fetch(url, {
-            method: 'post',
-            contentType: 'application/json',
-            payload: payloadStr,
-            muteHttpExceptions: true
-          });
-          const code = response.getResponseCode();
-          const body = response.getContentText();
-          if (code === 200) {
-            return JSON.parse(body);
+    for (const model of candidateModels) {
+      if (Date.now() - startedAt > timeBudgetMs) {
+        lastError = lastError || new Error('Gemini timeout');
+        break;
+      }
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const payloadStr = JSON.stringify(requestBody);
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          if (typeof UrlFetchApp !== 'undefined' && UrlFetchApp.fetch) {
+            const response = UrlFetchApp.fetch(url, {
+              method: 'post',
+              contentType: 'application/json',
+              payload: payloadStr,
+              muteHttpExceptions: true
+            });
+            const code = response.getResponseCode();
+            const body = response.getContentText();
+            if (code === 200) {
+              return JSON.parse(body);
+            }
+            if ((code === 503 || code === 429) && attempt < maxRetries && Date.now() - startedAt < timeBudgetMs) {
+              Utilities.sleep(1000 * (attempt + 1));
+              continue;
+            }
+            lastError = new Error(`Gemini API error (${model} HTTP ${code}): ${body}`);
+            // Quota/overload on this model -> try next candidate model
+            break;
+          } else {
+            // Node.js environment fallback using stdin for large JSON payload
+            const { execSync } = require('child_process');
+            const stdout = execSync(`curl -s -X POST -H "Content-Type: application/json" --data-binary @- "${url}"`, {
+              input: payloadStr,
+              encoding: 'utf-8',
+              maxBuffer: 10 * 1024 * 1024,
+              timeout: 20000
+            });
+            const parsed = JSON.parse(stdout);
+            if (!parsed.error) {
+              return parsed;
+            }
+            if ((parsed.error.code === 503 || parsed.error.code === 429) && attempt < maxRetries) {
+              const { execSync: sleepSync } = require('child_process');
+              sleepSync(`sleep ${1.0 * (attempt + 1)}`);
+              continue;
+            }
+            lastError = new Error(`Gemini API error (${model}): ${JSON.stringify(parsed.error)}`);
+            break;
           }
-          if ((code === 503 || code === 429) && attempt < maxRetries) {
-            Utilities.sleep(1500 * (attempt + 1));
-            continue;
-          }
-          throw new Error(`Gemini API error (HTTP ${code}): ${body}`);
-        } else {
-          // Node.js environment
-          const { execSync } = require('child_process');
-          const curlCmd = `curl -s -X POST -H "Content-Type: application/json" -d ${JSON.stringify(payloadStr)} "${url}"`;
-          const stdout = execSync(curlCmd, { encoding: 'utf-8', maxBuffer: 10 * 1024 * 1024 });
-          const parsed = JSON.parse(stdout);
-          if (!parsed.error) {
-            return parsed;
-          }
-          if ((parsed.error.code === 503 || parsed.error.code === 429) && attempt < maxRetries) {
-            const { execSync: sleepSync } = require('child_process');
-            sleepSync(`sleep ${1.5 * (attempt + 1)}`);
-            continue;
-          }
-          throw new Error(`Gemini API error: ${JSON.stringify(parsed.error)}`);
+        } catch (err) {
+          lastError = err;
         }
-      } catch (err) {
-        lastError = err;
-        if (attempt >= maxRetries) throw err;
       }
     }
-    throw lastError;
+    throw lastError || new Error('Gagal menghubungi Gemini API setelah mencoba semua model alternatif.');
   }
 
   /**

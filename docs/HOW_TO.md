@@ -1,0 +1,363 @@
+# Panduan Operasional Suis Finance Tracker
+
+Panduan ini menjelaskan cara menyiapkan, mengonfigurasi, men-deploy, dan memperbaiki Suis Finance Tracker. Semua perintah dijalankan dari terminal di folder project.
+
+Daftar isi:
+
+1. [Di mana konfigurasi disimpan](#1-di-mana-konfigurasi-disimpan)
+2. [Persiapan sekali saja](#2-persiapan-sekali-saja)
+3. [Konfigurasi](#3-konfigurasi)
+4. [Deploy](#4-deploy)
+5. [Versioning dan rollback](#5-versioning-dan-rollback)
+6. [Menjalankan tes](#6-menjalankan-tes)
+7. [Setup Slack](#7-setup-slack)
+8. [Setup Telegram (opsional)](#8-setup-telegram-opsional)
+9. [Dashboard](#9-dashboard)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Mengganti secret](#11-mengganti-secret)
+12. [Biaya](#12-biaya)
+
+---
+
+## 1. Di mana konfigurasi disimpan
+
+Konfigurasi tersebar di tiga tempat. Masing-masing dibaca oleh komponen yang berbeda:
+
+| Tempat | Dibaca oleh | Cara mengubah |
+| --- | --- | --- |
+| **Script Properties** | Apps Script (production) | Apps Script → ⚙️ Project Settings → Script Properties |
+| **Wrangler secrets** | Cloudflare Worker (production) | `cd gateway && npx wrangler secret put <NAMA>` |
+| **`.env` di root project** | Komputer Anda saja (tes live dan skrip deploy) | Edit file `.env` |
+
+> Mengubah `.env` **tidak** mengubah perilaku bot yang sedang berjalan. Bot production hanya membaca Script Properties dan wrangler secrets.
+
+Hanya `GATEWAY_SHARED_SECRET` yang harus diisi di dua tempat. Nilainya harus **sama persis** di Script Properties dan di wrangler secrets.
+
+```text
+Slack ──▶ Worker  [SLACK_SIGNING_SECRET, OWNER_SLACK_USER_ID, SLACK_BOT_TOKEN]
+            │
+            │  ditandatangani dengan GATEWAY_SHARED_SECRET
+            ▼
+          Apps Script  [GATEWAY_SHARED_SECRET, GEMINI_API_KEY, SPREADSHEET_ID]
+            │
+            ▼
+          Google Sheets
+```
+
+---
+
+## 2. Persiapan sekali saja
+
+```bash
+# Tools
+npm install -g @google/clasp
+cd gateway && npm install && cd ..
+
+# Login
+clasp login             # akun Google pemilik Apps Script
+cd gateway && npx wrangler login && cd ..
+
+# Konfigurasi lokal
+cp .env.example .env    # lalu isi nilainya
+```
+
+Aktifkan juga **Google Apps Script API** di <https://script.google.com/home/usersettings>.
+
+Kalau project Apps Script belum ada, ikuti [apps-script/README.md](../apps-script/README.md) untuk menghubungkan clasp ke Spreadsheet dan menjalankan `setupDatabaseSchema`.
+
+---
+
+## 3. Konfigurasi
+
+### 3.1 Script Properties (Apps Script)
+
+Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di [apps-script/src/Config.js](../apps-script/src/Config.js).
+
+| Nama | Wajib | Isi |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | ya | API key dari Google AI Studio |
+| `GATEWAY_SHARED_SECRET` | ya | String acak panjang. Harus sama dengan secret di Worker |
+| `SPREADSHEET_ID` | ya | Bagian URL Google Sheet di antara `/d/` dan `/edit` |
+| `GEMINI_MODEL` | tidak | Model utama. Kalau kosong, dipakai `gemini-3.1-flash-lite` |
+
+**Cara mengecek:** di editor Apps Script, pilih fungsi **`checkConfig`** dan klik **Run**. Log akan menampilkan status tiap property tanpa memperlihatkan nilainya:
+
+```text
+OK      GEMINI_API_KEY — API key Gemini (Google AI Studio).
+OK      GATEWAY_SHARED_SECRET — Secret HMAC; ...
+MISSING SPREADSHEET_ID — ID Google Sheet database ...
+DEFAULT GEMINI_MODEL (opsional) — Model Gemini utama ...
+
+Tidak dipakai kode (boleh dihapus): NAMA_LAMA
+```
+
+- `MISSING`: property wajib yang belum diisi. Bot akan membalas error sampai property ini diisi.
+- `DEFAULT`: property opsional yang kosong, jadi nilai bawaan yang dipakai.
+- Baris "Tidak dipakai kode" berisi property sisa yang aman untuk dihapus.
+
+Untuk membuat secret acak:
+
+```bash
+openssl rand -hex 32
+```
+
+### 3.2 Wrangler secrets (Cloudflare Worker)
+
+| Nama | Wajib untuk | Isi |
+| --- | --- | --- |
+| `APPS_SCRIPT_WEBAPP_URL` | semua | `https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec` |
+| `GATEWAY_SHARED_SECRET` | semua | Sama persis dengan Script Property |
+| `SLACK_SIGNING_SECRET` | Slack | Slack app → Basic Information → Signing Secret |
+| `SLACK_BOT_TOKEN` | Slack | Slack app → OAuth & Permissions → `xoxb-…` |
+| `OWNER_SLACK_USER_ID` | Slack | User ID Slack Anda (`U…`). Slack → profil → ⋮ → Copy member ID |
+| `TELEGRAM_BOT_TOKEN` | Telegram | Dari @BotFather |
+| `TELEGRAM_WEBHOOK_SECRET` | Telegram | String acak buatan sendiri |
+| `OWNER_TELEGRAM_USER_ID` | Telegram | User ID Telegram Anda (angka) |
+
+Gateway **menolak** request kalau secret wajibnya kosong. Pesan dari user selain owner diabaikan. Kalau Telegram tidak dipakai, kosongkan saja ketiga secret Telegram, dan endpoint Telegram otomatis menolak semua request.
+
+```bash
+cd gateway
+npx wrangler secret put OWNER_SLACK_USER_ID   # lalu tempel nilainya
+npx wrangler secret list                      # melihat nama secret yang sudah ada
+npx wrangler secret delete NAMA_LAMA          # menghapus secret yang tidak dipakai
+```
+
+Perubahan secret langsung aktif tanpa perlu deploy ulang.
+
+### 3.3 `.env` lokal
+
+| Nama | Dipakai oleh |
+| --- | --- |
+| `GEMINI_API_KEY` | `npm run test:live` (tes ekstraksi dengan data sintetis) |
+| `GEMINI_MODEL` | `npm run test:live` |
+| `APPS_SCRIPT_DEPLOYMENT_ID` | `npm run deploy` di `apps-script/` |
+
+`APPS_SCRIPT_DEPLOYMENT_ID` adalah ID dari URL `/exec` yang juga dipakai di `APPS_SCRIPT_WEBAPP_URL`. Untuk melihatnya:
+
+```bash
+cd apps-script && npm run deployments
+```
+
+Pakai deployment yang memiliki nomor versi (`@14`, misalnya), bukan yang bertanda `@HEAD`.
+
+---
+
+## 4. Deploy
+
+Deploy production hanya bisa dijalankan dari commit yang **sudah di-commit dan diberi tag versi**. Kalau belum, skrip berhenti dan memberi tahu langkahnya. Cara membuat tag ada di [bagian 5](#5-versioning-dan-rollback).
+
+### Apps Script
+
+```bash
+cd apps-script
+npm run deploy
+```
+
+Perintah ini mengecek tag git, menjalankan tes, `clasp push`, lalu memperbarui deployment `APPS_SCRIPT_DEPLOYMENT_ID` dengan deskripsi `vX.Y.Z (sha)`. URL Web App tidak berubah, jadi Worker tidak perlu diubah.
+
+> Hanya menjalankan `clasp push` **tidak cukup**: URL Web App tetap menjalankan versi lama. Jangan pula membuat deployment baru lewat `clasp deploy` tanpa `-i`, karena itu menghasilkan URL baru yang belum dikenal Worker.
+
+Kalau Anda mengubah pengaturan Web App lewat browser (Deploy → Manage deployments), pastikan tetap **Execute as: Me** dan **Who has access: Anyone**.
+
+### Gateway (Cloudflare Worker)
+
+```bash
+cd gateway
+npm run deploy
+```
+
+Perintah ini mengecek tag git, menjalankan tes, lalu `wrangler deploy`. Label versi ikut disimpan, sehingga `GET /health` menampilkan versi yang sedang live:
+
+```bash
+curl https://suis-finance-gateway.<subdomain>.workers.dev/health
+# {"status":"healthy","service":"suis-finance-gateway","version":"v1.0.0 (a3f9c2e)"}
+```
+
+---
+
+## 5. Versioning dan rollback
+
+### Penomoran versi
+
+| Naikkan | Kapan | Contoh |
+| --- | --- | --- |
+| PATCH | Perbaikan bug | `v1.0.0` → `v1.0.1` |
+| MINOR | Fitur baru | `v1.0.1` → `v1.1.0` |
+| MAYOR | Butuh langkah manual (struktur Sheets atau nama secret berubah) | `v1.1.0` → `v2.0.0` |
+
+Satu tag berlaku untuk seluruh project (Apps Script dan gateway sekaligus).
+
+### Merilis versi baru
+
+```bash
+# 1. Pastikan tes lolos
+(cd apps-script && npm test) && (cd gateway && npm test)
+
+# 2. Catat perubahan di CHANGELOG.md: pindahkan isi [Unreleased] ke versi baru
+
+# 3. Commit dan beri tag
+git add -A
+git commit -m "fix: ..."
+git tag -a v1.0.1 -m "v1.0.1: ..."
+
+# 4. Deploy bagian yang berubah (atau keduanya)
+(cd apps-script && npm run deploy)
+(cd gateway && npm run deploy)
+```
+
+### Melihat versi yang sedang live
+
+| Komponen | Perintah |
+| --- | --- |
+| Apps Script | `cd apps-script && npm run deployments`. Baris production menampilkan `@<nomor> - vX.Y.Z (sha)` |
+| Riwayat Apps Script | `cd apps-script && npm run versions` |
+| Gateway | `curl <worker-url>/health`, atau riwayatnya dengan `cd gateway && npm run versions` |
+| Git | `git tag --sort=-v:refname` dan `git log --oneline --decorate` |
+
+### Rollback
+
+Lakukan rollback kalau versi baru bermasalah. Rollback tidak butuh tag dan tidak menjalankan tes, karena tujuannya kembali ke versi lama secepat mungkin.
+
+**Apps Script**
+
+```bash
+cd apps-script
+npm run rollback              # tampilkan daftar versi dan versi yang sedang live
+npm run rollback -- 14        # arahkan production ke versi Apps Script nomor 14
+```
+
+**Gateway**
+
+```bash
+cd gateway
+npm run versions              # daftar deployment beserta Version ID
+npm run rollback              # kembali ke versi sebelumnya (ada konfirmasi)
+npx wrangler rollback <version-id> -m "alasan"   # kembali ke versi tertentu
+```
+
+Yang perlu diingat:
+
+- Rollback hanya mengembalikan **kode**. Script Properties, wrangler secrets, dan isi Google Sheets tidak ikut kembali.
+- Kalau versi baru mengubah struktur Sheets atau nama secret (rilis MAYOR), kembalikan juga perubahan itu secara manual.
+- Setelah rollback, perbaiki masalahnya di kode, lalu rilis versi PATCH baru. Jangan memindahkan tag lama ke commit lain.
+
+---
+
+## 6. Menjalankan tes
+
+```bash
+cd gateway && npm test          # signature, allowlist, pengiriman balasan
+cd apps-script && npm test      # aturan keuangan, validator, repository, config
+cd apps-script && npm run test:live   # memanggil Gemini sungguhan, butuh .env
+```
+
+`test:live` hanya memakai data sintetis dan memakan sedikit kuota Gemini.
+
+---
+
+## 7. Setup Slack
+
+Di <https://api.slack.com/apps> → pilih app:
+
+1. **Socket Mode → OFF.** Ini paling penting. Kalau Socket Mode menyala, Slack tidak mengirim event ke Request URL, padahal URL-nya tetap tampil *Verified*, sehingga bot diam saja.
+2. **Event Subscriptions**
+   - Enable Events: **On**
+   - Request URL: `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/events` (harus *Verified*)
+   - Subscribe to bot events:
+     - `message.im` untuk DM ke bot
+     - `message.channels` untuk channel publik
+     - `message.groups` untuk channel privat
+   - Klik **Save Changes** di kanan bawah.
+3. **OAuth & Permissions → Bot Token Scopes:** `chat:write`, `im:history`, `channels:history` (plus `groups:history` untuk channel privat).
+4. **App Home:** centang *Allow users to send Slash commands and messages from the messages tab*.
+5. Kalau muncul banner *reinstall your app*, klik dan instal ulang.
+
+### Memakai channel
+
+1. Di channel tujuan, ketik `/invite @Suis Finance Tracker`.
+2. Kirim transaksi seperti biasa. Bot membalas di **thread** pesan tersebut.
+3. Yang diproses hanya pesan dari `OWNER_SLACK_USER_ID`, jadi channel aman dipakai bersama orang lain.
+
+Bot hanya membuat transaksi dari pesan baru. Pesan yang diedit atau dihapus diabaikan.
+
+---
+
+## 8. Setup Telegram (opsional)
+
+1. Buat bot di @BotFather dan simpan token-nya.
+2. Isi secret di Worker: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (buat dengan `openssl rand -hex 32`), dan `OWNER_TELEGRAM_USER_ID`.
+3. Daftarkan webhook. `secret_token` harus sama dengan `TELEGRAM_WEBHOOK_SECRET`:
+
+```bash
+curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
+  --data-urlencode "url=https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/telegram" \
+  --data-urlencode "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+```
+
+---
+
+## 9. Dashboard
+
+Buka URL Web App (`https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec`) di browser yang login dengan akun Google Anda. Pilih bulan di kanan atas, lalu klik **Refresh**.
+
+Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
+
+- Transfer tidak dihitung sebagai pemasukan atau pengeluaran.
+- Transaksi yang dibatalkan (reversed) tidak dihitung.
+
+---
+
+## 10. Troubleshooting
+
+Selalu mulai dengan memantau log Worker sambil mengirim pesan ke bot:
+
+```bash
+cd gateway && npx wrangler tail suis-finance-gateway
+```
+
+Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
+
+| Gejala / isi log | Penyebab | Perbaikan |
+| --- | --- | --- |
+| Tidak ada request sama sekali di log | Slack tidak mengirim event ke Worker | Matikan **Socket Mode**, cek Request URL, lalu Save Changes (lihat bagian 7) |
+| `Slack signature check failed` | `SLACK_SIGNING_SECRET` salah | Set ulang dari Basic Information |
+| `OWNER_SLACK_USER_ID is not configured` | Secret owner kosong | Isi `OWNER_SLACK_USER_ID` |
+| `Ignored message from unauthorized Slack user: U… (expected U…)` | User ID owner salah | Isi dengan ID pertama yang tampil di log |
+| `[Slack] Reply failed: missing_scope` | Scope kurang | Tambah `chat:write`, lalu instal ulang app |
+| `[Slack] Reply failed: not_in_channel` | Bot belum ada di channel | `/invite @Suis Finance Tracker` |
+| Bot membalas *Script Property … belum diisi* | Script Property kosong | Isi property itu lalu jalankan `checkConfig` |
+| Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 11) |
+| Bot membalas *Apps Script membalas bukan JSON* | URL deployment salah atau akses bukan *Anyone* | Cek `APPS_SCRIPT_WEBAPP_URL` dan pengaturan Web App |
+| Bot membalas *Server terlalu lama merespons* | Gemini lambat atau kena kuota | Kirim ulang beberapa saat lagi |
+| Bot membalas *kuota gratis Gemini habis* | Batas free tier Gemini tercapai | Tunggu reset kuota, atau ganti `GEMINI_MODEL` |
+| Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy` |
+| Dashboard kosong padahal sheet berisi data | Kode lama sebelum perbaikan tanggal | Deploy ulang Apps Script |
+
+---
+
+## 11. Mengganti secret
+
+`GATEWAY_SHARED_SECRET` disimpan di dua sisi. Selama keduanya belum sama, bot membalas `INVALID_SIGNATURE`.
+
+```bash
+NEW=$(openssl rand -hex 32); echo "$NEW"
+cd gateway && echo "$NEW" | npx wrangler secret put GATEWAY_SHARED_SECRET
+```
+
+Segera tempel nilai yang sama ke Script Property `GATEWAY_SHARED_SECRET`, lalu hapus nilainya dari riwayat terminal.
+
+Untuk secret lain (token Slack, API key Gemini), cukup perbarui di satu tempat yang sesuai.
+
+Kalau token atau key bocor, cabut dulu di penyedianya (Slack, Google AI Studio, BotFather), baru isi nilai yang baru.
+
+---
+
+## 12. Biaya
+
+| Komponen | Paket | Catatan |
+| --- | --- | --- |
+| Cloudflare Workers | Free | 100.000 request/hari |
+| Apps Script + Sheets | Gratis | Mengikuti kuota harian akun Google |
+| Gemini API | Free tier | Ada batas per menit/hari. Data free tier dapat dipakai Google, jadi tinjau ketentuannya sebelum mengirim data keuangan sungguhan |
+| Cloudflare Queues | Tidak dipakai | Butuh Workers Paid ($5/bulan). Tanpa Queue, pesan yang gagal karena timeout tidak di-retry otomatis dan perlu dikirim ulang |

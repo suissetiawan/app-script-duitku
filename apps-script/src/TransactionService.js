@@ -21,12 +21,21 @@ class TransactionService {
    * @param {Object} repositories - { transactions, accounts, categories, budgets, processedEvents, auditLogs }
    */
   constructor(repositories = {}) {
-    this.txnRepo = repositories.transactions || repositories.Transactions;
-    this.accRepo = repositories.accounts || repositories.Accounts;
-    this.catRepo = repositories.categories || repositories.Categories;
-    this.bgtRepo = repositories.budgets || repositories.Budgets;
-    this.eventRepo = repositories.processedEvents || repositories.events || repositories.ProcessedEvents;
-    this.auditRepo = repositories.auditLogs || repositories.audit || repositories.AuditLogs;
+    let repos = repositories;
+    if (!repos || Object.keys(repos).length === 0) {
+      if (typeof Repositories !== 'undefined') {
+        repos = Repositories;
+      } else if (typeof require !== 'undefined') {
+        const repoMod = require('./Repositories.js');
+        repos = repoMod.Repositories || repoMod;
+      }
+    }
+    this.txnRepo = repos ? (repos.transactions || repos.Transactions) : null;
+    this.accRepo = repos ? (repos.accounts || repos.Accounts) : null;
+    this.catRepo = repos ? (repos.categories || repos.Categories) : null;
+    this.bgtRepo = repos ? (repos.budgets || repos.Budgets) : null;
+    this.eventRepo = repos ? (repos.processedEvents || repos.events || repos.ProcessedEvents) : null;
+    this.auditRepo = repos ? (repos.auditLogs || repos.audit || repos.AuditLogs) : null;
   }
 
   /**

@@ -92,6 +92,8 @@ Responsibilities:
 - Preserve correlation/event identifiers.
 - Avoid logging raw receipt images or full sensitive message bodies.
 
+Free-plan fallback (no `INBOUND_QUEUE` binding): the Worker ACKs the webhook and processes the event with `ctx.waitUntil`. That background work is cut off about 30 seconds after the response, without retries. The Worker therefore aborts the Apps Script call after 25 seconds and sends an error reply to the chat. Gemini model fallback inside Apps Script stops trying new models after 18 seconds.
+
 ### 4.3 Apps Script application
 Logical modules:
 - `Adapters`: channel-specific outbound reply formatting and message dispatch.
@@ -232,6 +234,7 @@ Use separate development and production resources:
 - Apps Script quotas and execution limits make it unsuitable for high-volume concurrent workloads.
 - Sheets is not a transactional relational database. Use locks, stable IDs, idempotency, and reconciliation.
 - Cloudflare Queue delivery is at-least-once; consumers must be idempotent.
+- Without Queues (Workers free plan), slow Gemini responses can exceed the ~30 s `waitUntil` budget; the user then receives a timeout reply instead of a confirmation, and nothing is retried automatically.
 - Free AI tiers may have data-use terms unsuitable for real financial receipts. Review provider terms and use synthetic data until acceptable.
 - WhatsApp Cloud API onboarding, templates, and pricing are separate future work.
 - Apps Script HTML Service authentication and deployment settings must be tested before production use.

@@ -4,16 +4,7 @@
  */
 
 function setupDatabaseSchema() {
-  const SPREADSHEET_ID = 'YOUR_SPREADSHEET_ID';
-  let ss;
-  try {
-    ss = SpreadsheetApp.getActiveSpreadsheet();
-  } catch (e) {
-    // container-bound lookup fallback
-  }
-  if (!ss) {
-    ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  }
+  const ss = getFinanceSpreadsheet(); // defined in Repositories.js
 
   const SCHEMA = [
     {

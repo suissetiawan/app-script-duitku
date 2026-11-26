@@ -4,7 +4,8 @@
  */
 
 function verifyTelegramSecret(headers, secretToken) {
-  if (!secretToken) return { isValid: true };
+  // Fail closed: without a configured secret anyone could post fake updates.
+  if (!secretToken) return { isValid: false, error: 'TELEGRAM_NOT_CONFIGURED' };
   const headerToken = headers.get ? headers.get('x-telegram-bot-api-secret-token') : headers['x-telegram-bot-api-secret-token'];
   if (!headerToken || headerToken !== secretToken) {
     return { isValid: false, error: 'INVALID_TELEGRAM_SECRET_TOKEN' };
@@ -41,7 +42,7 @@ function normalizeTelegramUpdate(update) {
       message_type: attachments.length > 0 ? 'image' : 'text',
       text: msg.caption || msg.text || '',
       attachments,
-      received_at: new Date(msg.date * 1000).toISOString(),
+      received_at: (Number.isFinite(msg.date) ? new Date(msg.date * 1000) : new Date()).toISOString(),
       reply_context: {
         chat_id: msg.chat ? msg.chat.id : null,
         message_id: msg.message_id

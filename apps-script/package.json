@@ -3,10 +3,14 @@
   "version": "1.0.0",
   "description": "Suis Finance Tracker - Google Apps Script Backend",
   "scripts": {
-    "test": "node --test tests/**/*.test.js",
+    "test": "node --test tests/*.test.js",
+    "test:live": "set -a && . ../.env && set +a && node --test tests/live/*.test.js",
     "push": "cd src && clasp push -f",
-    "pull": "cd src && clasp pull",
-    "open": "clasp open"
+    "deploy": "bash scripts/deploy.sh",
+    "rollback": "bash scripts/rollback.sh",
+    "versions": "cd src && clasp versions",
+    "deployments": "cd src && clasp deployments",
+    "open": "cd src && clasp open"
   },
   "devDependencies": {
     "@types/google-apps-script": "^1.0.86"

@@ -4,16 +4,16 @@ This file defines mandatory instructions for Claude Code, Codex, Antigravity, an
 
 ## 1. Project mission
 
-Build Suis Finance Tracker according to the documents in `/docs` (or repository root if docs are stored there). The product is a personal finance system with Slack and Telegram chat input, future WhatsApp adapter, Google Apps Script business backend, Cloudflare Workers + Queues gateway, Gemini extraction, Google Sheets persistence, and a web dashboard.
+Build Suis Finance Tracker according to the documents in `docs/`. The product is a personal finance system with Slack and Telegram chat input, future WhatsApp adapter, Google Apps Script business backend, Cloudflare Workers + Queues gateway, Gemini extraction, Google Sheets persistence, and a web dashboard.
 
 Before implementation, read:
-1. `PRD.md`
-2. `ARCHITECTURE.md`
-3. `DATABASE_SCHEMA.md`
-4. `API_SPEC.md`
-5. `AI_PROMPT_SPEC.md`
-6. `IMPLEMENTATION_PLAN.md`
-7. `TEST_PLAN.md`
+1. `docs/PRD.md`
+2. `docs/ARCHITECTURE.md`
+3. `docs/DATABASE_SCHEMA.md`
+4. `docs/API_SPEC.md`
+5. `docs/AI_PROMPT_SPEC.md`
+6. `docs/IMPLEMENTATION_PLAN.md`
+7. `docs/TEST_PLAN.md`
 
 If documents conflict, stop and report the conflict. Do not silently invent a new product decision.
 

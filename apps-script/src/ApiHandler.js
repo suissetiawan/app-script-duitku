@@ -24,28 +24,27 @@ function _apiGetUtils() {
   return typeof require !== 'undefined' ? require('./Utils.js') : null;
 }
 
+function _apiConfig() {
+  if (typeof Config !== 'undefined') return Config;
+  return require('./Config.js').Config;
+}
+
 class ApiHandler {
   constructor(options = {}) {
     const geminiMod = _apiGetGemini();
     const txMod = _apiGetTxService();
     const repoMod = _apiGetRepos();
 
+    this.repos = options.repositories || (repoMod ? (repoMod.Repositories || repoMod) : null);
     this.auth = options.authSecurity || _apiGetAuth();
     this.gemini = options.gemini || (geminiMod ? (typeof geminiMod === 'function' ? new geminiMod() : geminiMod) : null);
-    this.txService = options.transactionService || (txMod ? (typeof txMod === 'function' ? new txMod() : txMod) : null);
-    this.repos = options.repositories || (repoMod ? (repoMod.Repositories || repoMod) : null);
+    this.txService = options.transactionService || (txMod ? (typeof txMod === 'function' ? new txMod(this.repos) : txMod) : null);
     this.utils = options.utils || _apiGetUtils();
   }
 
   getSharedSecret() {
-    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties) {
-      const s = PropertiesService.getScriptProperties().getProperty('GATEWAY_SHARED_SECRET');
-      if (s) return s;
-    }
-    if (typeof process !== 'undefined' && process.env && process.env.GATEWAY_SHARED_SECRET) {
-      return process.env.GATEWAY_SHARED_SECRET;
-    }
-    return 'dev-gateway-shared-secret';
+    // Fail closed: no secret means no request can be verified.
+    return _apiConfig().require('GATEWAY_SHARED_SECRET');
   }
 
   /**
@@ -135,7 +134,11 @@ class ApiHandler {
         });
       }
     } catch (aiErr) {
-      return this._formatResponse(false, null, { code: 'AI_UNAVAILABLE', message: aiErr.message }, correlationId);
+      let friendlyMsg = aiErr.message;
+      if (aiErr.message && (aiErr.message.includes('429') || aiErr.message.includes('RESOURCE_EXHAUSTED') || aiErr.message.includes('Quota exceeded'))) {
+        friendlyMsg = 'Layanan AI sedang sibuk atau kuota gratis Gemini habis. Mohon tunggu beberapa saat.';
+      }
+      return this._formatResponse(false, null, { code: 'AI_UNAVAILABLE', message: friendlyMsg }, correlationId);
     }
 
     // 2. Handle clarification required
@@ -231,14 +234,26 @@ class ApiHandler {
  * Standard Google Apps Script Web App entrypoint
  */
 function doPost(e) {
-  const handler = new ApiHandler();
-  const result = handler.handlePost(e);
+  try {
+    const handler = new ApiHandler();
+    const result = handler.handlePost(e);
 
-  if (typeof ContentService !== 'undefined' && ContentService.createTextOutput) {
-    return ContentService.createTextOutput(JSON.stringify(result))
-      .setMimeType(ContentService.MimeType.JSON);
+    if (typeof ContentService !== 'undefined' && ContentService.createTextOutput) {
+      return ContentService.createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    return result;
+  } catch (err) {
+    // Stack traces stay in Apps Script logs; only the short message is relayed to chat.
+    console.error('doPost failed:', err && err.stack);
+    if (typeof ContentService !== 'undefined' && ContentService.createTextOutput) {
+      return ContentService.createTextOutput(JSON.stringify({
+        success: false,
+        error: { code: 'INTERNAL_ERROR', message: err.message }
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    throw err;
   }
-  return result;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

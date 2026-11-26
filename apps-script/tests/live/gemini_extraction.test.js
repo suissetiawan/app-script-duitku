@@ -1,6 +1,6 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const GeminiClient = require('../src/GeminiClient.js');
+const GeminiClient = require('../../src/GeminiClient.js');
 
 const mockAccounts = [
   { account_id: 'acc_bca_debit', account_name: 'BCA Debit', is_active: true },

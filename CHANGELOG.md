@@ -1,0 +1,36 @@
+# Changelog
+
+Format versi: `vMAYOR.MINOR.PATCH`
+
+- **MAYOR**: perubahan yang butuh langkah manual, misalnya struktur Sheets atau nama secret berubah.
+- **MINOR**: fitur baru.
+- **PATCH**: perbaikan bug.
+
+Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#5-versioning-dan-rollback).
+
+## [Unreleased]
+
+## [v1.0.0] - 2026-11-27
+
+Versi pertama yang diberi tag. Bot Slack sudah berjalan end-to-end: pesan masuk, Gemini mengekstrak data, transaksi tersimpan di Sheets, dan bot membalas.
+
+### Ditambahkan
+- `Config.js` mendaftar semua Script Properties, ditambah fungsi `checkConfig` untuk mengecek konfigurasi dari editor Apps Script.
+- Satu perintah untuk deploy (`npm run deploy`) dan rollback (`npm run rollback`) di `apps-script/` dan `gateway/`. Deploy production wajib dari commit yang bersih dan sudah diberi tag.
+- `GET /health` di Worker menampilkan versi yang sedang live.
+- Panduan operasional di `docs/HOW_TO.md`.
+
+### Diperbaiki
+- Dashboard kosong karena Sheets mengubah tanggal menjadi tipe Date, sehingga filter bulan tidak cocok.
+- Bot diam tanpa balasan saat Gemini lambat. Worker sekarang membatalkan panggilan ke Apps Script setelah 25 detik dan mengirim pesan error. Fallback model Gemini berhenti setelah 18 detik.
+- Gagal kirim balasan Slack sekarang tercatat di log dan tidak lagi menghentikan proses.
+- Slack retry, pesan yang diedit, dan pesan yang dihapus tidak lagi diproses sebagai transaksi baru.
+- Script Property `GEMINI_MODEL` sebelumnya selalu diabaikan.
+- Worker crash pada update Telegram tanpa field `date`.
+
+### Keamanan
+- Endpoint Telegram menolak semua request kalau `TELEGRAM_WEBHOOK_SECRET` belum diisi. Sebelumnya endpoint menerima request apa pun.
+- Pesan Slack dan Telegram hanya diproses kalau ID owner sudah dikonfigurasi.
+- Tidak ada lagi secret bawaan (`dev-…`). Kalau secret kosong, request ditolak.
+- Spreadsheet ID tidak lagi ditulis di kode; nilainya dibaca dari Script Property `SPREADSHEET_ID`.
+- Stack trace dan isi pesan keuangan tidak lagi dikirim ke chat atau ditulis ke log.

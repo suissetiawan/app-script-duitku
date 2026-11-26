@@ -6,6 +6,7 @@
 import { computeHmacSha256 } from './signer.js';
 
 async function verifySlackSignature(rawBody, headers, signingSecret, maxSkewSeconds = 300) {
+  const secret = (signingSecret || '').trim();
   const signature = headers.get ? headers.get('x-slack-signature') : headers['x-slack-signature'];
   const timestamp = headers.get ? headers.get('x-slack-request-timestamp') : headers['x-slack-request-timestamp'];
 
@@ -20,7 +21,7 @@ async function verifySlackSignature(rawBody, headers, signingSecret, maxSkewSeco
   }
 
   const sigBase = `v0:${ts}:${rawBody}`;
-  const computedHex = await computeHmacSha256(sigBase, signingSecret);
+  const computedHex = await computeHmacSha256(sigBase, secret);
   const expectedSig = `v0=${computedHex}`;
 
   if (signature.toLowerCase() !== expectedSig.toLowerCase()) {
@@ -40,6 +41,13 @@ function normalizeSlackEvent(body) {
   const event = body.event;
   if (!event || event.bot_id || event.subtype === 'bot_message') {
     return { ignore: true, reason: 'bot_or_unsupported' };
+  }
+  // Edits, deletes, joins, etc. are not new user input. file_share carries a receipt upload.
+  if (event.subtype && event.subtype !== 'file_share') {
+    return { ignore: true, reason: `subtype_${event.subtype}` };
+  }
+  if (!event.user) {
+    return { ignore: true, reason: 'no_user' };
   }
 
   // 3. Normalize supported message event
@@ -74,7 +82,7 @@ function normalizeSlackEvent(body) {
       received_at: new Date().toISOString(),
       reply_context: {
         channel: event.channel,
-        thread_ts: event.thread_ts || event.ts
+        thread_ts: event.thread_ts || (event.channel && event.channel.startsWith('D') ? null : event.ts)
       }
     }
   };
@@ -84,9 +92,11 @@ async function sendSlackReply(botToken, channelId, threadTs, replyText) {
   const url = 'https://slack.com/api/chat.postMessage';
   const payload = {
     channel: channelId,
-    thread_ts: threadTs,
     text: replyText
   };
+  if (threadTs) {
+    payload.thread_ts = threadTs;
+  }
 
   const response = await fetch(url, {
     method: 'POST',

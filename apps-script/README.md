@@ -43,7 +43,8 @@ Ini akan otomatis membuat Google Sheet baru beserta project Apps Script-nya dan 
 ## Inisialisasi Database Spreadsheet
 Setelah kode ter-push ke Apps Script:
 1. Buka Apps Script via browser (`npm run open` atau `clasp open`).
-2. Pilih fungsi `setupDatabaseSchema` di dropdown atas.
-3. Klik **Run**.
-4. Berikan izin saat pertama kali diminta.
-5. Spreadsheet Anda otomatis memiliki seluruh sheet (`Transactions`, `Accounts`, `Categories`, `Budgets`, `Goals`, `Settings`, `ProcessedEvents`, `PendingClarifications`, `AuditLogs`, `ReceiptFiles`) beserta header dan seed data kategori/pengaturan awal!
+2. Di **Project Settings > Script Properties**, isi `SPREADSHEET_ID` serta properti lain yang tercantum di README utama.
+3. Pilih fungsi `setupDatabaseSchema` di dropdown atas.
+4. Klik **Run**.
+5. Berikan izin saat pertama kali diminta.
+6. Spreadsheet Anda otomatis memiliki seluruh sheet (`Transactions`, `Accounts`, `Categories`, `Budgets`, `Goals`, `Settings`, `ProcessedEvents`, `PendingClarifications`, `AuditLogs`, `ReceiptFiles`) beserta header dan seed data kategori/pengaturan awal!

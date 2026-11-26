@@ -7,6 +7,29 @@ import { signEnvelope } from './signer.js';
 import { verifySlackSignature, normalizeSlackEvent, sendSlackReply } from './slack.js';
 import { verifyTelegramSecret, normalizeTelegramUpdate, sendTelegramReply } from './telegram.js';
 
+// Apps Script must answer before the Worker's waitUntil budget (~30s) runs out,
+// otherwise the runtime kills the task silently and the user never gets a reply.
+const GAS_TIMEOUT_MS = 25000;
+
+/**
+ * Posts a Slack message without letting a Slack API failure crash the caller.
+ * Slack errors (missing_scope, not_in_channel, invalid_auth) are logged so they show up in `wrangler tail`.
+ */
+async function safeSlackReply(token, replyCtx, text) {
+  if (!token) {
+    console.error('[Slack] SLACK_BOT_TOKEN is not configured; cannot reply.');
+    return false;
+  }
+  try {
+    await sendSlackReply(token, replyCtx.channel, replyCtx.thread_ts, text);
+    console.log('[Slack] Reply posted.');
+    return true;
+  } catch (err) {
+    console.error('[Slack] Reply failed:', err.message);
+    return false;
+  }
+}
+
 const gateway = {
   /**
    * HTTP Webhook Ingestion Router
@@ -16,7 +39,11 @@ const gateway = {
 
     // 1. Health check
     if (url.pathname === '/health' && request.method === 'GET') {
-      return new Response(JSON.stringify({ status: 'healthy', service: 'suis-finance-gateway' }), {
+      return new Response(JSON.stringify({
+        status: 'healthy',
+        service: 'suis-finance-gateway',
+        version: env.APP_VERSION || 'unversioned'
+      }), {
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -24,11 +51,16 @@ const gateway = {
     // 2. Slack Webhook
     if (url.pathname === '/webhooks/slack/events' && request.method === 'POST') {
       const rawBody = await request.text();
-      const signingSecret = env.SLACK_SIGNING_SECRET || 'dev_slack_secret';
+      const signingSecret = (env.SLACK_SIGNING_SECRET || '').trim();
+      if (!signingSecret) {
+        console.error('SLACK_SIGNING_SECRET is not configured; rejecting Slack request.');
+        return new Response('Gateway not configured', { status: 500 });
+      }
 
       // Verify Slack Request Signature
       const verif = await verifySlackSignature(rawBody, request.headers, signingSecret);
       if (!verif.isValid) {
+        console.warn('Slack signature check failed:', verif.error);
         return new Response(JSON.stringify({ error: verif.error }), {
           status: 401,
           headers: { 'Content-Type': 'application/json' }
@@ -52,12 +84,26 @@ const gateway = {
       }
 
       if (normResult.ignore) {
+        console.log(`[Slack] Ignored event: ${normResult.reason}`);
         return new Response('OK', { status: 200 });
       }
 
+      // Slack re-sends an event when it thinks the first delivery failed.
+      // The first delivery is already being processed, so drop retries to avoid double-saving.
+      const retryNum = request.headers.get('x-slack-retry-num');
+      if (retryNum) {
+        console.log(`[Slack] Dropped retry #${retryNum} (${request.headers.get('x-slack-retry-reason') || 'unknown'}) for ${normResult.normalized.event_id}`);
+        return new Response('OK', { status: 200, headers: { 'X-Slack-No-Retry': '1' } });
+      }
+
       // Owner allowlist enforcement
-      if (env.OWNER_SLACK_USER_ID && normResult.normalized.user_id !== env.OWNER_SLACK_USER_ID) {
-        console.warn(`Ignored message from unauthorized Slack user: ${normResult.normalized.user_id}`);
+      const ownerSlackId = (env.OWNER_SLACK_USER_ID || '').trim();
+      if (!ownerSlackId) {
+        console.error('OWNER_SLACK_USER_ID is not configured; ignoring all Slack messages.');
+        return new Response('OK', { status: 200 });
+      }
+      if (normResult.normalized.user_id !== ownerSlackId) {
+        console.warn(`Ignored message from unauthorized Slack user: ${normResult.normalized.user_id} (expected ${ownerSlackId})`);
         return new Response('OK', { status: 200 });
       }
 
@@ -66,7 +112,8 @@ const gateway = {
         await env.INBOUND_QUEUE.send(normResult.normalized);
       } else {
         // Direct execution fallback if running without Cloudflare Queues
-        ctx.waitUntil(this.processEventDirect(normResult.normalized, env));
+        console.log(`[Slack] Dispatching direct event: ${normResult.normalized.event_id}`);
+        ctx.waitUntil(processEventDirect(normResult.normalized, env));
       }
 
       // Fast ACK to Slack (< 3 seconds platform requirement)
@@ -89,7 +136,8 @@ const gateway = {
       }
 
       // Owner allowlist enforcement
-      if (env.OWNER_TELEGRAM_USER_ID && normResult.normalized.user_id !== env.OWNER_TELEGRAM_USER_ID) {
+      const ownerTelegramId = (env.OWNER_TELEGRAM_USER_ID || '').trim();
+      if (!ownerTelegramId || String(normResult.normalized.user_id) !== ownerTelegramId) {
         console.warn(`Ignored message from unauthorized Telegram user: ${normResult.normalized.user_id}`);
         return new Response('OK', { status: 200 });
       }
@@ -97,7 +145,7 @@ const gateway = {
       if (env.INBOUND_QUEUE) {
         await env.INBOUND_QUEUE.send(normResult.normalized);
       } else {
-        ctx.waitUntil(this.processEventDirect(normResult.normalized, env));
+        ctx.waitUntil(processEventDirect(normResult.normalized, env));
       }
 
       return new Response('OK', { status: 200 });
@@ -112,7 +160,7 @@ const gateway = {
   async queue(batch, env, ctx) {
     for (const msg of batch.messages) {
       try {
-        await this.processEventDirect(msg.body, env);
+        await processEventDirect(msg.body, env);
         msg.ack();
       } catch (err) {
         console.error('Failed to process message from queue:', err);
@@ -121,77 +169,94 @@ const gateway = {
     }
   },
 
-  /**
-   * Bridge: Signs envelope, posts to Apps Script, and delivers reply to chat platform
-   */
-  async processEventDirect(normalizedEvent, env) {
-    const webappUrl = env.APPS_SCRIPT_WEBAPP_URL;
-    const gatewaySecret = env.GATEWAY_SHARED_SECRET || 'dev-gateway-shared-secret';
+  processEventDirect
+};
 
-    if (!webappUrl) {
-      console.warn('APPS_SCRIPT_WEBAPP_URL is not configured.');
+/**
+ * Bridge: Signs envelope, posts to Apps Script, and delivers reply to chat platform
+ */
+async function processEventDirect(normalizedEvent, env) {
+  const webappUrl = (env.APPS_SCRIPT_WEBAPP_URL || '').trim();
+  const gatewaySecret = (env.GATEWAY_SHARED_SECRET || '').trim();
+  const slackBotToken = (env.SLACK_BOT_TOKEN || '').trim();
+  const telegramBotToken = (env.TELEGRAM_BOT_TOKEN || '').trim();
+  const replyCtx = normalizedEvent.reply_context || {};
+  const isSlack = normalizedEvent.channel === 'slack';
+
+  const replyError = async (text) => {
+    if (isSlack) await safeSlackReply(slackBotToken, replyCtx, text);
+  };
+
+  const missing = [!webappUrl && 'APPS_SCRIPT_WEBAPP_URL', !gatewaySecret && 'GATEWAY_SHARED_SECRET'].filter(Boolean);
+  if (missing.length) {
+    console.error(`Gateway secrets not configured: ${missing.join(', ')}`);
+    await replyError(`⚠️ Gateway belum dikonfigurasi: ${missing.join(', ')} kosong.`);
+    return;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GAS_TIMEOUT_MS);
+
+  try {
+    const payload = { action: 'processEvent', event: normalizedEvent };
+    const envelope = await signEnvelope(payload, gatewaySecret, normalizedEvent.event_id);
+    const startedAt = Date.now();
+    console.log(`[processEventDirect] Posting ${normalizedEvent.event_id} to Apps Script`);
+
+    const gasResponse = await fetch(webappUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(envelope),
+      redirect: 'follow',
+      signal: controller.signal
+    });
+
+    const rawText = await gasResponse.text();
+    console.log(`[processEventDirect] Apps Script HTTP ${gasResponse.status} in ${Date.now() - startedAt}ms`);
+
+    if (!gasResponse.ok) {
+      console.error(`Apps Script error body:`, rawText.substring(0, 300));
+      let msg = `⚠️ Gagal menghubungi server Apps Script (HTTP ${gasResponse.status}).`;
+      if (gasResponse.status === 401 || gasResponse.status === 403) {
+        msg += `\nPastikan Web App Apps Script di-deploy dengan *Who has access: Anyone*.`;
+      }
+      await replyError(msg);
       return;
     }
 
+    let gasResult;
     try {
-      const payload = {
-        action: 'processEvent',
-        event: normalizedEvent
-      };
-
-      const envelope = await signEnvelope(payload, gatewaySecret, normalizedEvent.event_id);
-
-      const gasResponse = await fetch(webappUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(envelope),
-        redirect: 'follow'
-      });
-
-      if (!gasResponse.ok) {
-        const errBody = await gasResponse.text();
-        console.error(`Google Apps Script error HTTP ${gasResponse.status}:`, errBody.substring(0, 300));
-        if (normalizedEvent.channel === 'slack' && env.SLACK_BOT_TOKEN) {
-          const replyCtx = normalizedEvent.reply_context || {};
-          let msg = `⚠️ Gagal menghubungi server Apps Script (HTTP ${gasResponse.status}).`;
-          if (gasResponse.status === 401) {
-            msg += `\nPastikan setting Web App Apps Script diatur ke: *Who has access: Anyone*.`;
-          }
-          await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, msg);
-        }
-        return;
-      }
-
-      const gasResult = await gasResponse.json();
-
-      // Outbound reply delivery
-      if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
-        const replyText = gasResult.data.reply.text;
-        const channel = normalizedEvent.channel;
-
-        if (channel === 'slack' && env.SLACK_BOT_TOKEN) {
-          const replyCtx = normalizedEvent.reply_context || {};
-          await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, replyText);
-        } else if (channel === 'telegram' && env.TELEGRAM_BOT_TOKEN) {
-          const replyCtx = normalizedEvent.reply_context || {};
-          await sendTelegramReply(env.TELEGRAM_BOT_TOKEN, replyCtx.chat_id, replyText, replyCtx.message_id);
-        }
-      } else if (gasResult && !gasResult.success) {
-        console.error('GAS returned error:', gasResult.error);
-        if (normalizedEvent.channel === 'slack' && env.SLACK_BOT_TOKEN) {
-          const replyCtx = normalizedEvent.reply_context || {};
-          const errMsg = `⚠️ Terjadi kendala: ${gasResult.error ? gasResult.error.message : 'Unknown error'}`;
-          await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, errMsg);
-        }
-      }
-    } catch (err) {
-      console.error('Error in processEventDirect:', err);
-      if (normalizedEvent.channel === 'slack' && env.SLACK_BOT_TOKEN) {
-        const replyCtx = normalizedEvent.reply_context || {};
-        await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, `⚠️ Terjadi error internal gateway: ${err.message}`);
-      }
+      gasResult = JSON.parse(rawText);
+    } catch (e) {
+      // Apps Script returns an HTML page (login / error) when the deployment URL or access is wrong.
+      console.error('Apps Script returned non-JSON:', rawText.substring(0, 300));
+      await replyError('⚠️ Apps Script membalas bukan JSON. Cek URL deployment Web App dan aksesnya (Anyone).');
+      return;
     }
+
+    if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
+      const replyText = gasResult.data.reply.text;
+      if (isSlack) {
+        await safeSlackReply(slackBotToken, replyCtx, replyText);
+      } else if (normalizedEvent.channel === 'telegram' && telegramBotToken) {
+        await sendTelegramReply(telegramBotToken, replyCtx.chat_id, replyText, replyCtx.message_id);
+      }
+    } else {
+      const errInfo = (gasResult && gasResult.error) || {};
+      console.error('Apps Script returned error:', errInfo.code, errInfo.message);
+      await replyError(`⚠️ Terjadi kendala: ${errInfo.message || 'Unknown error'}`);
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      console.error(`Apps Script did not answer within ${GAS_TIMEOUT_MS}ms`);
+      await replyError('⚠️ Server terlalu lama merespons (kemungkinan Gemini lambat). Coba kirim ulang sebentar lagi.');
+    } else {
+      console.error('Error in processEventDirect:', err);
+      await replyError(`⚠️ Terjadi error internal gateway: ${err.message}`);
+    }
+  } finally {
+    clearTimeout(timer);
   }
-};
+}
 
 export default gateway;

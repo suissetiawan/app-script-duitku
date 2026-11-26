@@ -3,6 +3,46 @@
  * Dynamic header mapping, batch operations, stable ID lookups, and mock adapter support for unit tests.
  */
 
+/**
+ * Resolves the finance spreadsheet. Web App executions have no "active" spreadsheet,
+ * so the ID comes from Script Property SPREADSHEET_ID (never hardcoded in source).
+ */
+function getFinanceSpreadsheet() {
+  const config = (typeof Config !== 'undefined') ? Config : require('./Config.js').Config;
+  const id = config.get('SPREADSHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  let ss = null;
+  try {
+    ss = SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {}
+  if (!ss) {
+    throw new Error('Spreadsheet tidak ditemukan. Set Script Property SPREADSHEET_ID di Apps Script > Project Settings.');
+  }
+  return ss;
+}
+
+/**
+ * Sheets auto-converts strings like "2026-11-27" or "2026-11" into Date cells.
+ * Convert them back so comparisons stay string-based and google.script.run
+ * (which cannot return Date objects) keeps working.
+ */
+function normalizeCellValue(header, value) {
+  if (!(value instanceof Date)) return value;
+  if (isNaN(value.getTime())) return '';
+  const fmt = (pattern) => {
+    if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+      return Utilities.formatDate(value, 'Asia/Jakarta', pattern);
+    }
+    const ymd = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(value);
+    return pattern === 'yyyy-MM' ? ymd.substring(0, 7) : ymd;
+  };
+  if (header === 'date' || /_date$/.test(header)) return fmt('yyyy-MM-dd');
+  if (header === 'month') return fmt('yyyy-MM');
+  return value.toISOString();
+}
+
 class BaseRepository {
   constructor(sheetName, options = {}) {
     this.sheetName = sheetName;
@@ -17,10 +57,7 @@ class BaseRepository {
       }
       return sheet;
     }
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (!ss) {
-      throw new Error(`Active spreadsheet not found for ${this.sheetName}`);
-    }
+    const ss = getFinanceSpreadsheet();
     const sheet = ss.getSheetByName(this.sheetName);
     if (!sheet) {
       throw new Error(`Sheet tab "${this.sheetName}" not found`);
@@ -71,7 +108,7 @@ class BaseRepository {
       const rowData = values[r];
       const rowObj = { _rowNumber: r + 1 };
       headers.forEach((h, c) => {
-        if (h) rowObj[h] = rowData[c];
+        if (h) rowObj[h] = normalizeCellValue(h, rowData[c]);
       });
       rows.push(rowObj);
     }
@@ -407,6 +444,7 @@ const Repositories = {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    normalizeCellValue,
     BaseRepository,
     TransactionRepository,
     AccountRepository,

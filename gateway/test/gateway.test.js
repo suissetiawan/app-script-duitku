@@ -82,6 +82,7 @@ describe('Slack Webhook Tests', () => {
 
     const res = await gateway.fetch(req, {
       SLACK_SIGNING_SECRET: signingSecret,
+      OWNER_SLACK_USER_ID: 'U123',
       INBOUND_QUEUE: mockQueue
     }, {});
 
@@ -148,6 +149,7 @@ describe('Telegram Webhook Tests', () => {
 
     const res = await gateway.fetch(req, {
       TELEGRAM_WEBHOOK_SECRET: secretToken,
+      OWNER_TELEGRAM_USER_ID: '123456',
       INBOUND_QUEUE: mockQueue
     }, {});
 
@@ -171,6 +173,29 @@ describe('Telegram Webhook Tests', () => {
     const res = await gateway.fetch(req, { TELEGRAM_WEBHOOK_SECRET: secretToken }, {});
     assert.equal(res.status, 401);
   });
+
+  test('Telegram endpoint rejects everything when no webhook secret is configured', async () => {
+    const queued = [];
+    const req = new Request('https://gateway.example.com/webhooks/telegram', {
+      method: 'POST',
+      body: JSON.stringify({ update_id: 1, message: { message_id: 1, from: { id: 9 }, chat: { id: 9 }, text: 'gaji 100jt' } })
+    });
+    const res = await gateway.fetch(req, { INBOUND_QUEUE: { send: async (i) => queued.push(i) } }, {});
+    assert.equal(res.status, 401);
+    assert.equal(queued.length, 0);
+  });
+
+  test('Telegram messages are dropped when OWNER_TELEGRAM_USER_ID is not configured', async () => {
+    const queued = [];
+    const req = new Request('https://gateway.example.com/webhooks/telegram', {
+      method: 'POST',
+      headers: { 'x-telegram-bot-api-secret-token': secretToken },
+      body: JSON.stringify({ update_id: 2, message: { message_id: 2, from: { id: 9 }, chat: { id: 9 }, text: 'kopi 18rb' } })
+    });
+    const res = await gateway.fetch(req, { TELEGRAM_WEBHOOK_SECRET: secretToken, INBOUND_QUEUE: { send: async (i) => queued.push(i) } }, {});
+    assert.equal(res.status, 200);
+    assert.equal(queued.length, 0);
+  });
 });
 
 describe('Gateway Health Check', () => {
@@ -180,5 +205,159 @@ describe('Gateway Health Check', () => {
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.status, 'healthy');
+    assert.equal(data.version, 'unversioned');
+  });
+
+  test('GET /health reports the deployed release label', async () => {
+    const req = new Request('https://gateway.example.com/health', { method: 'GET' });
+    const res = await gateway.fetch(req, { APP_VERSION: 'v1.0.0 (abc1234)' }, {});
+    const data = await res.json();
+    assert.equal(data.version, 'v1.0.0 (abc1234)');
+  });
+});
+
+describe('Slack reply delivery (processEventDirect)', () => {
+  const signingSecret = 'slack_test_signing_secret';
+  const gasUrl = 'https://script.example.com/exec';
+  const baseEvent = {
+    event_id: 'Ev777',
+    channel: 'slack',
+    user_id: 'U123',
+    text: 'Makan siang 45rb pakai BCA debit',
+    reply_context: { channel: 'D123', thread_ts: null }
+  };
+
+  // Records Slack postMessage calls; answers Apps Script with `gasImpl`.
+  function mockFetch(gasImpl) {
+    const slackPosts = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('https://slack.com/api/chat.postMessage')) {
+        slackPosts.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return gasImpl(url, init);
+    };
+    return { slackPosts, restore: () => { globalThis.fetch = original; } };
+  }
+
+  const env = { APPS_SCRIPT_WEBAPP_URL: gasUrl, GATEWAY_SHARED_SECRET: 's', SLACK_BOT_TOKEN: 'xoxb-test' };
+
+  test('saved transaction reply is posted to Slack', async () => {
+    const m = mockFetch(async () => new Response(JSON.stringify({
+      success: true, data: { reply: { text: '✅ Tersimpan: Makan siang — Rp45.000' } }
+    }), { status: 200 }));
+    try {
+      await gateway.processEventDirect(baseEvent, env);
+      assert.equal(m.slackPosts.length, 1);
+      assert.equal(m.slackPosts[0].channel, 'D123');
+      assert.match(m.slackPosts[0].text, /Rp45\.000/);
+      assert.equal('thread_ts' in m.slackPosts[0], false);
+    } finally { m.restore(); }
+  });
+
+  test('Apps Script error is reported to Slack instead of staying silent', async () => {
+    const m = mockFetch(async () => new Response(JSON.stringify({
+      success: false, error: { code: 'AI_UNAVAILABLE', message: 'kuota habis' }
+    }), { status: 200 }));
+    try {
+      await gateway.processEventDirect(baseEvent, env);
+      assert.equal(m.slackPosts.length, 1);
+      assert.match(m.slackPosts[0].text, /kuota habis/);
+    } finally { m.restore(); }
+  });
+
+  test('non-JSON Apps Script page (wrong URL / access) is reported to Slack', async () => {
+    const m = mockFetch(async () => new Response('<html>Halaman Tidak Ditemukan</html>', { status: 200 }));
+    try {
+      await gateway.processEventDirect(baseEvent, env);
+      assert.equal(m.slackPosts.length, 1);
+      assert.match(m.slackPosts[0].text, /bukan JSON/);
+    } finally { m.restore(); }
+  });
+
+  test('Apps Script timeout is reported to Slack', async () => {
+    const m = mockFetch((url, init) => new Promise((_, reject) => {
+      init.signal.addEventListener('abort', () => {
+        const e = new Error('aborted'); e.name = 'AbortError'; reject(e);
+      });
+    }));
+    const realSetTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = (fn) => realSetTimeout(fn, 0); // fire the 25s timeout immediately
+    try {
+      await gateway.processEventDirect(baseEvent, env);
+      assert.equal(m.slackPosts.length, 1);
+      assert.match(m.slackPosts[0].text, /terlalu lama/);
+    } finally { globalThis.setTimeout = realSetTimeout; m.restore(); }
+  });
+
+  test('a failing Slack API call does not throw out of processEventDirect', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url) => String(url).includes('slack.com')
+      ? new Response(JSON.stringify({ ok: false, error: 'not_in_channel' }), { status: 200 })
+      : new Response(JSON.stringify({ success: true, data: { reply: { text: 'ok' } } }), { status: 200 });
+    try {
+      await gateway.processEventDirect(baseEvent, env); // must resolve
+    } finally { globalThis.fetch = original; }
+  });
+
+  async function signedSlackRequest(body, extraHeaders = {}) {
+    const raw = JSON.stringify(body);
+    const ts = Math.floor(Date.now() / 1000);
+    const hex = await computeHmacSha256(`v0:${ts}:${raw}`, signingSecret);
+    return new Request('https://gateway.example.com/webhooks/slack/events', {
+      method: 'POST',
+      headers: { 'x-slack-signature': `v0=${hex}`, 'x-slack-request-timestamp': String(ts), ...extraHeaders },
+      body: raw
+    });
+  }
+
+  const msgBody = { event_id: 'Ev1', event: { type: 'message', user: 'U123', text: 'kopi 18rb', ts: '1.1', channel: 'D1' } };
+
+  test('Slack retry deliveries are acknowledged but not processed again', async () => {
+    const queued = [];
+    const req = await signedSlackRequest(msgBody, { 'x-slack-retry-num': '1', 'x-slack-retry-reason': 'http_timeout' });
+    const res = await gateway.fetch(req, { SLACK_SIGNING_SECRET: signingSecret, INBOUND_QUEUE: { send: async (i) => queued.push(i) } }, {});
+    assert.equal(res.status, 200);
+    assert.equal(queued.length, 0);
+  });
+
+  test('Slack messages are dropped when OWNER_SLACK_USER_ID is not configured', async () => {
+    const queued = [];
+    const req = await signedSlackRequest(msgBody);
+    const res = await gateway.fetch(req, { SLACK_SIGNING_SECRET: signingSecret, INBOUND_QUEUE: { send: async (i) => queued.push(i) } }, {});
+    assert.equal(res.status, 200);
+    assert.equal(queued.length, 0);
+  });
+
+  test('missing SLACK_SIGNING_SECRET rejects instead of using a default', async () => {
+    const req = await signedSlackRequest(msgBody);
+    const res = await gateway.fetch(req, {}, {});
+    assert.equal(res.status, 500);
+  });
+
+  test('missing GATEWAY_SHARED_SECRET is reported to Slack, nothing is sent to Apps Script', async () => {
+    let gasCalled = false;
+    const m = mockFetch(async () => { gasCalled = true; return new Response('{}'); });
+    try {
+      await gateway.processEventDirect(baseEvent, { APPS_SCRIPT_WEBAPP_URL: gasUrl, SLACK_BOT_TOKEN: 'xoxb-test' });
+      assert.equal(gasCalled, false);
+      assert.match(m.slackPosts[0].text, /GATEWAY_SHARED_SECRET/);
+    } finally { m.restore(); }
+  });
+
+  test('messages from a non-owner Slack user are not processed', async () => {
+    const queued = [];
+    const req = await signedSlackRequest(msgBody);
+    const res = await gateway.fetch(req, {
+      SLACK_SIGNING_SECRET: signingSecret, OWNER_SLACK_USER_ID: 'UOWNER', INBOUND_QUEUE: { send: async (i) => queued.push(i) }
+    }, {});
+    assert.equal(res.status, 200);
+    assert.equal(queued.length, 0);
+  });
+
+  test('message edits and deletions are ignored', () => {
+    assert.equal(normalizeSlackEvent({ event: { type: 'message', subtype: 'message_changed', channel: 'D1' } }).ignore, true);
+    assert.equal(normalizeSlackEvent({ event: { type: 'message', subtype: 'message_deleted', channel: 'D1' } }).ignore, true);
   });
 });
