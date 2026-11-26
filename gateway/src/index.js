@@ -1,0 +1,153 @@
+/**
+ * Suis Finance Tracker Gateway - Cloudflare Worker & Queue Consumer
+ * Handles public webhooks, signature validation, queueing, and Apps Script execution.
+ */
+
+const { signEnvelope } = require('./signer.js');
+const { verifySlackSignature, normalizeSlackEvent, sendSlackReply } = require('./slack.js');
+const { verifyTelegramSecret, normalizeTelegramUpdate, sendTelegramReply } = require('./telegram.js');
+
+module.exports = {
+  /**
+   * HTTP Webhook Ingestion Router
+   */
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    // 1. Health check
+    if (url.pathname === '/health' && request.method === 'GET') {
+      return new Response(JSON.stringify({ status: 'healthy', service: 'suis-finance-gateway' }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // 2. Slack Webhook
+    if (url.pathname === '/webhooks/slack/events' && request.method === 'POST') {
+      const rawBody = await request.text();
+      const signingSecret = env.SLACK_SIGNING_SECRET || 'dev_slack_secret';
+
+      // Verify Slack Request Signature
+      const verif = await verifySlackSignature(rawBody, request.headers, signingSecret);
+      if (!verif.isValid) {
+        return new Response(JSON.stringify({ error: verif.error }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      let parsed;
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch (e) {
+        return new Response('Invalid JSON', { status: 400 });
+      }
+
+      const normResult = normalizeSlackEvent(parsed);
+
+      // Handle URL Verification Challenge
+      if (normResult.isChallenge) {
+        return new Response(JSON.stringify({ challenge: normResult.challenge }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      if (normResult.ignore) {
+        return new Response('OK', { status: 200 });
+      }
+
+      // Enqueue for async processing
+      if (env.INBOUND_QUEUE) {
+        await env.INBOUND_QUEUE.send(normResult.normalized);
+      } else {
+        // Direct execution fallback if running without Cloudflare Queues
+        ctx.waitUntil(this.processEventDirect(normResult.normalized, env));
+      }
+
+      // Fast ACK to Slack (< 3 seconds platform requirement)
+      return new Response('OK', { status: 200 });
+    }
+
+    // 3. Telegram Webhook
+    if (url.pathname === '/webhooks/telegram' && request.method === 'POST') {
+      const secretToken = env.TELEGRAM_WEBHOOK_SECRET;
+      const verif = verifyTelegramSecret(request.headers, secretToken);
+      if (!verif.isValid) {
+        return new Response('Unauthorized', { status: 401 });
+      }
+
+      const update = await request.json();
+      const normResult = normalizeTelegramUpdate(update);
+
+      if (normResult.ignore) {
+        return new Response('OK', { status: 200 });
+      }
+
+      if (env.INBOUND_QUEUE) {
+        await env.INBOUND_QUEUE.send(normResult.normalized);
+      } else {
+        ctx.waitUntil(this.processEventDirect(normResult.normalized, env));
+      }
+
+      return new Response('OK', { status: 200 });
+    }
+
+    return new Response('Not Found', { status: 404 });
+  },
+
+  /**
+   * Cloudflare Queue Consumer
+   */
+  async queue(batch, env, ctx) {
+    for (const msg of batch.messages) {
+      try {
+        await this.processEventDirect(msg.body, env);
+        msg.ack();
+      } catch (err) {
+        console.error('Failed to process message from queue:', err);
+        msg.retry();
+      }
+    }
+  },
+
+  /**
+   * Bridge: Signs envelope, posts to Apps Script, and delivers reply to chat platform
+   */
+  async processEventDirect(normalizedEvent, env) {
+    const webappUrl = env.APPS_SCRIPT_WEBAPP_URL;
+    const gatewaySecret = env.GATEWAY_SHARED_SECRET || 'dev-gateway-shared-secret';
+
+    if (!webappUrl) {
+      console.warn('APPS_SCRIPT_WEBAPP_URL is not configured.');
+      return;
+    }
+
+    const payload = {
+      action: 'processEvent',
+      event: normalizedEvent
+    };
+
+    const envelope = await signEnvelope(payload, gatewaySecret, normalizedEvent.event_id);
+
+    const gasResponse = await fetch(webappUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(envelope)
+    });
+
+    const gasResult = await gasResponse.json();
+
+    // Outbound reply delivery
+    if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
+      const replyText = gasResult.data.reply.text;
+      const channel = normalizedEvent.channel;
+
+      if (channel === 'slack' && env.SLACK_BOT_TOKEN) {
+        const replyCtx = normalizedEvent.reply_context || {};
+        await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, replyText);
+      } else if (channel === 'telegram' && env.TELEGRAM_BOT_TOKEN) {
+        const replyCtx = normalizedEvent.reply_context || {};
+        await sendTelegramReply(env.TELEGRAM_BOT_TOKEN, replyCtx.chat_id, replyText, replyCtx.message_id);
+      }
+    }
+  }
+};
