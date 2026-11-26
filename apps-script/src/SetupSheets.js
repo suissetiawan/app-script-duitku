@@ -166,3 +166,18 @@ function setupDatabaseSchema() {
     // ignore if headless
   }
 }
+
+/**
+ * Uji coba koneksi Gemini AI & autorisasi izin eksternal UrlFetchApp
+ */
+function testGeminiConnection() {
+  const gemini = new GeminiClient();
+  const testInput = 'Makan siang 35rb pakai BCA debit';
+  Logger.log('Testing Gemini extraction with: ' + testInput);
+  const result = gemini.extractTransaction(testInput, {
+    activeAccounts: [{ account_id: 'acc_bca_debit', account_name: 'BCA Debit', is_active: true }],
+    activeCategories: [{ category_id: 'cat_food_dining', category_name: 'Food & Dining', is_active: true }]
+  });
+  Logger.log('Gemini Result: ' + JSON.stringify(result));
+  return result;
+}

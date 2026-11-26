@@ -4,8 +4,8 @@
   "description": "Suis Finance Tracker - Google Apps Script Backend",
   "scripts": {
     "test": "node --test tests/**/*.test.js",
-    "push": "clasp push",
-    "pull": "clasp pull",
+    "push": "cd src && clasp push -f",
+    "pull": "cd src && clasp pull",
     "open": "clasp open"
   },
   "devDependencies": {
