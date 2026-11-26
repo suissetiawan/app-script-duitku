@@ -3,7 +3,7 @@
  * Deterministic business validation for transactions, transfers, categories, and accounts.
  */
 
-const _Utils = typeof Utils !== 'undefined' ? Utils : (typeof require !== 'undefined' ? require('./Utils.js') : null);
+const _valUtils = typeof Utils !== 'undefined' ? Utils : (typeof require !== 'undefined' ? require('./Utils.js') : null);
 
 class ValidationError extends Error {
   constructor(message, code = 'VALIDATION_FAILED', details = []) {
@@ -39,7 +39,7 @@ const Validators = {
     // 2. Validate Amount (Integer IDR > 0)
     let amount;
     try {
-      amount = _Utils.Money.toIntegerIdr(txn.amount);
+      amount = _valUtils.Money.toIntegerIdr(txn.amount);
     } catch (err) {
       errors.push(`Invalid amount: ${err.message}`);
     }
@@ -47,10 +47,10 @@ const Validators = {
     // 3. Validate Date
     let date = txn.date;
     if (!date) {
-      date = _Utils.Dates.todayDate();
+      date = _valUtils.Dates.todayDate();
     } else {
       date = String(date).trim();
-      if (!_Utils.Dates.isValidDateString(date)) {
+      if (!_valUtils.Dates.isValidDateString(date)) {
         errors.push(`Invalid date: "${txn.date}". Must be YYYY-MM-DD.`);
       }
     }
@@ -150,7 +150,7 @@ const Validators = {
     }
 
     return {
-      transaction_id: txn.transaction_id || _Utils.Ids.transactionId(),
+      transaction_id: txn.transaction_id || _valUtils.Ids.transactionId(),
       date,
       type,
       category_id: categoryId || '',
@@ -165,8 +165,8 @@ const Validators = {
       receipt_file_id: txn.receipt_file_id ? String(txn.receipt_file_id).trim() : '',
       status,
       confidence: typeof txn.confidence === 'number' ? txn.confidence : 1.0,
-      created_at: txn.created_at || _Utils.Dates.nowIso(),
-      updated_at: txn.updated_at || _Utils.Dates.nowIso(),
+      created_at: txn.created_at || _valUtils.Dates.nowIso(),
+      updated_at: txn.updated_at || _valUtils.Dates.nowIso(),
       reversed_by_transaction_id: txn.reversed_by_transaction_id || '',
       notes: txn.notes ? String(txn.notes).trim() : ''
     };

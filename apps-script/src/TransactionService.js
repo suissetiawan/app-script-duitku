@@ -3,9 +3,9 @@
  * Orchestrates business operations: create, transfer, reverse, idempotency, and audit logging.
  */
 
-const _Validators = typeof Validators !== 'undefined' ? Validators : (typeof require !== 'undefined' ? require('./Validators.js') : null);
-const _FinancialCalculator = typeof FinancialCalculator !== 'undefined' ? FinancialCalculator : (typeof require !== 'undefined' ? require('./FinancialCalculator.js') : null);
-const _Utils = typeof Utils !== 'undefined' ? Utils : (typeof require !== 'undefined' ? require('./Utils.js') : null);
+const _txValidators = typeof Validators !== 'undefined' ? Validators : (typeof require !== 'undefined' ? require('./Validators.js') : null);
+const _txFinancialCalculator = typeof FinancialCalculator !== 'undefined' ? FinancialCalculator : (typeof require !== 'undefined' ? require('./FinancialCalculator.js') : null);
+const _txUtils = typeof Utils !== 'undefined' ? Utils : (typeof require !== 'undefined' ? require('./Utils.js') : null);
 
 class TransactionService {
   /**
@@ -34,23 +34,23 @@ class TransactionService {
   }
 
   calculateSummary(transactions) {
-    return _FinancialCalculator.calculateSummary(transactions);
+    return _txFinancialCalculator.calculateSummary(transactions);
   }
 
   getFinancialSummary(filters = {}) {
     const transactions = this.txnRepo 
       ? (typeof this.txnRepo.list === 'function' ? this.txnRepo.list(filters) : (typeof this.txnRepo.getAll === 'function' ? this.txnRepo.getAll() : []))
       : [];
-    return _FinancialCalculator.calculateSummary(transactions);
+    return _txFinancialCalculator.calculateSummary(transactions);
   }
 
   calculateBudgetProgress(month, categoryId, plannedAmount, transactions = []) {
     const catTxns = transactions.filter(t => {
       const matchCat = t.category_id === categoryId;
-      const matchMonth = _Utils ? _Utils.Dates.toMonthString(t.date) === month : true;
+      const matchMonth = _txUtils ? _txUtils.Dates.toMonthString(t.date) === month : true;
       return matchCat && matchMonth;
     });
-    const progress = _FinancialCalculator.calculateBudgetProgress(plannedAmount, catTxns);
+    const progress = _txFinancialCalculator.calculateBudgetProgress(plannedAmount, catTxns);
     return {
       month,
       category_id: categoryId,
@@ -100,7 +100,7 @@ class TransactionService {
       const channel = eventContext.channel || candidateInput.source_channel || 'manual';
       const eventId = eventContext.event_id || candidateInput.source_event_id;
       const eventKey = eventContext.event_key || (eventId ? `${channel}:${eventId}` : null);
-      const correlationId = eventContext.correlation_id || (_Utils ? _Utils.Ids.correlationId() : 'corr_default');
+      const correlationId = eventContext.correlation_id || (_txUtils ? _txUtils.Ids.correlationId() : 'corr_default');
 
       // 1. Idempotency Check (TC013)
       if (eventKey && this.eventRepo) {
@@ -124,7 +124,7 @@ class TransactionService {
           status: 'processing',
           correlation_id: correlationId,
           retry_count: 0,
-          received_at: eventContext.received_at || (_Utils ? _Utils.Dates.nowIso() : new Date().toISOString())
+          received_at: eventContext.received_at || (_txUtils ? _txUtils.Dates.nowIso() : new Date().toISOString())
         });
       }
 
@@ -133,7 +133,7 @@ class TransactionService {
       const activeCategories = eventContext.categories || (this.catRepo ? (typeof this.catRepo.getActiveCategories === 'function' ? this.catRepo.getActiveCategories() : (typeof this.catRepo.listActive === 'function' ? this.catRepo.listActive() : [])) : []);
 
       // 3. Deterministic Validation
-      const validated = _Validators.validateTransaction(candidateInput, {
+      const validated = _txValidators.validateTransaction(candidateInput, {
         accounts: activeAccounts,
         categories: activeCategories
       });
@@ -167,7 +167,7 @@ class TransactionService {
           event_key: eventKey,
           status: 'completed',
           transaction_ids: JSON.stringify([validated.transaction_id]),
-          processed_at: _Utils ? _Utils.Dates.nowIso() : new Date().toISOString()
+          processed_at: _txUtils ? _txUtils.Dates.nowIso() : new Date().toISOString()
         });
       }
 
@@ -197,7 +197,7 @@ class TransactionService {
       }
 
       const reversalTxnId = `rev_${transactionId}`;
-      const correlationId = _Utils ? _Utils.Ids.correlationId() : 'corr_rev';
+      const correlationId = _txUtils ? _txUtils.Ids.correlationId() : 'corr_rev';
 
       const updated = this.txnRepo.markReversed(transactionId, reversalTxnId, reason);
 
@@ -274,7 +274,7 @@ class TransactionService {
    */
   getSummary(filters = {}) {
     const transactions = this.txnRepo.find(filters);
-    return _FinancialCalculator.calculateSummary(transactions);
+    return _txFinancialCalculator.calculateSummary(transactions);
   }
 
   /**
@@ -286,7 +286,7 @@ class TransactionService {
 
     return budgets.map(bgt => {
       const catTxns = transactions.filter(t => t.category_id === bgt.category_id);
-      const progress = _FinancialCalculator.calculateBudgetProgress(Number(bgt.planned_amount), catTxns);
+      const progress = _txFinancialCalculator.calculateBudgetProgress(Number(bgt.planned_amount), catTxns);
       return {
         budget_id: bgt.budget_id,
         month: bgt.month,
