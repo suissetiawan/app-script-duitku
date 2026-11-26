@@ -55,6 +55,12 @@ const gateway = {
         return new Response('OK', { status: 200 });
       }
 
+      // Owner allowlist enforcement
+      if (env.OWNER_SLACK_USER_ID && normResult.normalized.user_id !== env.OWNER_SLACK_USER_ID) {
+        console.warn(`Ignored message from unauthorized Slack user: ${normResult.normalized.user_id}`);
+        return new Response('OK', { status: 200 });
+      }
+
       // Enqueue for async processing
       if (env.INBOUND_QUEUE) {
         await env.INBOUND_QUEUE.send(normResult.normalized);
@@ -79,6 +85,12 @@ const gateway = {
       const normResult = normalizeTelegramUpdate(update);
 
       if (normResult.ignore) {
+        return new Response('OK', { status: 200 });
+      }
+
+      // Owner allowlist enforcement
+      if (env.OWNER_TELEGRAM_USER_ID && normResult.normalized.user_id !== env.OWNER_TELEGRAM_USER_ID) {
+        console.warn(`Ignored message from unauthorized Telegram user: ${normResult.normalized.user_id}`);
         return new Response('OK', { status: 200 });
       }
 
