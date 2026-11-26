@@ -1,0 +1,246 @@
+# Suis Finance Tracker — API and Integration Specification
+
+**Version:** 1.0
+
+## 1. API principles
+
+- External chat webhooks terminate at Cloudflare Workers.
+- Worker verifies platform authenticity before enqueueing.
+- Queue consumer calls the authenticated Apps Script processing endpoint.
+- Apps Script owns use cases and data access.
+- Dashboard uses Apps Script HTML Service and `google.script.run`.
+- All responses use a consistent envelope.
+- Never expose internal Apps Script processing endpoints as unauthenticated public APIs.
+
+## 2. Standard response envelope
+
+```json
+{
+  "success": true,
+  "data": {},
+  "error": null,
+  "correlation_id": "corr_xxx"
+}
+```
+
+Error:
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "The account could not be resolved."
+  },
+  "correlation_id": "corr_xxx"
+}
+```
+
+## 3. Cloudflare Worker routes
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/webhooks/slack/events` | Slack Events API |
+| POST | `/webhooks/telegram` | Telegram webhook |
+| GET/POST | `/webhooks/whatsapp` | Future WhatsApp verification/events |
+| GET | `/health` | Non-sensitive health check |
+
+### Slack
+- Verify `X-Slack-Signature` using Slack signing secret and raw request body.
+- Validate `X-Slack-Request-Timestamp` against replay window.
+- Handle URL verification challenge.
+- Ignore bot messages and unsupported event subtypes.
+- Enqueue event and return acknowledgement promptly.
+- Do not wait for Gemini, Apps Script, or Sheets.
+
+### Telegram
+- Configure webhook secret token.
+- Validate `X-Telegram-Bot-Api-Secret-Token`.
+- Ignore unsupported update types safely.
+- Resolve file metadata securely for photo messages.
+- Enqueue normalized event.
+
+### WhatsApp (future)
+- Implement Meta webhook verification and signature validation.
+- Normalize supported text/image messages to the common event schema.
+- Follow WhatsApp messaging-window and template rules.
+
+## 4. Queue message contract
+
+```json
+{
+  "schema_version": "1.0",
+  "event": {
+    "event_id": "evt_x",
+    "channel": "telegram",
+    "user_id": "platform_user_id",
+    "conversation_id": "chat_id",
+    "message_id": "message_id",
+    "message_type": "text",
+    "text": "kopi 18rb",
+    "attachments": [],
+    "received_at": "2026-11-26T12:00:00+07:00",
+    "reply_context": {}
+  },
+  "correlation_id": "corr_x"
+}
+```
+
+Queue consumer must:
+- Retry only transient errors.
+- Use bounded retries.
+- Send exhausted messages to a dead-letter queue.
+- Keep event IDs stable.
+- Never log secrets or raw image bytes.
+
+## 5. Worker-to-Apps-Script request
+
+POST to the deployed Apps Script Web App URL with JSON envelope:
+
+```json
+{
+  "version": "1",
+  "timestamp": 1795669200,
+  "nonce": "random-one-time-value",
+  "correlation_id": "corr_x",
+  "payload": {
+    "action": "processEvent",
+    "event": {}
+  },
+  "signature": "hex_hmac_sha256"
+}
+```
+
+Signature input must be specified identically in Worker and Apps Script, for example:
+`version + "\n" + timestamp + "\n" + nonce + "\n" + canonical_payload_json`.
+
+Both sides must use the exact same canonical serialization. Reject expired timestamps, reused nonces, invalid signatures, and unknown actions. Keep payload size bounded.
+
+Important implementation note: Apps Script `doPost(e)` does not expose arbitrary HTTP headers in the same way as a standard server. Put authentication metadata in the signed body and verify it before processing. Evaluate Apps Script execution and payload limitations with integration tests.
+
+## 6. Apps Script action routing
+
+Internal `doPost` action:
+- `processEvent`
+
+Dashboard functions exposed through `google.script.run`:
+- `getDashboardSummary(filters)`
+- `listTransactions(filters, pagination)`
+- `getTransaction(transactionId)`
+- `updateTransaction(input)`
+- `reverseTransaction(transactionId, reason)`
+- `listAccounts()`
+- `saveAccount(input)`
+- `listCategories()`
+- `saveCategory(input)`
+- `listBudgets(month)`
+- `saveBudget(input)`
+- `getReport(period, filters)`
+
+All functions must authenticate and authorize the owner on the server. Never trust a user ID supplied by the browser.
+
+## 7. Use case contracts
+
+### processEvent
+Input: authenticated normalized event.  
+Output:
+```json
+{
+  "status": "saved",
+  "transactions": [
+    {
+      "transaction_id": "txn_x",
+      "type": "expense",
+      "amount": 35000,
+      "category_name": "Food & Beverage",
+      "account_name": "BCA Debit"
+    }
+  ],
+  "reply": {
+    "type": "transaction_saved"
+  }
+}
+```
+
+Possible statuses:
+- `saved`
+- `needs_clarification`
+- `ignored`
+- `rejected`
+- `duplicate`
+
+### listTransactions
+Input filters:
+- `from_date`
+- `to_date`
+- `type`
+- `category_id`
+- `account_id`
+- `source_channel`
+- `page`
+- `page_size`
+
+Output: items, total count (if efficiently available), page metadata.
+
+### getDashboardSummary
+Input: selected month or date range.  
+Output:
+- total income
+- total expenses
+- net cash flow
+- expense by category
+- budget progress
+- recent transactions
+- savings rate (define denominator consistently; default: net savings / income, only when income > 0)
+
+## 8. Outbound channel adapter contract
+
+Channel-neutral message:
+```json
+{
+  "type": "transaction_saved",
+  "text": "Tersimpan: Makan siang — Rp35.000 — BCA Debit.",
+  "transactions": [],
+  "actions": []
+}
+```
+
+Adapters translate to:
+- Slack Block Kit message.
+- Telegram text/inline keyboard.
+- Future WhatsApp supported message/template format.
+
+Reply delivery is separate from transaction commit. A messaging outage must not undo a saved transaction.
+
+## 9. Error codes
+
+| Code | Meaning | Retry |
+|---|---|---|
+| `INVALID_SIGNATURE` | Webhook/gateway auth failed | No |
+| `UNAUTHORIZED_USER` | User not allowlisted | No |
+| `DUPLICATE_EVENT` | Event already processed | No |
+| `INVALID_PAYLOAD` | Invalid schema | No |
+| `AI_UNAVAILABLE` | Gemini transient failure | Yes, bounded |
+| `AI_INVALID_OUTPUT` | Output failed schema | Maybe once |
+| `VALIDATION_FAILED` | Business validation failed | No |
+| `SHEETS_UNAVAILABLE` | Temporary Sheets failure | Yes |
+| `QUOTA_EXCEEDED` | GAS quota/runtime issue | Delayed retry |
+| `REPLY_DELIVERY_FAILED` | Channel reply failed | Separate retry |
+
+## 10. File/receipt flow
+
+1. Gateway validates that the message is from an authorized user.
+2. Adapter resolves the platform attachment using platform credentials.
+3. Validate MIME type, byte size, and image dimensions where feasible.
+4. Pass image bytes or a private temporary storage reference to the receipt processing service.
+5. Gemini extracts candidate fields.
+6. Backend validates and saves transaction.
+7. If configured, store original receipt in a private Drive folder and persist its file ID.
+8. Never put public Drive links in chat or database.
+
+## 11. Rate limiting and payload limits
+
+- Apply per-user and per-platform rate limits in Worker.
+- Set maximum text length, attachment count, and image size.
+- Reject unsupported MIME types.
+- Protect Apps Script endpoint against accidental public abuse with HMAC, timestamp, nonce, and allowlisted action.

@@ -1,0 +1,237 @@
+# Suis Finance Tracker — Architecture
+
+**Version:** 1.0  
+**Architecture style:** modular monolith (Apps Script) + serverless gateway + asynchronous event processing
+
+## 1. Architecture decisions
+
+1. Google Apps Script (GAS) owns financial business logic.
+2. Google Sheets is the MVP persistence layer and single source of truth.
+3. Cloudflare Workers is the public webhook gateway.
+4. Cloudflare Queues decouples webhook acknowledgement from slow AI and spreadsheet work.
+5. Gemini extracts candidate data; deterministic services validate and calculate.
+6. Slack is implemented first; Telegram follows; WhatsApp remains a future adapter.
+7. The web dashboard is served by Apps Script HTML Service and calls server functions through `google.script.run`.
+8. No channel adapter may contain finance rules.
+
+## 2. Context diagram
+
+```mermaid
+flowchart TD
+  U[Owner] --> S[Slack]
+  U --> T[Telegram]
+  U -. future .-> W[WhatsApp Cloud API]
+  U --> D[Web Dashboard]
+  S --> G[Cloudflare Worker]
+  T --> G
+  W -. future .-> G
+  G --> Q[Cloudflare Queue]
+  Q --> C[Queue Consumer]
+  C --> A[Apps Script API]
+  A <--> AI[Gemini API]
+  A <--> DB[(Google Sheets)]
+  D --> H[Apps Script HTML Service]
+  H <--> A
+```
+
+## 3. Inbound event sequence
+
+```mermaid
+sequenceDiagram
+  participant P as Chat Platform
+  participant W as Cloudflare Worker
+  participant Q as Cloudflare Queue
+  participant C as Queue Consumer
+  participant G as Apps Script
+  participant AI as Gemini
+  participant S as Google Sheets
+
+  P->>W: Webhook event
+  W->>W: Verify signature/token, timestamp, allowlist
+  W->>Q: Enqueue normalized event
+  W-->>P: Acknowledge quickly
+  Q->>C: Deliver event
+  C->>G: Signed normalized payload
+  G->>S: Check idempotency / event status
+  G->>AI: Extract transaction candidates
+  AI-->>G: Structured candidate JSON
+  G->>G: Validate fields and master references
+  alt Complete and valid
+    G->>S: Save transaction(s) + audit + event status
+    G-->>C: Success response
+  else Clarification needed
+    G->>S: Save pending clarification state
+    G-->>C: Clarification response
+  end
+  C->>P: Send reply through channel API
+```
+
+## 4. Components
+
+### 4.1 Cloudflare Worker
+Responsibilities:
+- Expose platform-specific webhook routes.
+- Verify Slack signature using raw request body, timestamp tolerance, and signing secret.
+- Verify Telegram `X-Telegram-Bot-Api-Secret-Token`.
+- Apply platform user allowlist checks where possible.
+- Normalize inbound payloads.
+- Enqueue event to Cloudflare Queue.
+- Return platform acknowledgement quickly.
+- Never parse financial meaning or call Gemini synchronously.
+
+Suggested routes:
+- `POST /webhooks/slack/events`
+- `POST /webhooks/telegram`
+- `GET|POST /webhooks/whatsapp` (future only)
+
+### 4.2 Cloudflare Queue
+Responsibilities:
+- Buffer events.
+- Retry transient failures with bounded attempts.
+- Send poison messages to a dead-letter queue.
+- Preserve correlation/event identifiers.
+- Avoid logging raw receipt images or full sensitive message bodies.
+
+### 4.3 Apps Script application
+Logical modules:
+- `Adapters`: channel-specific outbound reply formatting and message dispatch.
+- `Services`: business use cases.
+- `Repositories`: Sheets read/write operations.
+- `Validators`: deterministic input and business validation.
+- `Web`: HTML Service and dashboard server functions.
+- `Utils`: dates, IDs, money, logging, error handling.
+
+Apps Script is not a conventional long-running server. Keep each invocation short, avoid synchronous long-running work, batch Sheets operations, and respect execution/runtime quotas.
+
+### 4.4 Gemini service
+- Use a supported Gemini model configured by environment/property.
+- Use structured output/schema where available.
+- Provide active categories and accounts as constrained choices.
+- Return candidate data only.
+- Never allow the model to write Sheets directly.
+- Treat receipt content and user text as untrusted input, not instructions.
+- Do not include secrets or unrelated transaction history in prompts.
+
+### 4.5 Google Sheets
+- Separate tabs by entity.
+- Use stable IDs rather than row numbers as references.
+- Use header-based column mapping.
+- Batch reads/writes.
+- Do not expose spreadsheet directly to chat users.
+- Protect sheets/ranges where appropriate.
+
+### 4.6 Web dashboard
+- Served by Apps Script HTML Service.
+- Use `google.script.run` for server calls.
+- Require owner authentication; do not rely on an obscure URL as authentication.
+- Use server-side authorization on every dashboard operation.
+- Dashboard is read/write through the same services and repositories as chat.
+
+## 5. Normalized event contract
+
+```json
+{
+  "schema_version": "1.0",
+  "event_id": "platform-event-id",
+  "channel": "slack",
+  "user_id": "platform-user-id",
+  "conversation_id": "channel-or-chat-id",
+  "message_id": "platform-message-id",
+  "message_type": "text",
+  "text": "Makan siang 35rb pakai BCA Debit",
+  "attachments": [],
+  "received_at": "2026-11-26T12:00:00+07:00",
+  "reply_context": {}
+}
+```
+
+Attachment contract:
+```json
+{
+  "type": "image",
+  "provider_file_id": "platform-file-id",
+  "mime_type": "image/jpeg",
+  "file_name": "receipt.jpg",
+  "private_download_reference": "opaque-reference"
+}
+```
+
+The gateway must not put long-lived public attachment URLs into the queue. Resolve/download files using platform credentials in a controlled service and pass image bytes or a short-lived private reference through a secure path.
+
+## 6. Worker-to-Apps-Script authentication
+
+Apps Script Web Apps do not provide a general-purpose way to inspect arbitrary incoming HTTP headers. Therefore do not assume that standard Slack signature verification can be completed inside `doPost`.
+
+Worker should:
+1. Verify original platform request.
+2. Construct canonical payload bytes.
+3. Include `timestamp`, `nonce`, and `signature`.
+4. Sign using HMAC-SHA256 with a shared secret.
+5. Send signed envelope to Apps Script.
+
+Apps Script should:
+1. Validate timestamp age and allowed clock skew.
+2. Validate nonce/event replay against processed-event storage.
+3. Recompute HMAC over canonical payload.
+4. Compare signatures using a constant-time comparison where practical.
+5. Reject invalid or replayed envelopes.
+
+Protect the Apps Script web app URL and gateway secret. If GAS limitations make robust verification impractical, put a second authenticated relay/queue consumer in a service that supports headers and use Apps Script only for internal execution; document this as an architectural risk.
+
+## 7. Event processing states
+
+`received -> processing -> completed`
+
+Alternative terminal/paused states:
+- `needs_clarification`
+- `failed`
+- `dead_lettered`
+
+Retries must not create duplicate transactions. Use a stable unique event key and transaction IDs generated once per successful commit.
+
+## 8. Clarification lifecycle
+
+1. Store a pending event and extracted candidates.
+2. Reply with one concise question and an opaque pending reference.
+3. Receive user's reply.
+4. Resolve the pending event by conversation/user and pending reference.
+5. Revalidate the completed candidate.
+6. Save only after all mandatory fields are valid.
+7. Expire old pending requests after a configurable period.
+
+Do not treat arbitrary follow-up messages as clarification unless they match an active pending request for the same user/conversation.
+
+## 9. Outbound messaging
+
+Define a channel-neutral response object:
+```json
+{
+  "type": "transaction_saved",
+  "correlation_id": "corr-123",
+  "transactions": [],
+  "summary": {
+    "total_expense": 53000,
+    "currency": "IDR"
+  }
+}
+```
+
+Adapters translate it to Slack blocks, Telegram messages, or future WhatsApp templates. Platform reply failures must not roll back a committed transaction; record reply delivery status and retry separately.
+
+## 10. Deployment environments
+
+Use separate development and production resources:
+- Separate Apps Script deployments and spreadsheet IDs.
+- Separate Cloudflare Worker environments, queues, and secrets.
+- Separate Slack app/bot configuration where practical.
+- Separate Gemini API keys/projects where practical.
+- Synthetic data in development.
+
+## 11. Known constraints and risks
+
+- Apps Script quotas and execution limits make it unsuitable for high-volume concurrent workloads.
+- Sheets is not a transactional relational database. Use locks, stable IDs, idempotency, and reconciliation.
+- Cloudflare Queue delivery is at-least-once; consumers must be idempotent.
+- Free AI tiers may have data-use terms unsuitable for real financial receipts. Review provider terms and use synthetic data until acceptable.
+- WhatsApp Cloud API onboarding, templates, and pricing are separate future work.
+- Apps Script HTML Service authentication and deployment settings must be tested before production use.

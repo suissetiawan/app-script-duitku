@@ -1,0 +1,169 @@
+# Suis Finance Tracker — Product Requirements Document
+
+**Version:** 1.0  
+**Status:** Development baseline  
+**Timezone:** Asia/Jakarta  
+**Currency:** IDR (integer rupiah)
+
+## 1. Product summary
+
+Suis Finance Tracker is a personal finance system where the owner records transactions through chat. Slack is the first channel, Telegram is the second, and WhatsApp is a future adapter. A shared backend interprets text and receipt images with Gemini, validates extracted data, saves valid transactions automatically to Google Sheets, and presents financial activity in a private web dashboard.
+
+## 2. Goals
+
+- Make transaction capture fast enough to happen immediately after spending.
+- Accept natural Indonesian language and common shorthand (e.g. `35rb`, `1,5 juta`).
+- Extract transaction details from receipt photos.
+- Apply consistent categories and account mappings across all channels.
+- Automatically save only complete, validated, sufficiently confident transactions.
+- Provide trustworthy budget, cash-flow, account, and spending reports.
+- Keep channel-specific code separate from financial business logic.
+
+## 3. Non-goals for MVP
+
+- Multi-user household or commercial accounting.
+- Bank account aggregation or automatic bank feeds.
+- Payment execution, bill payment, or transfers between banks.
+- Investment portfolio valuation or tax advice.
+- WhatsApp implementation in the first release.
+- A relational database migration in the MVP.
+- Treating AI output as authoritative without deterministic validation.
+
+## 4. Target user and primary use cases
+
+**Primary user:** one owner using personal Slack and Telegram accounts.
+
+1. Record an expense using a short text message.
+2. Record multiple transactions in one message.
+3. Upload a receipt image and extract merchant, date, items, and total.
+4. Ask for a clarification when the account, amount, date, or transaction meaning is unclear.
+5. Correct or reverse a transaction.
+6. Ask for daily/monthly summaries and remaining budget.
+7. Review and manage transactions in a web dashboard.
+
+## 5. User experience rules
+
+- A valid, complete transaction is saved automatically.
+- The bot confirms what it saved, including amount, category, account, and transaction reference.
+- Missing or ambiguous required information triggers one concise clarification question.
+- Low-confidence extraction is never silently saved.
+- Receipt extraction must prefer the final amount paid, not subtotal, unless the user explicitly requests otherwise.
+- Multiple transactions are saved atomically where practical; if partial persistence occurs, the response must identify which items succeeded.
+- Every response is sent to the originating channel/conversation.
+- User-facing dates and times use Asia/Jakarta.
+- No sensitive account numbers, card numbers, PINs, passwords, or authentication codes are requested or stored.
+
+## 6. Functional requirements
+
+### FR-01 Channel ingestion
+The system shall receive Slack and Telegram events through Cloudflare Workers, validate platform authenticity, normalize events, and enqueue them for asynchronous processing.
+
+### FR-02 Future channel compatibility
+The normalized event contract shall support a future WhatsApp adapter without changes to transaction services or database schema.
+
+### FR-03 Text parsing
+The system shall extract one or more transactions from Indonesian natural-language messages, including shorthand currency expressions.
+
+### FR-04 Receipt parsing
+The system shall accept supported image attachments, send them to Gemini for structured extraction, and retain receipt images privately only when configured.
+
+### FR-05 Categorization
+The system shall map AI suggestions to active category IDs from the configured category master. AI must not create master categories.
+
+### FR-06 Account resolution
+The system shall map payment/account mentions to active account IDs. Ambiguous or unknown accounts require clarification.
+
+### FR-07 Validation and auto-save
+The system shall save a transaction automatically only when mandatory fields are valid, account/category references resolve, amount is a positive integer, event is not a duplicate, and confidence meets the configured threshold.
+
+### FR-08 Transaction lifecycle
+The system shall support create, read, update, and reverse operations. Reversal must preserve audit history; hard deletion is not the default behavior.
+
+### FR-09 Transfers
+The system shall record transfers with source and destination accounts. Transfers shall not be included in income or expense totals.
+
+### FR-10 Budgeting
+The system shall store monthly category budgets and calculate actual spending and remaining budget from confirmed expense transactions.
+
+### FR-11 Dashboard
+The web dashboard shall show income, expenses, net cash flow, category breakdown, budget progress, transaction history, and filters.
+
+### FR-12 Reporting
+The system shall provide daily, weekly, and monthly summaries with consistent calculation rules.
+
+### FR-13 Auditability
+The system shall record transaction creation, edits, reversals, event processing status, and relevant errors.
+
+### FR-14 Duplicate prevention
+The same source event shall not create transactions more than once, including during queue retries.
+
+### FR-15 Access control
+Only the owner's allowlisted platform identities and authenticated dashboard session may access financial data.
+
+## 7. Data and business rules
+
+- `income`: increases income totals.
+- `expense`: increases expense totals.
+- `transfer`: moves value between accounts and is excluded from income/expense totals.
+- Amounts are stored as integer IDR.
+- Credit-card purchases are expenses.
+- Credit-card repayments are transfers/settlements, not a second expense.
+- Savings contributions between owned accounts are transfers, not expenses.
+- Refund treatment must be explicit: record as an income/refund category or link as a reversal according to the selected policy.
+- Reversed transactions are excluded from normal financial aggregates.
+- All calculations use confirmed, non-reversed records only.
+- Dates are stored in ISO format and interpreted in `Asia/Jakarta`.
+
+## 8. Non-functional requirements
+
+### Security
+- Verify Slack request signatures and timestamps.
+- Verify Telegram webhook secret token.
+- Authenticate Worker-to-Apps-Script requests using a timestamped HMAC envelope.
+- Store secrets in Cloudflare Secrets and Apps Script Script Properties, never in source control or spreadsheet cells.
+- Restrict dashboard access to the owner.
+- Do not make receipt files public.
+- Minimize data sent to the AI provider.
+
+### Reliability
+- Queue incoming events and process asynchronously.
+- Implement idempotency, bounded retries, and dead-letter handling.
+- Use Apps Script `LockService` around critical writes.
+- Batch spreadsheet reads and writes.
+- Record failures with correlation IDs.
+
+### Performance
+- Acknowledge Slack events within the platform deadline; do not wait for Gemini or Sheets writes.
+- Process AI work asynchronously.
+- Cache category/account master data with safe invalidation.
+- Paginate transaction history.
+
+### Maintainability
+- Keep adapters, services, repositories, and presentation separate.
+- Validate all external and AI-generated data at runtime.
+- Use consistent error codes and structured logs.
+- Include unit and integration tests for financial calculations.
+
+## 9. MVP acceptance criteria
+
+- Slack text expense and income input works.
+- Slack receipt image input works.
+- Telegram text and receipt input use the same transaction engine.
+- Multi-transaction messages are parsed correctly.
+- Valid transactions auto-save.
+- Ambiguous transactions ask for clarification.
+- Duplicate webhook deliveries do not duplicate records.
+- Transfers do not affect income/expense totals.
+- Corrections and reversals preserve audit history.
+- Dashboard totals match repository calculations.
+- Unauthorized users cannot read or write financial data.
+- Tests cover amount parsing, validation, transfers, budgets, duplicate events, and reversals.
+
+## 10. Success metrics
+
+- Median time from message to confirmation.
+- Percentage of transactions saved without clarification.
+- Receipt extraction correction rate.
+- Duplicate transaction rate (target: zero).
+- Dashboard/report reconciliation errors (target: zero).
+- Percentage of transactions captured on the day they occur.

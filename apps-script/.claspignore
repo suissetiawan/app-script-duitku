@@ -1,0 +1,13 @@
+# Ignore everything except Apps Script source files and manifest
+**/**
+!**/*.js
+!**/*.gs
+!**/*.html
+!appsscript.json
+
+# Exclude tests and node_modules
+tests/**
+node_modules/**
+*.test.js
+package*.json
+tsconfig*.json

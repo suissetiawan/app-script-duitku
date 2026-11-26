@@ -1,0 +1,162 @@
+/**
+ * Suis Finance Tracker - Database Initializer
+ * Creates all tabs, headers, and seed data as specified in DATABASE_SCHEMA.md.
+ */
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('⚡ Suis Finance')
+    .addItem('🚀 Setup Database Schema', 'setupDatabaseSchema')
+    .addToUi();
+}
+
+function setupDatabaseSchema() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error('No active spreadsheet found. Run this from a container-bound script or supply a Spreadsheet ID.');
+  }
+
+  const SCHEMA = [
+    {
+      name: 'Transactions',
+      headers: [
+        'transaction_id', 'date', 'type', 'category_id', 'amount',
+        'account_id', 'to_account_id', 'description', 'merchant_name',
+        'source_channel', 'source_event_id', 'source_message_id',
+        'receipt_file_id', 'status', 'confidence', 'created_at',
+        'updated_at', 'reversed_by_transaction_id', 'notes'
+      ]
+    },
+    {
+      name: 'Accounts',
+      headers: [
+        'account_id', 'account_name', 'account_type', 'account_group',
+        'institution', 'is_active', 'display_order', 'created_at', 'updated_at'
+      ],
+      seeds: [
+        ['acc_cash', 'Cash', 'cash', 'Cash & Equivalents', 'Cash', true, 1, new Date().toISOString(), new Date().toISOString()],
+        ['acc_bca_debit', 'BCA Debit', 'bank', 'Bank Accounts', 'BCA', true, 2, new Date().toISOString(), new Date().toISOString()],
+        ['acc_bri_debit', 'BRI Debit', 'bank', 'Bank Accounts', 'BRI', true, 3, new Date().toISOString(), new Date().toISOString()],
+        ['acc_gopay', 'GoPay', 'ewallet', 'E-Wallets', 'GoTo', true, 4, new Date().toISOString(), new Date().toISOString()],
+        ['acc_ovo', 'OVO', 'ewallet', 'E-Wallets', 'OVO', true, 5, new Date().toISOString(), new Date().toISOString()]
+      ]
+    },
+    {
+      name: 'Categories',
+      headers: [
+        'category_id', 'category_name', 'category_type', 'parent_category_id',
+        'monthly_budget_default', 'keywords', 'is_active', 'created_at', 'updated_at'
+      ],
+      seeds: [
+        // Expense categories
+        ['cat_food', 'Food & Beverage', 'expense', '', 0, 'makan,minum,kopi,resto,snack', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_transport', 'Transportation', 'expense', '', 0, 'bensin,parkir,tol,gojek,grab', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_shopping', 'Shopping', 'expense', '', 0, 'belanja,baju,elektronik', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_entertainment', 'Entertainment', 'expense', '', 0, 'nonton,game,hiburan', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_housing', 'Housing', 'expense', '', 0, 'sewa,kost,rumah', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_utilities', 'Utilities', 'expense', '', 0, 'listrik,air,wifi,pulsa', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_education', 'Education', 'expense', '', 0, 'buku,kursus,seminar', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_health', 'Health', 'expense', '', 0, 'obat,dokter,klinik', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_family', 'Family', 'expense', '', 0, 'orang tua,anak,keluarga', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_installments', 'Installments', 'expense', '', 0, 'cicilan,kredit', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_other_expense', 'Other', 'expense', '', 0, 'lain-lain', true, new Date().toISOString(), new Date().toISOString()],
+        // Income categories
+        ['cat_salary', 'Salary', 'income', '', 0, 'gaji,payroll', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_freelance', 'Freelance', 'income', '', 0, 'proyek,side-job', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_business', 'Business', 'income', '', 0, 'omzet,penjualan', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_investment', 'Investment Return', 'income', '', 0, 'dividen,bunga', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_other_income', 'Other Income', 'income', '', 0, 'pendapatan lain', true, new Date().toISOString(), new Date().toISOString()]
+      ]
+    },
+    {
+      name: 'Budgets',
+      headers: [
+        'budget_id', 'month', 'category_id', 'planned_amount',
+        'created_at', 'updated_at'
+      ]
+    },
+    {
+      name: 'Goals',
+      headers: [
+        'goal_id', 'goal_name', 'target_amount', 'current_amount',
+        'target_date', 'linked_account_id', 'status', 'created_at', 'updated_at'
+      ]
+    },
+    {
+      name: 'Settings',
+      headers: ['setting_key', 'setting_value', 'description', 'updated_at'],
+      seeds: [
+        ['timezone', 'Asia/Jakarta', 'System default timezone', new Date().toISOString()],
+        ['currency', 'IDR', 'System currency', new Date().toISOString()],
+        ['auto_save_enabled', 'TRUE', 'Auto-save eligible transactions', new Date().toISOString()],
+        ['ai_auto_save_threshold', '0.90', 'Minimum AI confidence for auto-save', new Date().toISOString()],
+        ['pending_clarification_ttl_hours', '24', 'Hours before pending clarification expires', new Date().toISOString()],
+        ['receipt_storage_enabled', 'TRUE', 'Store receipt files in Google Drive', new Date().toISOString()]
+      ]
+    },
+    {
+      name: 'ProcessedEvents',
+      headers: [
+        'event_key', 'event_id', 'channel', 'user_id', 'status',
+        'transaction_ids', 'correlation_id', 'retry_count',
+        'last_error_code', 'received_at', 'processed_at'
+      ]
+    },
+    {
+      name: 'PendingClarifications',
+      headers: [
+        'pending_id', 'event_key', 'channel', 'user_id', 'conversation_id',
+        'candidate_json', 'question', 'status', 'expires_at',
+        'created_at', 'updated_at'
+      ]
+    },
+    {
+      name: 'AuditLogs',
+      headers: [
+        'audit_id', 'entity_type', 'entity_id', 'action', 'actor_type',
+        'actor_id', 'before_json', 'after_json', 'correlation_id', 'created_at'
+      ]
+    },
+    {
+      name: 'ReceiptFiles',
+      headers: [
+        'receipt_file_id', 'drive_file_id', 'mime_type', 'original_name',
+        'transaction_id', 'uploaded_at'
+      ]
+    }
+  ];
+
+  SCHEMA.forEach(tab => {
+    let sheet = ss.getSheetByName(tab.name);
+    if (!sheet) {
+      sheet = ss.insertSheet(tab.name);
+    }
+    // Set headers if empty
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(tab.headers);
+      sheet.getRange(1, 1, 1, tab.headers.length).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+    }
+    // Append seed data if defined and sheet has only header
+    if (tab.seeds && tab.seeds.length > 0 && sheet.getLastRow() === 1) {
+      sheet.getRange(2, 1, tab.seeds.length, tab.seeds[0].length).setValues(tab.seeds);
+    }
+  });
+
+  // Remove default 'Sheet1' if exists and other sheets are present
+  const sheet1 = ss.getSheetByName('Sheet1');
+  if (sheet1 && ss.getSheets().length > 1) {
+    try {
+      ss.deleteSheet(sheet1);
+    } catch (e) {
+      Logger.log('Could not delete default Sheet1: ' + e.message);
+    }
+  }
+
+  Logger.log('Database schema successfully initialized!');
+  try {
+    ss.toast('Database schema Suis Finance Tracker berhasil diinisialisasi!', 'Sukses', 5);
+  } catch (e) {
+    // ignore if headless
+  }
+}

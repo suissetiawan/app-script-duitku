@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Clasp / Google credentials
+.clasprc.json
+.clasp.json
+.clasp.json.backup
+
+# Cloudflare Wrangler
+.wrangler/
+
+# Build and test outputs
+dist/
+build/
+coverage/
+*.log
+
+# Operating System files
+.DS_Store
+Thumbs.db
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
