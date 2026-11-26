@@ -1,0 +1,419 @@
+/**
+ * Suis Finance Tracker - Google Sheets Repositories
+ * Dynamic header mapping, batch operations, stable ID lookups, and mock adapter support for unit tests.
+ */
+
+class BaseRepository {
+  constructor(sheetName, options = {}) {
+    this.sheetName = sheetName;
+    this.adapter = options.sheetAdapter || null;
+  }
+
+  getSheet() {
+    if (this.adapter) {
+      const sheet = this.adapter.getSheetByName(this.sheetName);
+      if (!sheet) {
+        throw new Error(`Sheet tab "${this.sheetName}" not found in adapter`);
+      }
+      return sheet;
+    }
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) {
+      throw new Error(`Active spreadsheet not found for ${this.sheetName}`);
+    }
+    const sheet = ss.getSheetByName(this.sheetName);
+    if (!sheet) {
+      throw new Error(`Sheet tab "${this.sheetName}" not found`);
+    }
+    return sheet;
+  }
+
+  /**
+   * Reads header row and returns a map of headerName -> columnIndex (0-based)
+   */
+  getHeaderMap() {
+    const sheet = this.getSheet();
+    let headers;
+    if (typeof sheet.getDataRange === 'function') {
+      headers = sheet.getDataRange().getValues()[0];
+    } else {
+      const lastCol = sheet.getLastColumn();
+      if (lastCol === 0) return new Map();
+      headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    }
+    const map = new Map();
+    headers.forEach((h, idx) => {
+      if (h) map.set(String(h).trim(), idx);
+    });
+    return map;
+  }
+
+  /**
+   * Reads all data rows as an array of objects mapped by header names.
+   */
+  getAllRows() {
+    const sheet = this.getSheet();
+    let values;
+    if (typeof sheet.getDataRange === 'function') {
+      values = sheet.getDataRange().getValues();
+    } else {
+      const lastRow = sheet.getLastRow();
+      const lastCol = sheet.getLastColumn();
+      if (lastRow <= 1 || lastCol === 0) return [];
+      values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+    }
+    if (!values || values.length <= 1) return [];
+
+    const headers = values[0].map(h => String(h).trim());
+    const rows = [];
+
+    for (let r = 1; r < values.length; r++) {
+      const rowData = values[r];
+      const rowObj = { _rowNumber: r + 1 };
+      headers.forEach((h, c) => {
+        if (h) rowObj[h] = rowData[c];
+      });
+      rows.push(rowObj);
+    }
+    return rows;
+  }
+
+  getAll() {
+    return this.getAllRows();
+  }
+
+  /**
+   * Appends an entity object to the sheet according to header order.
+   */
+  appendRow(entity) {
+    const sheet = this.getSheet();
+    const headerMap = this.getHeaderMap();
+    const numCols = headerMap.size;
+    const rowValues = new Array(numCols).fill('');
+
+    headerMap.forEach((colIdx, headerName) => {
+      if (entity[headerName] !== undefined && entity[headerName] !== null) {
+        rowValues[colIdx] = entity[headerName];
+      }
+    });
+
+    if (typeof sheet.appendRow === 'function') {
+      sheet.appendRow(rowValues);
+    } else if (typeof sheet.getRange === 'function') {
+      const nextRow = sheet.getLastRow ? sheet.getLastRow() + 1 : 2;
+      sheet.getRange(nextRow, 1, 1, numCols).setValues([rowValues]);
+    }
+    return entity;
+  }
+
+  /**
+   * Updates an existing row by row number.
+   */
+  updateRow(rowNumber, entity) {
+    const sheet = this.getSheet();
+    const headerMap = this.getHeaderMap();
+    const numCols = headerMap.size;
+    const rowRange = sheet.getRange(rowNumber, 1, 1, numCols);
+    let existing;
+    if (typeof rowRange.getValues === 'function') {
+      existing = rowRange.getValues()[0];
+    } else {
+      existing = new Array(numCols).fill('');
+    }
+
+    headerMap.forEach((colIdx, headerName) => {
+      if (entity[headerName] !== undefined && entity[headerName] !== null) {
+        existing[colIdx] = entity[headerName];
+      }
+    });
+
+    rowRange.setValues([existing]);
+  }
+}
+
+class TransactionRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('Transactions', options);
+  }
+
+  insert(transaction) {
+    return this.appendRow(transaction);
+  }
+
+  create(transaction) {
+    return this.appendRow(transaction);
+  }
+
+  findById(fieldOrId, maybeId) {
+    const id = maybeId !== undefined ? maybeId : fieldOrId;
+    const field = maybeId !== undefined ? fieldOrId : 'transaction_id';
+    const rows = this.getAllRows();
+    return rows.find(r => r[field] === id) || null;
+  }
+
+  update(transactionId, updates) {
+    const rows = this.getAllRows();
+    const target = rows.find(r => r.transaction_id === transactionId);
+    if (!target) {
+      throw new Error(`Transaction "${transactionId}" not found for update`);
+    }
+    const updated = Object.assign({}, target, updates, { updated_at: new Date().toISOString() });
+    this.updateRow(target._rowNumber, updated);
+    return updated;
+  }
+
+  markReversed(transactionId, reversalTxnId, reason = '') {
+    const target = this.findById(transactionId);
+    if (!target) {
+      throw new Error(`Transaction "${transactionId}" not found for reversal`);
+    }
+    if (target.status === 'reversed') {
+      throw new Error(`Transaction "${transactionId}" is already reversed`);
+    }
+
+    const updates = {
+      status: 'reversed',
+      reversed_by_transaction_id: reversalTxnId || '',
+      notes: target.notes ? `${target.notes} | Reversed: ${reason}` : `Reversed: ${reason}`,
+      updated_at: new Date().toISOString()
+    };
+    return this.update(transactionId, updates);
+  }
+
+  list(filters = {}) {
+    let rows = this.getAllRows();
+    if (filters.status) {
+      rows = rows.filter(r => r.status === filters.status);
+    }
+    if (filters.type) {
+      rows = rows.filter(r => r.type === filters.type);
+    }
+    if (filters.category_id) {
+      rows = rows.filter(r => r.category_id === filters.category_id);
+    }
+    if (filters.account_id) {
+      rows = rows.filter(r => r.account_id === filters.account_id || r.to_account_id === filters.account_id);
+    }
+    if (filters.from_date) {
+      rows = rows.filter(r => r.date >= filters.from_date);
+    }
+    if (filters.to_date) {
+      rows = rows.filter(r => r.date <= filters.to_date);
+    }
+    return rows;
+  }
+}
+
+class AccountRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('Accounts', options);
+  }
+
+  listAll() {
+    return this.getAllRows();
+  }
+
+  listActive() {
+    return this.getAllRows().filter(a => a.is_active === true || String(a.is_active).toUpperCase() === 'TRUE');
+  }
+
+  getActiveAccounts() {
+    return this.listActive();
+  }
+
+  findById(accountId) {
+    return this.getAllRows().find(a => a.account_id === accountId) || null;
+  }
+}
+
+class CategoryRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('Categories', options);
+  }
+
+  listAll() {
+    return this.getAllRows();
+  }
+
+  listActive() {
+    return this.getAllRows().filter(c => c.is_active === true || String(c.is_active).toUpperCase() === 'TRUE');
+  }
+
+  getActiveCategories() {
+    return this.listActive();
+  }
+
+  findById(categoryId) {
+    return this.getAllRows().find(c => c.category_id === categoryId) || null;
+  }
+}
+
+class BudgetRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('Budgets', options);
+  }
+
+  listByMonth(month) {
+    return this.getAllRows().filter(b => b.month === month);
+  }
+
+  getBudget(month, categoryId) {
+    return this.getAllRows().find(b => b.month === month && b.category_id === categoryId) || null;
+  }
+
+  saveBudget(month, categoryId, plannedAmount) {
+    const existing = this.getBudget(month, categoryId);
+    const now = new Date().toISOString();
+    if (existing) {
+      this.updateRow(existing._rowNumber, {
+        planned_amount: plannedAmount,
+        updated_at: now
+      });
+      return Object.assign({}, existing, { planned_amount: plannedAmount, updated_at: now });
+    } else {
+      const newBudget = {
+        budget_id: `bgt_${month}_${categoryId}`,
+        month,
+        category_id: categoryId,
+        planned_amount: plannedAmount,
+        created_at: now,
+        updated_at: now
+      };
+      this.appendRow(newBudget);
+      return newBudget;
+    }
+  }
+}
+
+class ProcessedEventRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('ProcessedEvents', options);
+  }
+
+  getEvent(eventKey) {
+    return this.getAllRows().find(e => e.event_key === eventKey) || null;
+  }
+
+  findByEventKey(eventKey) {
+    return this.getEvent(eventKey);
+  }
+
+  markEvent(record) {
+    const existing = this.getEvent(record.event_key);
+    if (existing) {
+      return this.updateEventStatus(
+        record.event_key,
+        record.status,
+        record.transaction_ids || [],
+        record.last_error_code || ''
+      );
+    }
+    this.appendRow(record);
+    return record;
+  }
+
+  findByEventKey(eventKey) {
+    return this.getEvent(eventKey);
+  }
+
+  markEvent(recordOrEventKey, status, transactionIds = [], errorCode = '') {
+    if (typeof recordOrEventKey === 'object') {
+      const existing = this.getEvent(recordOrEventKey.event_key);
+      if (existing) {
+        return this.updateEventStatus(recordOrEventKey.event_key, recordOrEventKey.status, recordOrEventKey.transaction_ids, recordOrEventKey.last_error_code);
+      }
+      this.appendRow(recordOrEventKey);
+      return recordOrEventKey;
+    }
+    return this.updateEventStatus(recordOrEventKey, status, transactionIds, errorCode);
+  }
+
+  recordEvent(eventKey, eventId, channel, userId, correlationId) {
+    const record = {
+      event_key: eventKey,
+      event_id: eventId,
+      channel: channel,
+      user_id: userId,
+      status: 'processing',
+      transaction_ids: '',
+      correlation_id: correlationId,
+      retry_count: 0,
+      last_error_code: '',
+      received_at: new Date().toISOString(),
+      processed_at: ''
+    };
+    this.appendRow(record);
+    return record;
+  }
+
+  updateEventStatus(eventKey, status, transactionIds = [], errorCode = '') {
+    const existing = this.getEvent(eventKey);
+    if (!existing) return null;
+    const updates = {
+      status,
+      transaction_ids: Array.isArray(transactionIds) ? transactionIds.join(',') : transactionIds,
+      last_error_code: errorCode || '',
+      processed_at: new Date().toISOString()
+    };
+    this.updateRow(existing._rowNumber, updates);
+    return Object.assign({}, existing, updates);
+  }
+}
+
+class AuditLogRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('AuditLogs', options);
+  }
+
+  log(entityTypeOrObj, entityId, action, actorType = 'owner', actorId = '', before = null, after = null, correlationId = '') {
+    let entry;
+    if (typeof entityTypeOrObj === 'object') {
+      entry = entityTypeOrObj;
+    } else {
+      entry = {
+        entityType: entityTypeOrObj,
+        entityId,
+        action,
+        actorType,
+        actorId,
+        before,
+        after,
+        correlationId
+      };
+    }
+    return this.appendRow({
+      audit_id: `audit_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`,
+      entity_type: entry.entityType || entry.entity_type,
+      entity_id: entry.entityId || entry.entity_id,
+      action: entry.action,
+      actor_type: entry.actorType || entry.actor_type || 'owner',
+      actor_id: entry.actorId || entry.actor_id || '',
+      before_json: entry.before ? JSON.stringify(entry.before) : (entry.before_json || ''),
+      after_json: entry.after ? JSON.stringify(entry.after) : (entry.after_json || ''),
+      correlation_id: entry.correlationId || entry.correlation_id || '',
+      created_at: new Date().toISOString()
+    });
+  }
+}
+
+const Repositories = {
+  Transactions: new TransactionRepository(),
+  Accounts: new AccountRepository(),
+  Categories: new CategoryRepository(),
+  Budgets: new BudgetRepository(),
+  ProcessedEvents: new ProcessedEventRepository(),
+  AuditLogs: new AuditLogRepository()
+};
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    BaseRepository,
+    TransactionRepository,
+    AccountRepository,
+    CategoryRepository,
+    BudgetRepository,
+    ProcessedEventRepository,
+    AuditLogRepository,
+    Repositories
+  };
+}

@@ -3,17 +3,16 @@
  * Creates all tabs, headers, and seed data as specified in DATABASE_SCHEMA.md.
  */
 
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('⚡ Suis Finance')
-    .addItem('🚀 Setup Database Schema', 'setupDatabaseSchema')
-    .addToUi();
-}
-
 function setupDatabaseSchema() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const SPREADSHEET_ID = 'YOUR_SPREADSHEET_ID';
+  let ss;
+  try {
+    ss = SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {
+    // container-bound lookup fallback
+  }
   if (!ss) {
-    throw new Error('No active spreadsheet found. Run this from a container-bound script or supply a Spreadsheet ID.');
+    ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   }
 
   const SCHEMA = [
@@ -143,13 +142,20 @@ function setupDatabaseSchema() {
     }
   });
 
-  // Remove default 'Sheet1' if exists and other sheets are present
-  const sheet1 = ss.getSheetByName('Sheet1');
-  if (sheet1 && ss.getSheets().length > 1) {
-    try {
-      ss.deleteSheet(sheet1);
-    } catch (e) {
-      Logger.log('Could not delete default Sheet1: ' + e.message);
+  // Remove default sheet if other schema sheets are present
+  const allSheets = ss.getSheets();
+  if (allSheets.length > 1) {
+    for (let i = 0; i < allSheets.length; i++) {
+      const s = allSheets[i];
+      const sName = s.getName();
+      if (['Sheet1', 'Sheet 1', 'Halaman 1', 'Sheet1 '].includes(sName)) {
+        try {
+          ss.deleteSheet(s);
+          break;
+        } catch (e) {
+          Logger.log('Could not delete default sheet: ' + e.message);
+        }
+      }
     }
   }
 
