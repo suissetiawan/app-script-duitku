@@ -74,10 +74,8 @@ async function sendTelegramReply(botToken, chatId, replyText, replyToMessageId =
   return resData;
 }
 
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    verifyTelegramSecret,
-    normalizeTelegramUpdate,
-    sendTelegramReply
-  };
-}
+export {
+  verifyTelegramSecret,
+  normalizeTelegramUpdate,
+  sendTelegramReply
+};

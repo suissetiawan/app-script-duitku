@@ -51,10 +51,8 @@ async function signEnvelope(payload, secret, correlationId = null) {
   };
 }
 
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    canonicalJson,
-    computeHmacSha256,
-    signEnvelope
-  };
-}
+export {
+  canonicalJson,
+  computeHmacSha256,
+  signEnvelope
+};

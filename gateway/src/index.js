@@ -3,11 +3,11 @@
  * Handles public webhooks, signature validation, queueing, and Apps Script execution.
  */
 
-const { signEnvelope } = require('./signer.js');
-const { verifySlackSignature, normalizeSlackEvent, sendSlackReply } = require('./slack.js');
-const { verifyTelegramSecret, normalizeTelegramUpdate, sendTelegramReply } = require('./telegram.js');
+import { signEnvelope } from './signer.js';
+import { verifySlackSignature, normalizeSlackEvent, sendSlackReply } from './slack.js';
+import { verifyTelegramSecret, normalizeTelegramUpdate, sendTelegramReply } from './telegram.js';
 
-module.exports = {
+const gateway = {
   /**
    * HTTP Webhook Ingestion Router
    */
@@ -151,3 +151,5 @@ module.exports = {
     }
   }
 };
+
+export default gateway;

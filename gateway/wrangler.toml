@@ -1,0 +1,20 @@
+name = "suis-finance-gateway"
+main = "src/index.js"
+compatibility_date = "2024-11-20"
+
+[vars]
+ENVIRONMENT = "production"
+
+# Note: Cloudflare Queues requires Workers Paid plan ($5/mo).
+# On free plan, the gateway automatically uses async `ctx.waitUntil` execution without Queues.
+# If you have Workers Paid, uncomment the queue blocks below:
+# [[queues.producers]]
+# binding = "INBOUND_QUEUE"
+# queue = "suis-finance-inbound"
+#
+# [[queues.consumers]]
+# queue = "suis-finance-inbound"
+# max_batch_size = 5
+# max_batch_timeout = 5
+# max_retries = 3
+# dead_letter_queue = "suis-finance-dlq"

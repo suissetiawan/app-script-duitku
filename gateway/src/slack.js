@@ -3,7 +3,7 @@
  * Handles Slack signature verification, event normalization, and outbound Block Kit replies.
  */
 
-const { computeHmacSha256 } = typeof module !== 'undefined' ? require('./signer.js') : { computeHmacSha256 };
+import { computeHmacSha256 } from './signer.js';
 
 async function verifySlackSignature(rawBody, headers, signingSecret, maxSkewSeconds = 300) {
   const signature = headers.get ? headers.get('x-slack-signature') : headers['x-slack-signature'];
@@ -104,10 +104,8 @@ async function sendSlackReply(botToken, channelId, threadTs, replyText) {
   return resData;
 }
 
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    verifySlackSignature,
-    normalizeSlackEvent,
-    sendSlackReply
-  };
-}
+export {
+  verifySlackSignature,
+  normalizeSlackEvent,
+  sendSlackReply
+};

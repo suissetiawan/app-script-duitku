@@ -1,9 +1,9 @@
-const { test, describe } = require('node:test');
-const assert = require('node:assert/strict');
-const gateway = require('../src/index.js');
-const { signEnvelope, computeHmacSha256 } = require('../src/signer.js');
-const { verifySlackSignature, normalizeSlackEvent } = require('../src/slack.js');
-const { verifyTelegramSecret, normalizeTelegramUpdate } = require('../src/telegram.js');
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import gateway from '../src/index.js';
+import { signEnvelope, computeHmacSha256 } from '../src/signer.js';
+import { verifySlackSignature, normalizeSlackEvent } from '../src/slack.js';
+import { verifyTelegramSecret, normalizeTelegramUpdate } from '../src/telegram.js';
 
 describe('Gateway Signer Tests', () => {
   test('signEnvelope creates valid envelope with HMAC signature', async () => {
