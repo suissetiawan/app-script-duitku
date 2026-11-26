@@ -133,32 +133,62 @@ const gateway = {
       return;
     }
 
-    const payload = {
-      action: 'processEvent',
-      event: normalizedEvent
-    };
+    try {
+      const payload = {
+        action: 'processEvent',
+        event: normalizedEvent
+      };
 
-    const envelope = await signEnvelope(payload, gatewaySecret, normalizedEvent.event_id);
+      const envelope = await signEnvelope(payload, gatewaySecret, normalizedEvent.event_id);
 
-    const gasResponse = await fetch(webappUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(envelope)
-    });
+      const gasResponse = await fetch(webappUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(envelope),
+        redirect: 'follow'
+      });
 
-    const gasResult = await gasResponse.json();
+      if (!gasResponse.ok) {
+        const errBody = await gasResponse.text();
+        console.error(`Google Apps Script error HTTP ${gasResponse.status}:`, errBody.substring(0, 300));
+        if (normalizedEvent.channel === 'slack' && env.SLACK_BOT_TOKEN) {
+          const replyCtx = normalizedEvent.reply_context || {};
+          let msg = `⚠️ Gagal menghubungi server Apps Script (HTTP ${gasResponse.status}).`;
+          if (gasResponse.status === 401) {
+            msg += `\nPastikan setting Web App Apps Script diatur ke: *Who has access: Anyone*.`;
+          }
+          await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, msg);
+        }
+        return;
+      }
 
-    // Outbound reply delivery
-    if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
-      const replyText = gasResult.data.reply.text;
-      const channel = normalizedEvent.channel;
+      const gasResult = await gasResponse.json();
 
-      if (channel === 'slack' && env.SLACK_BOT_TOKEN) {
+      // Outbound reply delivery
+      if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
+        const replyText = gasResult.data.reply.text;
+        const channel = normalizedEvent.channel;
+
+        if (channel === 'slack' && env.SLACK_BOT_TOKEN) {
+          const replyCtx = normalizedEvent.reply_context || {};
+          await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, replyText);
+        } else if (channel === 'telegram' && env.TELEGRAM_BOT_TOKEN) {
+          const replyCtx = normalizedEvent.reply_context || {};
+          await sendTelegramReply(env.TELEGRAM_BOT_TOKEN, replyCtx.chat_id, replyText, replyCtx.message_id);
+        }
+      } else if (gasResult && !gasResult.success) {
+        console.error('GAS returned error:', gasResult.error);
+        if (normalizedEvent.channel === 'slack' && env.SLACK_BOT_TOKEN) {
+          const replyCtx = normalizedEvent.reply_context || {};
+          const errMsg = `⚠️ Terjadi kendala: ${gasResult.error ? gasResult.error.message : 'Unknown error'}`;
+          await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, errMsg);
+        }
+      }
+    } catch (err) {
+      console.error('Error in processEventDirect:', err);
+      if (normalizedEvent.channel === 'slack' && env.SLACK_BOT_TOKEN) {
         const replyCtx = normalizedEvent.reply_context || {};
-        await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, replyText);
-      } else if (channel === 'telegram' && env.TELEGRAM_BOT_TOKEN) {
-        const replyCtx = normalizedEvent.reply_context || {};
-        await sendTelegramReply(env.TELEGRAM_BOT_TOKEN, replyCtx.chat_id, replyText, replyCtx.message_id);
+        await sendSlackReply(env.SLACK_BOT_TOKEN, replyCtx.channel, replyCtx.thread_ts, `⚠️ Terjadi error internal gateway: ${err.message}`);
       }
     }
   }

@@ -186,11 +186,18 @@ class GeminiClient {
   }
 
   /**
+   * Alias for extractFromText
+   */
+  extractTransaction(messageText, context = {}) {
+    return this.extractFromText(messageText, context);
+  }
+
+  /**
    * Extract transaction candidates from natural language text.
    */
   extractFromText(messageText, context = {}) {
-    const activeAccounts = context.accounts || [];
-    const activeCategories = context.categories || [];
+    const activeAccounts = context.accounts || context.activeAccounts || [];
+    const activeCategories = context.categories || context.activeCategories || [];
     const receivedAt = context.received_at || new Date().toISOString();
     const timezone = context.timezone || 'Asia/Jakarta';
 
