@@ -3,7 +3,10 @@
  * Deterministic business validation for transactions, transfers, categories, and accounts.
  */
 
-const _valUtils = typeof Utils !== 'undefined' ? Utils : (typeof require !== 'undefined' ? require('./Utils.js') : null);
+function _valGetUtils() {
+  if (typeof Utils !== 'undefined') return Utils;
+  return typeof require !== 'undefined' ? require('./Utils.js') : null;
+}
 
 class ValidationError extends Error {
   constructor(message, code = 'VALIDATION_FAILED', details = []) {
@@ -24,6 +27,7 @@ const Validators = {
    * @returns {Object} validated sanitized transaction object
    */
   validateTransaction(txn, context = {}) {
+    const utils = _valGetUtils();
     const errors = [];
     if (!txn || typeof txn !== 'object') {
       throw new ValidationError('Transaction payload must be an object', 'INVALID_PAYLOAD');
@@ -39,7 +43,7 @@ const Validators = {
     // 2. Validate Amount (Integer IDR > 0)
     let amount;
     try {
-      amount = _valUtils.Money.toIntegerIdr(txn.amount);
+      amount = utils ? utils.Money.toIntegerIdr(txn.amount) : parseInt(txn.amount, 10);
     } catch (err) {
       errors.push(`Invalid amount: ${err.message}`);
     }
@@ -47,10 +51,10 @@ const Validators = {
     // 3. Validate Date
     let date = txn.date;
     if (!date) {
-      date = _valUtils.Dates.todayDate();
+      date = utils ? utils.Dates.todayDate() : new Date().toISOString().slice(0, 10);
     } else {
       date = String(date).trim();
-      if (!_valUtils.Dates.isValidDateString(date)) {
+      if (!utils || !utils.Dates.isValidDateString(date)) {
         errors.push(`Invalid date: "${txn.date}". Must be YYYY-MM-DD.`);
       }
     }
@@ -150,7 +154,7 @@ const Validators = {
     }
 
     return {
-      transaction_id: txn.transaction_id || _valUtils.Ids.transactionId(),
+      transaction_id: txn.transaction_id || (utils ? utils.Ids.transactionId() : `txn_${Date.now()}`),
       date,
       type,
       category_id: categoryId || '',
@@ -165,8 +169,8 @@ const Validators = {
       receipt_file_id: txn.receipt_file_id ? String(txn.receipt_file_id).trim() : '',
       status,
       confidence: typeof txn.confidence === 'number' ? txn.confidence : 1.0,
-      created_at: txn.created_at || _valUtils.Dates.nowIso(),
-      updated_at: txn.updated_at || _valUtils.Dates.nowIso(),
+      created_at: txn.created_at || (utils ? utils.Dates.nowIso() : new Date().toISOString()),
+      updated_at: txn.updated_at || (utils ? utils.Dates.nowIso() : new Date().toISOString()),
       reversed_by_transaction_id: txn.reversed_by_transaction_id || '',
       notes: txn.notes ? String(txn.notes).trim() : ''
     };

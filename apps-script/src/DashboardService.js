@@ -3,10 +3,22 @@
  * Serves HTML Service and handles server calls via google.script.run
  */
 
-const _TxService = typeof TransactionService !== 'undefined' ? TransactionService : (typeof require !== 'undefined' ? require('./TransactionService.js') : null);
-const _RepoMod = typeof Repositories !== 'undefined' ? Repositories : (typeof require !== 'undefined' ? require('./Repositories.js') : null);
-const _CalcMod = typeof FinancialCalculator !== 'undefined' ? FinancialCalculator : (typeof require !== 'undefined' ? require('./FinancialCalculator.js') : null);
-const _UtilsDomain = typeof Utils !== 'undefined' ? Utils : (typeof require !== 'undefined' ? require('./Utils.js') : null);
+function _dashGetTxService() {
+  if (typeof TransactionService !== 'undefined') return TransactionService;
+  return typeof require !== 'undefined' ? require('./TransactionService.js') : null;
+}
+function _dashGetRepoMod() {
+  if (typeof Repositories !== 'undefined') return Repositories;
+  return typeof require !== 'undefined' ? require('./Repositories.js') : null;
+}
+function _dashGetCalcMod() {
+  if (typeof FinancialCalculator !== 'undefined') return FinancialCalculator;
+  return typeof require !== 'undefined' ? require('./FinancialCalculator.js') : null;
+}
+function _dashGetUtils() {
+  if (typeof Utils !== 'undefined') return Utils;
+  return typeof require !== 'undefined' ? require('./Utils.js') : null;
+}
 
 let _customRepos = null;
 
@@ -16,7 +28,8 @@ function setRepositories(repos) {
 
 function _getRepos() {
   if (_customRepos) return _customRepos;
-  return _RepoMod ? (_RepoMod.Repositories || _RepoMod) : null;
+  const repoMod = _dashGetRepoMod();
+  return repoMod ? (repoMod.Repositories || repoMod) : null;
 }
 
 /**
@@ -67,10 +80,12 @@ function doGet(e) {
  */
 function getDashboardSummary(filters = {}) {
   _verifyOwnerAuthorization();
-  const txService = typeof _TxService === 'function' ? new _TxService() : _TxService;
+  const txMod = _dashGetTxService();
+  const txService = typeof txMod === 'function' ? new txMod() : txMod;
   const repos = _getRepos();
 
-  const currentMonth = filters.month || (_UtilsDomain ? _UtilsDomain.Dates.toMonthString(new Date()) : '2026-11');
+  const utils = _dashGetUtils();
+  const currentMonth = filters.month || (utils ? utils.Dates.toMonthString(new Date()) : '2026-11');
   const fromDate = filters.from_date || `${currentMonth}-01`;
   const toDate = filters.to_date || `${currentMonth}-31`;
 
@@ -78,7 +93,8 @@ function getDashboardSummary(filters = {}) {
   const allTxns = repos && repos.Transactions ? repos.Transactions.list({ from_date: fromDate, to_date: toDate }) : [];
 
   // Summary calculation
-  const summary = _CalcMod ? _CalcMod.calculateSummary(allTxns) : { total_income: 0, total_expense: 0, net_cash_flow: 0, savings_rate: 0, expense_by_category: {} };
+  const calcMod = _dashGetCalcMod();
+  const summary = calcMod ? calcMod.calculateSummary(allTxns) : { total_income: 0, total_expense: 0, net_cash_flow: 0, savings_rate: 0, expense_by_category: {} };
 
   // Categories & Accounts Lookup Maps
   const categories = repos && repos.Categories ? repos.Categories.listAll() : [];
@@ -187,7 +203,8 @@ function updateTransaction(input) {
   if (!input || !input.transaction_id) {
     throw new Error('Transaction ID is required for update.');
   }
-  const txService = typeof _TxService === 'function' ? new _TxService() : _TxService;
+  const txMod = _dashGetTxService();
+  const txService = typeof txMod === 'function' ? new txMod() : txMod;
   return txService.updateTransaction(input.transaction_id, input, { type: 'owner', id: 'web_dashboard' });
 }
 
@@ -199,7 +216,8 @@ function reverseTransaction(transactionId, reason = 'Dibatalkan melalui Web Dash
   if (!transactionId) {
     throw new Error('Transaction ID is required for reversal.');
   }
-  const txService = typeof _TxService === 'function' ? new _TxService() : _TxService;
+  const txMod = _dashGetTxService();
+  const txService = typeof txMod === 'function' ? new txMod() : txMod;
   return txService.reverseTransaction(transactionId, reason, { type: 'owner', id: 'web_dashboard' });
 }
 

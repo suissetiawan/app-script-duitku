@@ -3,17 +3,38 @@
  * Receives signed gateway payloads, coordinates AI extraction, validates, commits to Sheets, and generates channel replies.
  */
 
-const _AuthSecurity = typeof AuthSecurity !== 'undefined' ? AuthSecurity : (typeof require !== 'undefined' ? require('./AuthSecurity.js') : null);
-const _GeminiClient = typeof GeminiClient !== 'undefined' ? GeminiClient : (typeof require !== 'undefined' ? require('./GeminiClient.js') : null);
-const _TransactionService = typeof TransactionService !== 'undefined' ? TransactionService : (typeof require !== 'undefined' ? require('./TransactionService.js') : null);
-const _RepositoriesModule = typeof Repositories !== 'undefined' ? Repositories : (typeof require !== 'undefined' ? require('./Repositories.js') : null);
-const _UtilsMod = typeof Utils !== 'undefined' ? Utils : (typeof require !== 'undefined' ? require('./Utils.js') : null);
+function _apiGetAuth() {
+  if (typeof AuthSecurity !== 'undefined') return AuthSecurity;
+  return typeof require !== 'undefined' ? require('./AuthSecurity.js') : null;
+}
+function _apiGetGemini() {
+  if (typeof GeminiClient !== 'undefined') return GeminiClient;
+  return typeof require !== 'undefined' ? require('./GeminiClient.js') : null;
+}
+function _apiGetTxService() {
+  if (typeof TransactionService !== 'undefined') return TransactionService;
+  return typeof require !== 'undefined' ? require('./TransactionService.js') : null;
+}
+function _apiGetRepos() {
+  if (typeof Repositories !== 'undefined') return Repositories;
+  return typeof require !== 'undefined' ? require('./Repositories.js') : null;
+}
+function _apiGetUtils() {
+  if (typeof Utils !== 'undefined') return Utils;
+  return typeof require !== 'undefined' ? require('./Utils.js') : null;
+}
 
 class ApiHandler {
   constructor(options = {}) {
-    this.gemini = options.gemini || (_GeminiClient ? new _GeminiClient() : null);
-    this.txService = options.transactionService || (_TransactionService ? (typeof _TransactionService === 'function' ? new _TransactionService() : _TransactionService) : null);
-    this.repos = options.repositories || (_RepositoriesModule ? _RepositoriesModule.Repositories || _RepositoriesModule : null);
+    const geminiMod = _apiGetGemini();
+    const txMod = _apiGetTxService();
+    const repoMod = _apiGetRepos();
+
+    this.auth = options.authSecurity || _apiGetAuth();
+    this.gemini = options.gemini || (geminiMod ? (typeof geminiMod === 'function' ? new geminiMod() : geminiMod) : null);
+    this.txService = options.transactionService || (txMod ? (typeof txMod === 'function' ? new txMod() : txMod) : null);
+    this.repos = options.repositories || (repoMod ? (repoMod.Repositories || repoMod) : null);
+    this.utils = options.utils || _apiGetUtils();
   }
 
   getSharedSecret() {
@@ -47,11 +68,13 @@ class ApiHandler {
       return this._formatResponse(false, null, { code: 'INVALID_JSON', message: 'Malformed JSON payload' }, 'corr_err');
     }
 
-    const correlationId = envelope.correlation_id || (_UtilsMod ? _UtilsMod.Ids.correlationId() : 'corr_unknown');
+    const utils = this.utils || _apiGetUtils();
+    const correlationId = envelope.correlation_id || (utils ? utils.Ids.correlationId() : 'corr_unknown');
 
     // 1. Signature Verification
     const secret = this.getSharedSecret();
-    const verification = _AuthSecurity.verifyEnvelope(envelope, secret);
+    const auth = this.auth || _apiGetAuth();
+    const verification = auth ? auth.verifyEnvelope(envelope, secret) : { isValid: false, error: 'AUTH_MODULE_MISSING' };
     if (!verification.isValid) {
       return this._formatResponse(false, null, { code: 'INVALID_SIGNATURE', message: verification.error }, correlationId);
     }
@@ -165,12 +188,13 @@ class ApiHandler {
 
   _formatConfirmationMessage(transactions, accountsMap, categoriesMap) {
     if (!transactions || transactions.length === 0) return 'Tidak ada transaksi yang disimpan.';
+    const utils = this.utils || _apiGetUtils();
 
     if (transactions.length === 1) {
       const t = transactions[0];
       const accName = accountsMap.get(t.account_id) || t.account_id || 'Rekening';
       const catName = categoriesMap.get(t.category_id) || t.category_id || '';
-      const amountStr = _UtilsMod ? _UtilsMod.Money.formatIdr(t.amount) : `Rp${t.amount}`;
+      const amountStr = utils ? utils.Money.formatIdr(t.amount) : `Rp${t.amount}`;
 
       if (t.type === 'transfer') {
         const toAccName = accountsMap.get(t.to_account_id) || t.to_account_id || 'Tujuan';
@@ -184,11 +208,11 @@ class ApiHandler {
       let total = 0;
       const lines = transactions.map((t, idx) => {
         total += t.amount;
-        const amountStr = _UtilsMod ? _UtilsMod.Money.formatIdr(t.amount) : `Rp${t.amount}`;
+        const amountStr = utils ? utils.Money.formatIdr(t.amount) : `Rp${t.amount}`;
         const catName = categoriesMap.get(t.category_id) || '';
         return `${idx + 1}. ${t.description} — ${amountStr}${catName ? ` (${catName})` : ''}`;
       });
-      const totalStr = _UtilsMod ? _UtilsMod.Money.formatIdr(total) : `Rp${total}`;
+      const totalStr = utils ? utils.Money.formatIdr(total) : `Rp${total}`;
       return `✅ *Tersimpan ${transactions.length} transaksi:*\n${lines.join('\n')}\n*Total:* ${totalStr}`;
     }
   }
