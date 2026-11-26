@@ -149,16 +149,16 @@ class TransactionService {
 
       // 5. Audit Logging
       if (this.auditRepo) {
-        this.auditRepo.log(
-          'transaction',
-          validated.transaction_id,
-          'created',
-          eventContext.actor_type || 'owner',
-          eventContext.actor_id || validated.source_channel,
-          null,
-          validated,
+        this.auditRepo.log({
+          entityType: 'transaction',
+          entityId: validated.transaction_id,
+          action: 'created',
+          actorType: eventContext.actor_type || 'owner',
+          actorId: eventContext.actor_id || validated.source_channel,
+          before: null,
+          after: validated,
           correlationId
-        );
+        });
       }
 
       // 6. Update Event Ledger to completed
@@ -196,7 +196,7 @@ class TransactionService {
         throw new Error(`Transaction ${transactionId} is already reversed.`);
       }
 
-      const reversalTxnId = _Utils ? `rev_${_Utils.Ids.transactionId()}` : `rev_${Date.now()}`;
+      const reversalTxnId = `rev_${transactionId}`;
       const correlationId = _Utils ? _Utils.Ids.correlationId() : 'corr_rev';
 
       const updated = this.txnRepo.markReversed(transactionId, reversalTxnId, reason);
@@ -205,16 +205,16 @@ class TransactionService {
       const actorId = (actor && actor.id) ? actor.id : (typeof actor === 'string' ? actor : 'owner');
 
       if (this.auditRepo) {
-        this.auditRepo.log(
-          'transaction',
-          transactionId,
-          'reversed',
+        this.auditRepo.log({
+          entityType: 'transaction',
+          entityId: transactionId,
+          action: 'reversed',
           actorType,
           actorId,
-          existing,
-          updated,
+          before: existing,
+          after: updated,
           correlationId
-        );
+        });
       }
 
       return updated || {
@@ -253,16 +253,16 @@ class TransactionService {
       }
 
       if (this.auditRepo) {
-        this.auditRepo.log(
-          'transaction',
-          transactionId,
-          'updated',
+        this.auditRepo.log({
+          entityType: 'transaction',
+          entityId: transactionId,
+          action: 'updated',
           actorType,
           actorId,
-          existing,
-          updated,
-          ''
-        );
+          before: existing,
+          after: updated,
+          correlationId: ''
+        });
       }
 
       return updated;
