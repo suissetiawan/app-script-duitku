@@ -1,0 +1,108 @@
+const { test, describe, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const DashboardService = require('../src/DashboardService.js');
+
+describe('Dashboard Service Tests', () => {
+  let mockRepos;
+
+  beforeEach(() => {
+    const transactions = [
+      { transaction_id: 't1', date: '2026-11-20', type: 'expense', amount: 35000, category_id: 'cat_food', account_id: 'acc_bca', status: 'confirmed' },
+      { transaction_id: 't2', date: '2026-11-21', type: 'expense', amount: 50000, category_id: 'cat_food', account_id: 'acc_bca', status: 'reversed' },
+      { transaction_id: 't3', date: '2026-11-22', type: 'income', amount: 10000000, category_id: 'cat_salary', account_id: 'acc_bri', status: 'confirmed' },
+      { transaction_id: 't4', date: '2026-11-23', type: 'transfer', amount: 1000000, account_id: 'acc_bri', to_account_id: 'acc_bca', status: 'confirmed' }
+    ];
+
+    const budgets = [
+      { budget_id: 'b1', month: '2026-11', category_id: 'cat_food', planned_amount: 500000 }
+    ];
+
+    mockRepos = {
+      Transactions: {
+        list(filters = {}) {
+          let res = [...transactions];
+          if (filters.status) res = res.filter(r => r.status === filters.status);
+          if (filters.type) res = res.filter(r => r.type === filters.type);
+          return res;
+        },
+        findById(id) {
+          return transactions.find(t => t.transaction_id === id) || null;
+        },
+        update(id, updates) {
+          const t = transactions.find(t => t.transaction_id === id);
+          if (t) Object.assign(t, updates);
+          return t;
+        },
+        markReversed(id, revId, reason) {
+          return this.update(id, { status: 'reversed', reversed_by_transaction_id: revId, notes: reason });
+        }
+      },
+      Categories: {
+        listAll: () => [
+          { category_id: 'cat_food', category_name: 'Food & Beverage' },
+          { category_id: 'cat_salary', category_name: 'Salary' }
+        ],
+        listActive: () => [
+          { category_id: 'cat_food', category_name: 'Food & Beverage', is_active: true }
+        ]
+      },
+      Accounts: {
+        listAll: () => [
+          { account_id: 'acc_bca', account_name: 'BCA' },
+          { account_id: 'acc_bri', account_name: 'BRI' }
+        ],
+        listActive: () => [
+          { account_id: 'acc_bca', account_name: 'BCA', is_active: true }
+        ]
+      },
+      Budgets: {
+        listByMonth: (m) => budgets.filter(b => b.month === m),
+        saveBudget: (month, catId, amount) => {
+          const existing = budgets.find(b => b.month === month && b.category_id === catId);
+          if (existing) {
+            existing.planned_amount = amount;
+            return existing;
+          }
+          const created = { budget_id: `bgt_${month}_${catId}`, month, category_id: catId, planned_amount: amount };
+          budgets.push(created);
+          return created;
+        }
+      },
+      AuditLogs: {
+        log: () => {}
+      }
+    };
+
+    DashboardService.setRepositories(mockRepos);
+  });
+
+  test('getDashboardSummary calculates accurate KPIs excluding transfers and reversed', () => {
+    const summaryData = DashboardService.getDashboardSummary({ month: '2026-11' });
+    const s = summaryData.summary;
+
+    assert.equal(s.total_income, 10000000);
+    // Expense should be exactly 35.000 (t2 is reversed, t4 is transfer)
+    assert.equal(s.total_expense, 35000);
+    assert.equal(s.net_cash_flow, 9965000);
+    assert.ok(s.savings_rate > 0.99);
+
+    // Budget progress
+    assert.equal(summaryData.budget_progress.length, 1);
+    assert.equal(summaryData.budget_progress[0].planned_amount, 500000);
+    assert.equal(summaryData.budget_progress[0].actual_spending, 35000);
+    assert.equal(summaryData.budget_progress[0].remaining_amount, 465000);
+  });
+
+  test('listTransactions supports type filtering and pagination', () => {
+    const paged = DashboardService.listTransactions({ type: 'expense' }, { page: 1, pageSize: 10 });
+    assert.equal(paged.items.length, 2); // t1 and t2
+    assert.equal(paged.total, 2);
+    assert.equal(paged.page, 1);
+  });
+
+  test('saveBudget creates and updates budget', () => {
+    const saved = DashboardService.saveBudget({ month: '2026-12', category_id: 'cat_food', planned_amount: 750000 });
+    assert.equal(saved.planned_amount, 750000);
+    assert.equal(saved.month, '2026-12');
+  });
+});
