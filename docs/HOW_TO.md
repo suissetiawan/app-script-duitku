@@ -105,7 +105,7 @@ Yang perlu Anda selesaikan:
    - `SPREADSHEET_ID` = ID Sheet staging
    - `GATEWAY_SHARED_SECRET` = nilai yang sama dengan secret Worker staging
    - `GEMINI_API_KEY`
-2. **Inisialisasi Sheet staging.** Di editor Apps Script staging, jalankan `setupDatabaseSchema`, lalu `checkConfig`. Saat pertama kali menjalankan, Google akan meminta izin: klik **Allow**.
+2. **Inisialisasi Sheet staging.** Di editor Apps Script staging, jalankan `setupDatabaseSchema`, lalu `checkConfig`. Saat Google meminta izin, klik **Select all** sebelum **Allow**. Kalau izin *"Connect to an external service"* tidak tercentang, bot tidak bisa memanggil Gemini.
 3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch** dan beri nama "Suis Finance (Staging)". **Sebelum** mengisi Request URL, isi dulu Signing Secret ke Worker staging. Tanpa secret ini, Worker menolak verifikasi Slack dengan HTTP 500:
 
    ```bash
@@ -424,6 +424,7 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Bot membalas *Script Property … belum diisi* | Script Property kosong | Isi property itu lalu jalankan `checkConfig` |
 | Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 12) |
 | Slack gagal memverifikasi Request URL (Worker membalas 500) | `SLACK_SIGNING_SECRET` belum diisi di Worker tersebut | Isi secret-nya (`--env staging` untuk staging), lalu klik **Retry** di Slack |
+| Bot membalas *You do not have permission to call UrlFetchApp.fetch* | Izin "Connect to an external service" tidak dicentang saat memberi izin | Di editor Apps Script, Run `checkConfig` lalu pilih **Select all**. Kalau layar izin tidak muncul, cabut akses di myaccount.google.com/permissions lalu Run lagi |
 | Bot membalas *Gagal menghubungi server Apps Script (HTTP 403)* di project baru | Pemilik belum memberi izin ke script | Di editor Apps Script, jalankan satu fungsi (misalnya `checkConfig`) lalu klik **Allow** |
 | Bot membalas *Apps Script membalas bukan JSON* | URL deployment salah atau akses bukan *Anyone* | Cek `APPS_SCRIPT_WEBAPP_URL` dan pengaturan Web App |
 | Bot membalas *Server terlalu lama merespons* | Gemini lambat atau kena kuota | Kirim ulang beberapa saat lagi |
