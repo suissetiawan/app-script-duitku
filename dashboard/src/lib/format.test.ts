@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { formatRupiah, monthLabel, percent, shiftMonth, shortDate, toMonthKey } from './format'
+import { digitsOnly, formatRupiah, groupDigits, halfHourTimes, monthLabel, percent, shiftMonth, shortDate, toMonthKey } from './format'
 import { humanMessage } from './api'
 
 describe('formatRupiah', () => {
@@ -42,5 +42,24 @@ describe('humanMessage', () => {
   test('strips the server error code prefix', () => {
     expect(humanMessage(new Error('UNAUTHORIZED: Silakan login.'))).toBe('Silakan login.')
     expect(humanMessage(new Error('LOGIN_LOCKED: Terlalu banyak percobaan gagal.'))).toBe('Terlalu banyak percobaan gagal.')
+  })
+})
+
+describe('input helpers', () => {
+  test('digitsOnly strips separators and leading zeros', () => {
+    expect(digitsOnly('Rp 1.500.000')).toBe('1500000')
+    expect(digitsOnly('007')).toBe('7')
+    expect(digitsOnly('')).toBe('')
+  })
+  test('groupDigits formats for display', () => {
+    expect(groupDigits('1500000')).toBe('1.500.000')
+    expect(groupDigits('')).toBe('')
+  })
+  test('halfHourTimes covers the whole day in 30-minute steps', () => {
+    const t = halfHourTimes()
+    expect(t).toHaveLength(48)
+    expect(t[0]).toBe('00:00')
+    expect(t[43]).toBe('21:30')
+    expect(t[47]).toBe('23:30')
   })
 })

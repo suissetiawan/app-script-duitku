@@ -29,6 +29,10 @@ const CONFIG_KEYS = {
     required: false,
     description: 'Dibuat otomatis saat login pertama. Hapus untuk mengeluarkan semua sesi dashboard.'
   },
+  GATEWAY_URL: {
+    required: false,
+    description: 'URL Worker (https://<nama>.workers.dev) untuk mengirim laporan harian & alert ke Slack.'
+  },
   APP_ENV: {
     required: false,
     defaultValue: 'production',

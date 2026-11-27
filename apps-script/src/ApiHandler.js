@@ -19,6 +19,10 @@ function _apiGetRepos() {
   if (typeof Repositories !== 'undefined') return Repositories;
   return typeof require !== 'undefined' ? require('./Repositories.js') : null;
 }
+function _apiGetNotifications() {
+  // Only auto-wired inside Apps Script; Node tests inject it explicitly.
+  return (typeof NotificationService !== 'undefined') ? NotificationService : null;
+}
 function _apiGetUtils() {
   if (typeof Utils !== 'undefined') return Utils;
   return typeof require !== 'undefined' ? require('./Utils.js') : null;
@@ -40,6 +44,7 @@ class ApiHandler {
     this.gemini = options.gemini || (geminiMod ? (typeof geminiMod === 'function' ? new geminiMod() : geminiMod) : null);
     this.txService = options.transactionService || (txMod ? (typeof txMod === 'function' ? new txMod(this.repos) : txMod) : null);
     this.utils = options.utils || _apiGetUtils();
+    this.notifications = options.notifications !== undefined ? options.notifications : _apiGetNotifications();
   }
 
   getSharedSecret() {
@@ -177,7 +182,22 @@ class ApiHandler {
     }
 
     // 4. Build Outbound Confirmation Text
-    const replyText = this._formatConfirmationMessage(savedTransactions, accountsMap, categoriesMap);
+    let replyText = this._formatConfirmationMessage(savedTransactions, accountsMap, categoriesMap);
+
+    // 5. Daily-limit alerts. Never let this break the already-committed save.
+    let notifications = [];
+    if (this.notifications) {
+      try {
+        const alerts = this.notifications.checkDailyLimits(savedTransactions);
+        if (alerts.length && this.notifications.getSettings().alerts_enabled) {
+          notifications = this.notifications.alertNotifications(alerts);
+          // No alert channel configured: tell the user in the chat reply instead.
+          if (!notifications.length) replyText += '\n' + alerts.join('\n');
+        }
+      } catch (alertErr) {
+        console.error(`[${correlationId}] Daily-limit check failed: ${alertErr && alertErr.message}`);
+      }
+    }
 
     return this._formatResponse(true, {
       status: 'saved',
@@ -185,7 +205,8 @@ class ApiHandler {
       reply: {
         type: 'transaction_saved',
         text: replyText
-      }
+      },
+      notifications
     }, null, correlationId);
   }
 

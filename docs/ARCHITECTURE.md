@@ -220,6 +220,22 @@ Define a channel-neutral response object:
 
 Adapters translate it to Slack blocks, Telegram messages, or future WhatsApp templates. Platform reply failures must not roll back a committed transaction; record reply delivery status and retry separately.
 
+### 9.1 Daily report and daily-limit alerts
+
+```text
+Apps Script time-driven trigger (runDailyReport, everyDays(1) atHour/nearMinute, Asia/Jakarta)
+  → NotificationService builds the report with FinancialCalculator (same rules as dashboard)
+  → POST <GATEWAY_URL>/internal/notify  (HMAC envelope, GATEWAY_SHARED_SECRET)
+  → Worker deliverNotification() → Slack chat.postMessage (SLACK_BOT_TOKEN stays in the Worker)
+
+Chat message saved → ApiHandler → NotificationService.checkDailyLimits()
+  → response data.notifications[] → Worker delivers them after the chat reply
+```
+
+- The schedule and target are stored in the `Settings` sheet. Saving them from the dashboard replaces the trigger. Apps Script triggers fire within about ±15 minutes of the configured time.
+- Delivery stays in the Worker so all channel adapters and tokens live in one place. Adding Telegram later only changes `gateway/src/notify.js` and the allowed channel list.
+- Limit checks run after the transaction is committed and never fail the save.
+
 ## 10. Deployment environments
 
 Use separate development and production resources:

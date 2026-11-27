@@ -34,6 +34,21 @@ export function shortDate(date: string): string {
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(d)
 }
 
+/** Keeps digits only, without leading zeros, for rupiah inputs. */
+export function digitsOnly(v: string): string {
+  return v.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+}
+
+/** "1500000" → "1.500.000" for display inside an input. */
+export function groupDigits(v: string): string {
+  return v ? new Intl.NumberFormat('id-ID').format(Number(v)) : ''
+}
+
+/** "00:00", "00:30", … "23:30" */
+export function halfHourTimes(): string[] {
+  return Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
+}
+
 export function percent(fraction: number): string {
   return `${Math.round((fraction || 0) * 100)}%`
 }

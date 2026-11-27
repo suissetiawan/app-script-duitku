@@ -8,14 +8,16 @@ import { AccountsSettings } from './settings/AccountsSettings'
 import { AppearanceSettings } from './settings/AppearanceSettings'
 import { BudgetsSettings } from './settings/BudgetsSettings'
 import { CategoriesSettings } from './settings/CategoriesSettings'
+import { NotificationsSettings } from './settings/NotificationsSettings'
 import { SecuritySettings } from './settings/SecuritySettings'
 import { SystemSettings } from './settings/SystemSettings'
 
-type Section = 'accounts' | 'categories' | 'budgets' | 'security' | 'appearance' | 'system'
+type Section = 'accounts' | 'categories' | 'budgets' | 'notifications' | 'security' | 'appearance' | 'system'
 const SECTIONS: { value: Section; label: string }[] = [
   { value: 'accounts', label: 'Rekening' },
   { value: 'categories', label: 'Kategori' },
   { value: 'budgets', label: 'Anggaran' },
+  { value: 'notifications', label: 'Notifikasi' },
   { value: 'security', label: 'Keamanan' },
   { value: 'appearance', label: 'Tampilan' },
   { value: 'system', label: 'Sistem' }
@@ -63,6 +65,8 @@ export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onErr
         <CategoriesSettings token={token} categories={data.categories} onSaved={load} onError={onError} />
       ) : section === 'budgets' ? (
         <BudgetsSettings token={token} categories={data.categories} onError={onError} />
+      ) : section === 'notifications' ? (
+        <NotificationsSettings token={token} value={data.notifications} status={data.notification_status} onSaved={load} onError={onError} />
       ) : (
         <SystemSettings env={data.env} config={data.config} />
       )}

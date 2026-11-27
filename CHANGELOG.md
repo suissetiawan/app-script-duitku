@@ -23,6 +23,10 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - PIN yang mudah ditebak (`000000`, `123456`) ditolak.
 - **Halaman Pengaturan di dashboard:** rekening (alias dan catatan AI), kategori (keyword dan catatan AI), anggaran bulanan, ganti PIN, tema, dan status konfigurasi. Semua dengan validasi di server dan catatan audit.
 - **Pilihan tema** Terang, Gelap, atau Ikuti sistem. Default Terang.
+- **Laporan harian otomatis** ke Slack. Jam kirim (tiap 30 menit, WIB) dan periodenya (hari ini atau kemarin) diatur di Pengaturan → Notifikasi. Ada tombol *Kirim laporan sekarang* untuk mengetes.
+- **Alert batas harian per kategori** (kolom baru `Categories.daily_limit`). Alert dikirim ke channel pilihan saat total pengeluaran kategori pada hari itu melewati batas, sekali per kategori per hari.
+- Endpoint Worker `POST /internal/notify` (ditandatangani HMAC) untuk pesan keluar dari Apps Script. Token Slack tetap hanya di Worker.
+- Script Property baru `GATEWAY_URL`.
 - Link pendek `https://<worker>/dashboard` (juga `/`) yang mengarah ke dashboard.
 - Workers Logs (observability) aktif untuk production dan staging.
 - **Cara AI memilih rekening dan kategori bisa diatur dari Sheet.** Ada kolom baru `aliases` dan `ai_notes` di Accounts serta `ai_notes` di Categories. Kolom `keywords` yang sudah ada kini ikut dikirim ke AI. Menjalankan ulang `setupDatabaseSchema` menambah kolom baru tanpa mengubah data.
@@ -36,6 +40,7 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 ### Diperbaiki
 - Mengklik ikon profil membuat seluruh dashboard kosong. Penyebabnya label menu yang tidak berada di dalam grup, sehingga komponen Base UI melempar error. Sekarang juga ada *error boundary*, jadi satu komponen yang error tidak lagi mengosongkan seluruh halaman.
 - Anggaran dengan nominal pecahan atau negatif sekarang ditolak.
+- HMAC di Apps Script sekarang eksplisit memakai UTF-8, sama dengan Worker, sehingga pesan berisi emoji atau karakter non-ASCII terverifikasi dengan benar.
 
 ### Keamanan
 - Dashboard tidak lagi bisa disematkan di situs lain (`XFrameOptionsMode.DEFAULT`, sebelumnya `ALLOWALL`).

@@ -34,7 +34,8 @@ const AuthSecurity = {
   computeHmacSha256(data, secret) {
     if (typeof Utilities !== 'undefined' && Utilities.computeHmacSha256Signature) {
       // Google Apps Script environment
-      const bytes = Utilities.computeHmacSha256Signature(data, secret);
+      // UTF-8 explicitly, matching the Worker's TextEncoder (emoji / non-ASCII text).
+      const bytes = Utilities.computeHmacSha256Signature(data, secret, Utilities.Charset.UTF_8);
       return bytes.map(b => (b < 0 ? b + 256 : b).toString(16).padStart(2, '0')).join('');
     } else {
       // Node.js environment
@@ -54,6 +55,22 @@ const AuthSecurity = {
       result |= a.charCodeAt(i) ^ b.charCodeAt(i);
     }
     return result === 0;
+  },
+
+  /**
+   * Builds an outbound envelope in the same format the gateway sends us,
+   * so the Worker can verify Apps Script → Worker calls with the shared secret.
+   */
+  signEnvelope(payload, sharedSecret, correlationId) {
+    const version = '1';
+    const timestamp = Math.floor(Date.now() / 1000);
+    const nonce = (typeof Utilities !== 'undefined' && Utilities.getUuid)
+      ? Utilities.getUuid()
+      : require('crypto').randomUUID();
+    const signature = AuthSecurity.computeHmacSha256(
+      AuthSecurity.buildSignatureString(version, timestamp, nonce, payload), sharedSecret
+    );
+    return { version, timestamp, nonce, correlation_id: correlationId || nonce, payload, signature };
   },
 
   /**

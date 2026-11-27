@@ -77,7 +77,23 @@ export interface Category {
   category_type: 'expense' | 'income'
   keywords?: string
   ai_notes?: string
+  daily_limit?: number | string
   is_active: boolean | string
+}
+
+export interface NotificationSettings {
+  report_enabled: boolean
+  report_time: string
+  report_day: 'today' | 'yesterday'
+  alerts_enabled: boolean
+  notify_channel: 'slack'
+  notify_target: string
+}
+
+export interface NotificationStatus {
+  trigger_installed: boolean
+  gateway_configured: boolean
+  last_report_date: string | null
 }
 
 export interface ConfigItem {
@@ -92,6 +108,8 @@ export interface Settings {
   accounts: Account[]
   categories: Category[]
   config: ConfigItem[]
+  notifications: NotificationSettings
+  notification_status: NotificationStatus
 }
 
 export interface Budget {

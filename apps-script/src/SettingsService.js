@@ -21,7 +21,8 @@ function _setDeps() {
     auth: (typeof DashboardAuth !== 'undefined') ? DashboardAuth : g('DashboardAuth', './DashboardAuth.js', 'DashboardAuth'),
     config: (typeof Config !== 'undefined') ? Config : g('Config', './Config.js', 'Config'),
     utils: (typeof Utils !== 'undefined') ? Utils : g('Utils', './Utils.js'),
-    repos: SettingsService.repos || ((typeof Repositories !== 'undefined') ? Repositories : require('./Repositories.js').Repositories)
+    repos: SettingsService.repos || ((typeof Repositories !== 'undefined') ? Repositories : require('./Repositories.js').Repositories),
+    notifications: SettingsService.notifications || ((typeof NotificationService !== 'undefined') ? NotificationService : require('./NotificationService.js').NotificationService)
   };
 }
 
@@ -77,16 +78,19 @@ function _strip(row) {
 const SettingsService = {
   /** Overridable in tests. */
   repos: null,
+  notifications: null,
 
   getSettings(token) {
-    const { auth, config, repos } = _setDeps();
+    const { auth, config, repos, notifications } = _setDeps();
     auth.verify(token);
     const { known } = config.report();
     return {
       env: config.appEnv(),
       accounts: repos.Accounts.listAll().map(_strip),
       categories: repos.Categories.listAll().map(_strip),
-      config: known.map(k => ({ name: k.name, required: k.required, status: k.status, description: k.description }))
+      config: known.map(k => ({ name: k.name, required: k.required, status: k.status, description: k.description })),
+      notifications: notifications.getSettings(),
+      notification_status: notifications.status()
     };
   },
 
@@ -171,6 +175,12 @@ const SettingsService = {
         type = _text(input.category_type, 10);
         if (CATEGORY_TYPES.indexOf(type) === -1) throw new SettingsError('Jenis kategori harus "expense" atau "income".');
       }
+
+      // Daily spending limit (integer rupiah, 0 = off) only makes sense for expenses.
+      const limitRaw = input.daily_limit === undefined || input.daily_limit === null || input.daily_limit === '' ? 0 : Number(input.daily_limit);
+      if (!Number.isInteger(limitRaw) || limitRaw < 0) throw new SettingsError('Batas harian harus bilangan bulat rupiah ≥ 0.');
+      if (type !== 'expense' && limitRaw > 0) throw new SettingsError('Batas harian hanya untuk kategori pengeluaran.');
+      fields.daily_limit = limitRaw;
 
       const id = existing ? existing.category_id : utils.Ids.categoryId(name);
       if (all.some(c => c.category_id !== id && c.category_type === type && String(c.category_name).trim().toLowerCase() === name.toLowerCase())) {

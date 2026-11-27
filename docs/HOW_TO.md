@@ -15,9 +15,10 @@ Daftar isi:
 9. [Setup Telegram (opsional)](#9-setup-telegram-opsional)
 10. [Dashboard](#10-dashboard)
 11. [Mengatur rekening dan kategori untuk AI](#11-mengatur-rekening-dan-kategori-untuk-ai)
-12. [Troubleshooting](#12-troubleshooting)
-13. [Mengganti secret](#13-mengganti-secret)
-14. [Biaya](#14-biaya)
+12. [Laporan harian dan alert batas](#12-laporan-harian-dan-alert-batas)
+13. [Troubleshooting](#13-troubleshooting)
+14. [Mengganti secret](#14-mengganti-secret)
+15. [Biaya](#15-biaya)
 
 ---
 
@@ -168,6 +169,7 @@ Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di
 | `DASHBOARD_PIN` | ya (dashboard) | PIN login dashboard, 6 digit. Tidak boleh angka sama semua atau berurutan. Setelah login, bisa diganti dari dashboard |
 | `DASHBOARD_SESSION_SECRET` | tidak | **Jangan diisi manual.** Dibuat otomatis saat login pertama. Hapus untuk mengeluarkan semua sesi |
 | `APP_ENV` | tidak | `staging` di project staging. Kosongkan di production |
+| `GATEWAY_URL` | ya (laporan) | URL Worker environment yang sama, misalnya `https://suis-finance-gateway.<subdomain>.workers.dev`. Dipakai untuk mengirim laporan harian |
 | `GEMINI_MODEL` | tidak | Model utama. Kalau kosong, dipakai `gemini-3.1-flash-lite` |
 
 **Cara mengecek:** di editor Apps Script, pilih fungsi **`checkConfig`** dan klik **Run**. Log akan menampilkan status tiap property tanpa memperlihatkan nilainya:
@@ -442,8 +444,9 @@ Buka tab **Pengaturan**. Di HP, tab ini ada di baris kedua header.
 | Bagian | Isi |
 | --- | --- |
 | Rekening | Tambah atau ubah rekening, jenis, institusi, **alias**, catatan untuk AI, aktif/nonaktif |
-| Kategori | Tambah atau ubah kategori, **keyword**, catatan untuk AI, aktif/nonaktif. Jenis (pengeluaran/pemasukan) tidak bisa diubah setelah dibuat |
+| Kategori | Tambah atau ubah kategori, **keyword**, catatan untuk AI, **batas harian**, aktif/nonaktif. Jenis (pengeluaran/pemasukan) tidak bisa diubah setelah dibuat |
 | Anggaran | Rencana pengeluaran per kategori per bulan, dalam rupiah bulat |
+| Notifikasi | Laporan harian (jam dan periode), alert batas harian, channel Slack tujuan, tombol kirim tes ([bagian 12](#12-laporan-harian-dan-alert-batas)) |
 | Keamanan | Ganti PIN |
 | Tampilan | Terang, Gelap, atau Ikuti sistem |
 | Sistem | Environment dan status Script Properties (terisi, bawaan, atau kosong). Nilai rahasia tidak pernah ditampilkan |
@@ -513,7 +516,7 @@ Kategori harus sesuai jenis transaksinya: pengeluaran memakai kategori `expense`
 2. Isi kolom-kolom di atas, lalu set `is_active` = `TRUE`.
 3. Untuk menyembunyikan rekening atau kategori, set `is_active` = `FALSE`. **Jangan hapus barisnya**, karena transaksi lama masih merujuk ke ID tersebut.
 
-### Sheet lama belum punya kolom `aliases` / `ai_notes`
+### Sheet lama belum punya kolom `aliases` / `ai_notes` / `daily_limit`
 
 Jalankan ulang `setupDatabaseSchema` di editor Apps Script. Fungsi ini hanya **menambah kolom yang belum ada** di ujung kanan sheet. Data dan kolom lama tidak diubah.
 
@@ -525,7 +528,40 @@ Jalankan ulang `setupDatabaseSchema` di editor Apps Script. Fungsi ini hanya **m
 
 ---
 
-## 12. Troubleshooting
+## 12. Laporan harian dan alert batas
+
+Bot bisa mengirim dua jenis pesan otomatis ke channel Slack yang Anda pilih:
+
+| | Kapan | Isi |
+| --- | --- | --- |
+| **Laporan harian** | Setiap hari pada jam pilihan (±15 menit) | Total pengeluaran dan pemasukan, rincian per kategori (ditandai ⚠️ kalau lewat batas), dan posisi pengeluaran bulan ini terhadap anggaran |
+| **Alert batas harian** | Langsung setelah transaksi tersimpan | Muncul saat total pengeluaran satu kategori pada hari itu **melewati** batasnya. Untuk kategori dan hari yang sama, alert hanya muncul sekali |
+
+Transfer dan transaksi yang dibatalkan tidak dihitung, sama seperti di dashboard.
+
+### Menyiapkan (sekali per environment)
+
+1. **Isi Script Property `GATEWAY_URL`** dengan URL Worker environment yang sama:
+   - production: `https://suis-finance-gateway.<subdomain>.workers.dev`
+   - staging: `https://suis-finance-gateway-staging.<subdomain>.workers.dev`
+2. **Beri izin baru ke Apps Script.** Fitur ini memakai trigger terjadwal. Setelah deploy, buka editor Apps Script, Run `checkConfig`, lalu klik **Select all → Allow**.
+3. **Undang bot ke channel tujuan:** `/invite @Suis Finance Tracker`. Untuk kirim ke DM Anda sendiri, pakai user ID (`U…`).
+4. **Ambil ID channel:** di Slack, klik nama channel. ID-nya ada di bagian paling bawah, berawalan `C`.
+5. **Atur di dashboard:** buka **Pengaturan → Notifikasi**, lalu:
+   - aktifkan **Laporan harian**;
+   - pilih **Jam kirim** dan **Isi laporan** (*Hari ini*, atau *Kemarin* untuk laporan pagi);
+   - aktifkan **Alert batas harian**;
+   - isi **ID channel Slack**;
+   - klik **Simpan**, lalu **Kirim laporan sekarang** untuk mengetes.
+6. **Atur batas harian per kategori:** buka **Pengaturan → Kategori**, pilih ✎ pada kategori, lalu isi **Batas harian**. Kosongkan kalau tidak ingin ada batas.
+
+Kalau alert aktif tetapi ID channel belum diisi, alert ditambahkan ke balasan chat.
+
+Kalau pengaturan disimpan tapi laporan tidak pernah datang, cek **Pengaturan → Sistem** (`GATEWAY_URL` harus *Terisi*) dan Apps Script → **Triggers** (harus ada `runDailyReport`).
+
+---
+
+## 13. Troubleshooting
 
 Pastikan dulu Anda sedang menguji environment yang benar: balasan staging diawali `🧪 [STAGING]`.
 
@@ -553,7 +589,7 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | `[Slack] Reply failed: missing_scope` | Scope kurang | Tambah `chat:write`, lalu instal ulang app |
 | `[Slack] Reply failed: not_in_channel` | Bot belum ada di channel | `/invite @Suis Finance Tracker` |
 | Bot membalas *Script Property … belum diisi* | Script Property kosong | Isi property itu lalu jalankan `checkConfig` |
-| Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 13) |
+| Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 14) |
 | Slack gagal memverifikasi Request URL (Worker membalas 500) | `SLACK_SIGNING_SECRET` belum diisi di Worker tersebut | Isi secret-nya (`--env staging` untuk staging), lalu klik **Retry** di Slack |
 | Bot membalas *You do not have permission to call UrlFetchApp.fetch* | Izin "Connect to an external service" tidak dicentang saat memberi izin | Di editor Apps Script, Run `checkConfig` lalu pilih **Select all**. Kalau layar izin tidak muncul, cabut akses di myaccount.google.com/permissions lalu Run lagi |
 | Bot membalas *Gagal menghubungi server Apps Script (HTTP 403)* di project baru | Pemilik belum memberi izin ke script | Di editor Apps Script, jalankan satu fungsi (misalnya `checkConfig`) lalu klik **Allow** |
@@ -563,13 +599,18 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Dashboard menampilkan *DASHBOARD_PIN belum diisi / tidak valid* | Script Property kosong, bukan 6 digit, atau terlalu mudah | Isi `DASHBOARD_PIN` di project environment itu |
 | Dashboard menampilkan *Terlalu banyak PIN salah* | 5 kali salah (kunci 15 menit) atau 15 kali dalam 6 jam (kunci 6 jam) | Tunggu. Kalau lupa PIN, ganti `DASHBOARD_PIN` di Script Properties |
 | Dashboard terus meminta PIN | Sesi berakhir (30 hari), PIN diganti, atau browser memblokir penyimpanan situs | Masukkan PIN lagi. Di mode private/incognito, sesi tidak tersimpan setelah tab ditutup |
+| *Kirim laporan sekarang* gagal: `GATEWAY_URL belum diisi` | Script Property kosong | Isi `GATEWAY_URL` ([bagian 12](#12-laporan-harian-dan-alert-batas)) |
+| *Kirim laporan sekarang* gagal: `Slack: not_in_channel` | Bot belum ada di channel tujuan | `/invite @Suis Finance Tracker` di channel itu |
+| *Kirim laporan sekarang* gagal: `INVALID_SIGNATURE` | `GATEWAY_SHARED_SECRET` beda antara Apps Script dan Worker, atau `GATEWAY_URL` menunjuk Worker environment lain | Samakan secret dan cek URL |
+| Simpan Notifikasi gagal: *You do not have permission to call ScriptApp* | Izin trigger belum diberikan | Run `checkConfig` di editor Apps Script → **Select all → Allow** |
+| Laporan tidak datang di jam yang diatur | Trigger belum terpasang, atau masih dalam rentang ±15 menit | Simpan ulang pengaturan Notifikasi. Cek Apps Script → Triggers dan Executions |
 | Bot salah memilih rekening atau kategori | Alias atau keyword kurang | Tambahkan sebutan Anda ke `aliases` (Accounts) atau `keywords` / `ai_notes` (Categories). Lihat [bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai) |
 | Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy:prod` (atau `deploy:staging`) |
 | Dashboard kosong padahal sheet berisi data | Kode lama sebelum perbaikan tanggal | Deploy ulang Apps Script |
 
 ---
 
-## 13. Mengganti secret
+## 14. Mengganti secret
 
 `GATEWAY_SHARED_SECRET` disimpan di dua sisi. Selama keduanya belum sama, bot membalas `INVALID_SIGNATURE`.
 
@@ -586,7 +627,7 @@ Kalau token atau key bocor, cabut dulu di penyedianya (Slack, Google AI Studio, 
 
 ---
 
-## 14. Biaya
+## 15. Biaya
 
 | Komponen | Paket | Catatan |
 | --- | --- | --- |

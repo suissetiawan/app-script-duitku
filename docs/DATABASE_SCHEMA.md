@@ -79,6 +79,7 @@ Do not store full account numbers, card numbers, PINs, CVVs, passwords, or OTPs.
 | created_at | datetime | yes | Timestamp |
 | updated_at | datetime | yes | Timestamp |
 | ai_notes | string | no | Free-text hint for AI (max 300 chars sent), e.g. "Netflix, Spotify, langganan digital" |
+| daily_limit | integer | no | Daily spending limit in rupiah for expense categories; 0/empty = no alert |
 
 New columns are appended at the end of existing sheets by re-running `setupDatabaseSchema` (non-destructive). Repositories address columns by header name, so column order is irrelevant.
 
@@ -156,6 +157,14 @@ Suggested settings:
 - `pending_clarification_ttl_hours = 24`
 - `receipt_storage_enabled = TRUE`
 - `default_account_id = ...` (only if user explicitly chooses one)
+- `report_enabled = FALSE`: send the daily report
+- `report_time = 21:00`: WIB, `HH:00` or `HH:30`
+- `report_day = today`: `today` or `yesterday`
+- `alerts_enabled = TRUE`: send daily-limit alerts
+- `notify_channel = slack`
+- `notify_target = C0123ABCD`: Slack channel or user ID (not secret)
+
+Missing keys fall back to these defaults. The notification keys are edited from the dashboard (Pengaturan → Notifikasi).
 
 Secrets must not be stored in this tab.
 

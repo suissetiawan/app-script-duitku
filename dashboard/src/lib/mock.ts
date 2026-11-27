@@ -1,4 +1,4 @@
-import type { Account, AppInfo, Budget, Category, DashboardSummary, Settings, Transaction, TransactionPage } from './types'
+import type { Account, AppInfo, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
@@ -17,11 +17,14 @@ const accounts: Account[] = [
   { account_id: 'acc_old', account_name: 'Rekening Lama', account_type: 'bank', is_active: false }
 ]
 const categories: Category[] = [
-  { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', keywords: 'makan, minum, kopi', is_active: true },
+  { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', keywords: 'makan, minum, kopi', daily_limit: 100000, is_active: true },
   { category_id: 'cat_transport', category_name: 'Transportation', category_type: 'expense', keywords: 'bensin, parkir, tol', is_active: true },
   { category_id: 'cat_subs', category_name: 'Langganan', category_type: 'expense', ai_notes: 'Netflix, Spotify, iCloud', is_active: true },
   { category_id: 'cat_salary', category_name: 'Salary', category_type: 'income', keywords: 'gaji', is_active: true }
 ]
+let notifications: NotificationSettings = {
+  report_enabled: true, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: 'C0123ABCD'
+}
 const budgets: Budget[] = [{ budget_id: 'b1', month: '2026-11', category_id: 'cat_food', planned_amount: 1500000 }]
 
 const delay = <T,>(v: T, ms = 350) => new Promise<T>(r => setTimeout(() => r(v), ms))
@@ -58,9 +61,17 @@ export const mockApi = {
       { name: 'SPREADSHEET_ID', required: true, status: 'OK', description: 'ID Google Sheet database.' },
       { name: 'DASHBOARD_PIN', required: true, status: 'OK', description: 'PIN login dashboard, 6 digit.' },
       { name: 'APP_ENV', required: false, status: 'OK', description: 'Isi "staging" di project staging.' },
+      { name: 'GATEWAY_URL', required: false, status: 'OK', description: 'URL Worker untuk laporan & alert.' },
       { name: 'GEMINI_MODEL', required: false, status: 'DEFAULT', description: 'Model Gemini utama.' }
-    ]
+    ],
+    notifications,
+    notification_status: { trigger_installed: notifications.report_enabled, gateway_configured: true, last_report_date: '2026-11-27|today' }
   }),
+  saveNotificationSettings: (_t: string, input: NotificationSettings) => {
+    notifications = { ...input }
+    return delay({ settings: notifications, schedule: { scheduled: input.report_enabled, time: input.report_time } })
+  },
+  sendTestReport: () => delay({ sent: true, date: '2026-11-28' }, 800),
   saveAccount: (_t: string, input: Partial<Account>) => {
     const i = accounts.findIndex(a => a.account_id === input.account_id)
     const row = { ...(i >= 0 ? accounts[i] : { account_id: `acc_${Date.now()}` }), ...input } as Account

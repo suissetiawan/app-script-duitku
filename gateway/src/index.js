@@ -3,7 +3,8 @@
  * Handles public webhooks, signature validation, queueing, and Apps Script execution.
  */
 
-import { signEnvelope } from './signer.js';
+import { signEnvelope, verifyEnvelope } from './signer.js';
+import { deliverNotification, isStaging, labelForEnv } from './notify.js';
 import { verifySlackSignature, normalizeSlackEvent, sendSlackReply } from './slack.js';
 import { verifyTelegramSecret, normalizeTelegramUpdate, sendTelegramReply } from './telegram.js';
 
@@ -30,8 +31,48 @@ async function safeSlackReply(token, replyCtx, text) {
   }
 }
 
-function isStaging(env) {
-  return String(env.ENVIRONMENT || '').toLowerCase() === 'staging';
+const MAX_NOTIFICATIONS_PER_EVENT = 5;
+
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+/**
+ * Best-effort replay protection for /internal/notify: remembers nonces in the
+ * colo-local Cache API for the signature validity window. Not available in tests.
+ */
+async function nonceSeenBefore(nonce) {
+  if (typeof caches === 'undefined' || !caches.default) return false;
+  const key = new Request(`https://nonce.internal/${encodeURIComponent(nonce)}`);
+  if (await caches.default.match(key)) return true;
+  await caches.default.put(key, new Response('1', { headers: { 'Cache-Control': 'max-age=600' } }));
+  return false;
+}
+
+/**
+ * POST /internal/notify — called by Apps Script (daily report, test message).
+ * Body: envelope signed with GATEWAY_SHARED_SECRET, payload { action: 'notify', notification }.
+ */
+async function handleInternalNotify(request, env) {
+  let envelope;
+  try {
+    envelope = await request.json();
+  } catch (e) {
+    return json({ ok: false, error: 'INVALID_JSON' }, 400);
+  }
+  const verif = await verifyEnvelope(envelope, (env.GATEWAY_SHARED_SECRET || '').trim());
+  if (!verif.isValid) {
+    console.warn('[notify] Rejected:', verif.error);
+    return json({ ok: false, error: verif.error }, verif.error === 'NOT_CONFIGURED' ? 500 : 401);
+  }
+  if (await nonceSeenBefore(envelope.nonce)) {
+    return json({ ok: false, error: 'REPLAYED' }, 409);
+  }
+  const payload = envelope.payload || {};
+  if (payload.action !== 'notify') return json({ ok: false, error: 'UNKNOWN_ACTION' }, 400);
+
+  const result = await deliverNotification(env, payload.notification);
+  console.log(`[notify] ${payload.notification && payload.notification.kind} → ${result.ok ? 'sent' : result.error}`);
+  return json(result, result.ok ? 200 : 502);
 }
 
 const gateway = {
@@ -138,6 +179,11 @@ const gateway = {
       return new Response('OK', { status: 200 });
     }
 
+    // Apps Script → Worker: daily report / test notifications
+    if (url.pathname === '/internal/notify' && request.method === 'POST') {
+      return handleInternalNotify(request, env);
+    }
+
     // 3. Telegram Webhook
     if (url.pathname === '/webhooks/telegram' && request.method === 'POST') {
       const secretToken = env.TELEGRAM_WEBHOOK_SECRET;
@@ -201,7 +247,7 @@ async function processEventDirect(normalizedEvent, env) {
   const replyCtx = normalizedEvent.reply_context || {};
   const isSlack = normalizedEvent.channel === 'slack';
   // Every staging reply is labelled so a test bot can never be mistaken for the real one.
-  const label = (text) => (isStaging(env) ? `🧪 [STAGING] ${text}` : text);
+  const label = (text) => labelForEnv(env, text);
 
   const replyError = async (text) => {
     if (isSlack) await safeSlackReply(slackBotToken, replyCtx, label(text));
@@ -260,6 +306,13 @@ async function processEventDirect(normalizedEvent, env) {
         await safeSlackReply(slackBotToken, replyCtx, replyText);
       } else if (normalizedEvent.channel === 'telegram' && telegramBotToken) {
         await sendTelegramReply(telegramBotToken, replyCtx.chat_id, replyText, replyCtx.message_id);
+      }
+
+      // Daily-limit alerts go to the configured alert channel, after the chat reply.
+      const notifications = Array.isArray(gasResult.data.notifications) ? gasResult.data.notifications : [];
+      for (const n of notifications.slice(0, MAX_NOTIFICATIONS_PER_EVENT)) {
+        const res = await deliverNotification(env, n);
+        if (!res.ok) console.error(`[notify] Alert not delivered: ${res.error}`);
       }
     } else {
       const errInfo = (gasResult && gasResult.error) || {};

@@ -415,3 +415,117 @@ describe('Slack reply delivery (processEventDirect)', () => {
     assert.equal(normalizeSlackEvent({ event: { type: 'message', subtype: 'message_deleted', channel: 'D1' } }).ignore, true);
   });
 });
+
+describe('Internal notify (Apps Script → Worker → Slack)', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const AppsScriptAuth = require('../../apps-script/src/AuthSecurity.js');
+  const secret = 'notify-shared-secret';
+  const env = { GATEWAY_SHARED_SECRET: secret, SLACK_BOT_TOKEN: 'xoxb-test' };
+  const notification = { channel: 'slack', target: 'C0TESTCHAN', text: '📊 *Laporan harian — Jumat, 28 Nov 2026*\nPengeluaran: Rp45.000', kind: 'daily_report' };
+
+  function capture(slackResponse = { ok: true }) {
+    const posts = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).includes('slack.com')) { posts.push(JSON.parse(init.body)); return new Response(JSON.stringify(slackResponse)); }
+      throw new Error('unexpected fetch ' + url);
+    };
+    return { posts, restore: () => { globalThis.fetch = original; } };
+  }
+  const post = (body) => new Request('https://gw.example.com/internal/notify', { method: 'POST', body: JSON.stringify(body) });
+
+  test('envelope signed by the Apps Script code (non-ASCII text) is accepted and posted to Slack', async () => {
+    const m = capture();
+    try {
+      const envelope = AppsScriptAuth.signEnvelope({ action: 'notify', notification }, secret);
+      const res = await gateway.fetch(post(envelope), env, {});
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { ok: true });
+      assert.equal(m.posts.length, 1);
+      assert.equal(m.posts[0].channel, 'C0TESTCHAN');
+      assert.equal(m.posts[0].text, notification.text);
+    } finally { m.restore(); }
+  });
+
+  test('staging prefixes the notification', async () => {
+    const m = capture();
+    try {
+      const envelope = AppsScriptAuth.signEnvelope({ action: 'notify', notification }, secret);
+      await gateway.fetch(post(envelope), { ...env, ENVIRONMENT: 'staging' }, {});
+      assert.match(m.posts[0].text, /^🧪 \[STAGING\] 📊/);
+    } finally { m.restore(); }
+  });
+
+  test('wrong secret, tampered payload and stale timestamp are rejected without posting', async () => {
+    const m = capture();
+    try {
+      const bad = AppsScriptAuth.signEnvelope({ action: 'notify', notification }, 'other-secret');
+      assert.equal((await gateway.fetch(post(bad), env, {})).status, 401);
+
+      const tampered = AppsScriptAuth.signEnvelope({ action: 'notify', notification }, secret);
+      tampered.payload.notification = { ...notification, target: 'C0ATTACKER' };
+      assert.equal((await gateway.fetch(post(tampered), env, {})).status, 401);
+
+      const stale = AppsScriptAuth.signEnvelope({ action: 'notify', notification }, secret);
+      stale.timestamp -= 3600;
+      assert.equal((await gateway.fetch(post(stale), env, {})).status, 401);
+
+      assert.equal(m.posts.length, 0);
+    } finally { m.restore(); }
+  });
+
+  test('missing GATEWAY_SHARED_SECRET fails closed', async () => {
+    const envelope = AppsScriptAuth.signEnvelope({ action: 'notify', notification }, secret);
+    const res = await gateway.fetch(post(envelope), { SLACK_BOT_TOKEN: 'xoxb-test' }, {});
+    assert.equal(res.status, 500);
+  });
+
+  test('invalid target, unknown channel and unknown action are refused', async () => {
+    const m = capture();
+    try {
+      const sign = (p) => post(AppsScriptAuth.signEnvelope(p, secret));
+      let res = await gateway.fetch(sign({ action: 'notify', notification: { ...notification, target: '#general' } }), env, {});
+      assert.equal(res.status, 502);
+      assert.match((await res.json()).error, /tidak valid/);
+      res = await gateway.fetch(sign({ action: 'notify', notification: { ...notification, channel: 'whatsapp' } }), env, {});
+      assert.match((await res.json()).error, /belum didukung/);
+      res = await gateway.fetch(sign({ action: 'deleteEverything' }), env, {});
+      assert.equal(res.status, 400);
+      assert.equal(m.posts.length, 0);
+    } finally { m.restore(); }
+  });
+
+  test('Slack errors are returned so the dashboard can show them', async () => {
+    const m = capture({ ok: false, error: 'not_in_channel' });
+    try {
+      const res = await gateway.fetch(post(AppsScriptAuth.signEnvelope({ action: 'notify', notification }, secret)), env, {});
+      assert.equal(res.status, 502);
+      assert.equal((await res.json()).error, 'Slack: not_in_channel');
+    } finally { m.restore(); }
+  });
+});
+
+describe('Daily-limit alerts from processEvent', () => {
+  test('alerts returned by Apps Script are delivered after the chat reply', async () => {
+    const posts = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).includes('slack.com')) { posts.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true })); }
+      return new Response(JSON.stringify({
+        success: true,
+        data: {
+          reply: { text: '✅ Tersimpan' },
+          notifications: [{ channel: 'slack', target: 'C0ALERTS1', text: '⚠️ Batas harian terlampaui', kind: 'daily_limit_alert' }]
+        }
+      }));
+    };
+    try {
+      await gateway.processEventDirect(
+        { event_id: 'Ev9', channel: 'slack', reply_context: { channel: 'D0CHAT', thread_ts: null } },
+        { APPS_SCRIPT_WEBAPP_URL: 'https://script.example.com/exec', GATEWAY_SHARED_SECRET: 's', SLACK_BOT_TOKEN: 'xoxb-test' }
+      );
+      assert.deepEqual(posts.map(p => [p.channel, p.text]), [['D0CHAT', '✅ Tersimpan'], ['C0ALERTS1', '⚠️ Batas harian terlampaui']]);
+    } finally { globalThis.fetch = original; }
+  });
+});

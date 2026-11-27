@@ -5,13 +5,11 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
-import { formatRupiah, toMonthKey } from '@/lib/format'
+import { digitsOnly as digits, formatRupiah, groupDigits as grouped, toMonthKey } from '@/lib/format'
 import { isActive, type Category } from '@/lib/types'
 import { MonthPicker } from '../MonthPicker'
 import { SectionHeader } from './shared'
 
-const digits = (v: string) => v.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
-const grouped = (v: string) => (v ? new Intl.NumberFormat('id-ID').format(Number(v)) : '')
 
 interface Props {
   token: string

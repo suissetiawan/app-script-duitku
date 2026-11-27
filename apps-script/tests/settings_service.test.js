@@ -34,9 +34,9 @@ beforeEach(() => {
       ['acc_bca', 'BCA Debit', 'bank', '', 'BCA', true, 1, 't', 't', 'bca, m-bca', ''],
       ['acc_old', 'Rekening Lama', 'bank', '', '', false, 2, 't', 't', 'debit', '']
     ]),
-    Categories: sheet(['category_id', 'category_name', 'category_type', 'parent_category_id', 'monthly_budget_default', 'keywords', 'is_active', 'created_at', 'updated_at', 'ai_notes'], [
-      ['cat_food', 'Food & Beverage', 'expense', '', 0, 'makan', true, 't', 't', ''],
-      ['cat_salary', 'Salary', 'income', '', 0, 'gaji', true, 't', 't', '']
+    Categories: sheet(['category_id', 'category_name', 'category_type', 'parent_category_id', 'monthly_budget_default', 'keywords', 'is_active', 'created_at', 'updated_at', 'ai_notes', 'daily_limit'], [
+      ['cat_food', 'Food & Beverage', 'expense', '', 0, 'makan', true, 't', 't', '', 0],
+      ['cat_salary', 'Salary', 'income', '', 0, 'gaji', true, 't', 't', '', 0]
     ]),
     Budgets: sheet(['budget_id', 'month', 'category_id', 'planned_amount', 'created_at', 'updated_at'])
   };
@@ -49,6 +49,10 @@ beforeEach(() => {
     AuditLogs: { log: (...args) => audits.push(args) }
   };
   SettingsService.repos = repos;
+  SettingsService.notifications = {
+    getSettings: () => ({ report_enabled: false, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: '' }),
+    status: () => ({ trigger_installed: false, gateway_configured: false, last_report_date: null })
+  };
 
   let secret = null;
   DashboardAuth.deps = {
@@ -81,6 +85,8 @@ describe('getSettings', () => {
       assert.equal(s.categories.length, 2);
       assert.equal(s.accounts[0]._rowNumber, undefined);
       assert.ok(s.config.find(c => c.name === 'GEMINI_API_KEY'));
+      assert.equal(s.notifications.report_time, '21:00');
+      assert.equal(s.notification_status.trigger_installed, false);
       assert.equal(JSON.stringify(s).includes('super-secret-value'), false);
     } finally {
       if (prev === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prev;
@@ -133,6 +139,15 @@ describe('saveCategory', () => {
     const updated = saveCategory(token, { category_id: cat.category_id, category_name: 'Hewan Peliharaan', ai_notes: 'Makanan dan dokter hewan' });
     assert.equal(updated.ai_notes, 'Makanan dan dokter hewan');
     assert.equal(updated.category_type, 'expense');
+  });
+
+  test('daily limit: integer rupiah, expense categories only', () => {
+    const cat = saveCategory(token, { category_id: 'cat_food', category_name: 'Food & Beverage', daily_limit: 150000 });
+    assert.equal(cat.daily_limit, 150000);
+    assert.throws(() => saveCategory(token, { category_id: 'cat_food', category_name: 'Food & Beverage', daily_limit: 1500.5 }), /bilangan bulat/);
+    assert.throws(() => saveCategory(token, { category_id: 'cat_food', category_name: 'Food & Beverage', daily_limit: -1 }), /bilangan bulat/);
+    assert.throws(() => saveCategory(token, { category_id: 'cat_salary', category_name: 'Salary', daily_limit: 1000 }), /hanya untuk kategori pengeluaran/);
+    assert.equal(saveCategory(token, { category_id: 'cat_salary', category_name: 'Salary' }).daily_limit, 0);
   });
 
   test('category type cannot change after creation (protects history)', () => {

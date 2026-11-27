@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { api, humanMessage } from '@/lib/api'
+import { digitsOnly, formatRupiah, groupDigits } from '@/lib/format'
 import { isActive, type Category } from '@/lib/types'
 import { Chips, Field, SectionHeader } from './shared'
 
@@ -36,7 +37,9 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
 
   function open(c?: Category) {
     setError(null)
-    setDraft(c ? { ...c, is_active: isActive(c.is_active) } : { category_name: '', category_type: type, keywords: '', ai_notes: '', is_active: true })
+    setDraft(c
+      ? { ...c, is_active: isActive(c.is_active), daily_limit: Number(c.daily_limit) > 0 ? String(c.daily_limit) : '' }
+      : { category_name: '', category_type: type, keywords: '', ai_notes: '', daily_limit: '', is_active: true })
   }
 
   async function save() {
@@ -44,7 +47,8 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
     setBusy(true)
     setError(null)
     try {
-      await api.saveCategory(token, draft)
+      const limit = draft.category_type === 'expense' ? parseInt(String(draft.daily_limit || '0'), 10) || 0 : 0
+      await api.saveCategory(token, { ...draft, daily_limit: limit })
       toast.success(editing ? 'Kategori diperbarui' : 'Kategori ditambahkan')
       setDraft(null)
       onSaved()
@@ -84,6 +88,9 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
                     {!isActive(c.is_active) && <Badge variant="outline">Nonaktif</Badge>}
                   </div>
                   <Chips value={c.keywords} />
+                  {Number(c.daily_limit) > 0 && (
+                    <p className="text-xs text-muted-foreground tabular-nums">Batas {formatRupiah(Number(c.daily_limit))}/hari</p>
+                  )}
                   {c.ai_notes && <p className="text-xs text-muted-foreground">{c.ai_notes}</p>}
                 </div>
                 <Button variant="ghost" size="icon-sm" aria-label={`Ubah ${c.category_name}`} onClick={() => open(c)}>
@@ -121,6 +128,21 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
               <Field id="cat-keywords" label="Keyword" hint="Kata yang menandakan kategori ini, pisahkan dengan koma.">
                 <Input id="cat-keywords" maxLength={600} value={draft.keywords ?? ''} onChange={e => set({ keywords: e.target.value })} placeholder="kucing, whiskas, pasir kucing" />
               </Field>
+              {draft.category_type === 'expense' && (
+                <Field id="cat-limit" label="Batas harian" hint="Opsional. Alert dikirim saat pengeluaran kategori ini dalam sehari melewati batas.">
+                  <div className="relative">
+                    <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-muted-foreground">Rp</span>
+                    <Input
+                      id="cat-limit"
+                      inputMode="numeric"
+                      className="pl-8 tabular-nums"
+                      placeholder="Tanpa batas"
+                      value={groupDigits(String(draft.daily_limit ?? ''))}
+                      onChange={e => set({ daily_limit: digitsOnly(e.target.value) })}
+                    />
+                  </div>
+                </Field>
+              )}
               <Field id="cat-notes" label="Catatan untuk AI" hint="Opsional, maks. 300 karakter.">
                 <Textarea id="cat-notes" maxLength={300} rows={2} value={draft.ai_notes ?? ''} onChange={e => set({ ai_notes: e.target.value })} placeholder="Netflix, Spotify, iCloud dan langganan digital lain" />
               </Field>

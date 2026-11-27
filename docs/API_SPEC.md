@@ -44,6 +44,18 @@ Error:
 | POST | `/webhooks/telegram` | Telegram webhook |
 | GET/POST | `/webhooks/whatsapp` | Future WhatsApp verification/events |
 | GET | `/health` | Non-sensitive health check |
+| GET | `/` and `/dashboard` | 302 redirect to the Apps Script dashboard |
+| POST | `/internal/notify` | Apps Script → Worker outbound notification (daily report, test) |
+
+### Internal notify
+- Body: the same signed envelope format as Worker → Apps Script (version, timestamp, nonce, payload, signature). It is signed by Apps Script with `GATEWAY_SHARED_SECRET` over UTF-8.
+- Payload: `{ "action": "notify", "notification": { "channel": "slack", "target": "C0123ABCD", "text": "...", "kind": "daily_report" } }`.
+- Validation:
+  - Rejects with 401 if the signature or timestamp is invalid (±300 s window).
+  - Returns 409 if the nonce was already seen. This is best-effort, using the Cache API.
+  - Returns 500 if the secret is not configured.
+- Response: `{ "ok": true }`, or `{ "ok": false, "error": "Slack: not_in_channel" }` with HTTP 502, so Apps Script can show the delivery error.
+- Slack `target` must match `^[CGDU][A-Z0-9]{6,20}$`. Staging prefixes the text with `🧪 [STAGING]`.
 
 ### Slack
 - Verify `X-Slack-Signature` using Slack signing secret and raw request body.
@@ -140,13 +152,27 @@ Dashboard functions exposed through `google.script.run`:
 - `saveBudget(token, input)`
 - `getReport(token, period, filters)`
 
+Notification functions (`NotificationService.js`):
+- `saveNotificationSettings(token, { report_enabled, report_time, report_day, alerts_enabled, notify_channel, notify_target })`
+  - `report_time` must be `HH:00` or `HH:30` (WIB).
+  - `report_day` is `today` or `yesterday`.
+  - `notify_channel` is `slack` for now.
+  - A target is required when the report or alerts are enabled.
+  - Saving (re)installs the single time-driven trigger `runDailyReport`.
+- `sendTestReport(token)` sends the report now to the saved target.
+- `runDailyReport()` is the trigger handler. It sends at most once per date and report period, and a failed send is not marked as done.
+- `processEvent` responses include `data.notifications: [{ channel, target, text, kind: 'daily_limit_alert' }]`, which the Worker delivers after the chat reply.
+  - An alert is produced when the confirmed expense total for a category on a date crosses `Categories.daily_limit` (before ≤ limit < after).
+  - If alerts are enabled but no target is set, the alert text is appended to the chat reply instead.
+
 Settings functions (`SettingsService.js`):
 - `getSettings(token)` → `{ env, accounts, categories, config: [{ name, required, status: OK|MISSING|DEFAULT, description }] }`. Secret values are never returned.
 - `saveAccount(token, input)` creates a stable ID when `account_id` is absent, otherwise updates that ID.
   - Required: name and `account_type` ∈ bank, cash, credit_card, ewallet, investment, other.
   - Name must be unique. Aliases must be unique among active accounts.
   - Digit runs of 8 or more are rejected, so account and card numbers are never stored.
-- `saveCategory(token, input)`: `category_type` is immutable after creation, and the name is unique within its type.
+- `saveCategory(token, input)`: `category_type` is immutable after creation, and the name is unique within its type. `daily_limit` must be an integer number of rupiah ≥ 0 and applies to expense categories only (0 = no limit).
+- `getSettings(token)` also returns `notifications` (settings above) and `notification_status` (`trigger_installed`, `gateway_configured`, `last_report_date`).
 - `listBudgetSettings(token, month)`
 - `saveBudgetSetting(token, { month, category_id, planned_amount })`: integer rupiah ≥ 0, expense categories only.
 

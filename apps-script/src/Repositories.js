@@ -452,13 +452,43 @@ class AuditLogRepository extends BaseRepository {
   }
 }
 
+/**
+ * Key/value settings tab. Holds non-secret configuration only (secrets live in Script Properties).
+ */
+class SettingsRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('Settings', options);
+  }
+
+  /** @returns {Object<string,string>} setting_key → setting_value (as text) */
+  getMap() {
+    const map = {};
+    this.getAllRows().forEach(r => {
+      const key = String(r.setting_key || '').trim();
+      if (key) map[key] = r.setting_value === undefined || r.setting_value === null ? '' : String(r.setting_value);
+    });
+    return map;
+  }
+
+  /** Upserts several keys at once. */
+  setValues(values, descriptions = {}) {
+    const now = new Date().toISOString();
+    Object.keys(values).forEach(key => {
+      const entity = { setting_key: key, setting_value: String(values[key]), updated_at: now };
+      if (descriptions[key]) entity.description = descriptions[key];
+      this.upsertById('setting_key', entity);
+    });
+  }
+}
+
 const Repositories = {
   Transactions: new TransactionRepository(),
   Accounts: new AccountRepository(),
   Categories: new CategoryRepository(),
   Budgets: new BudgetRepository(),
   ProcessedEvents: new ProcessedEventRepository(),
-  AuditLogs: new AuditLogRepository()
+  AuditLogs: new AuditLogRepository(),
+  Settings: new SettingsRepository()
 };
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -471,6 +501,7 @@ if (typeof module !== 'undefined' && module.exports) {
     BudgetRepository,
     ProcessedEventRepository,
     AuditLogRepository,
+    SettingsRepository,
     Repositories
   };
 }

@@ -37,27 +37,27 @@ function setupDatabaseSchema() {
       headers: [
         'category_id', 'category_name', 'category_type', 'parent_category_id',
         'monthly_budget_default', 'keywords', 'is_active', 'created_at', 'updated_at',
-        'ai_notes'
+        'ai_notes', 'daily_limit'
       ],
       seeds: [
         // Expense categories
-        ['cat_food', 'Food & Beverage', 'expense', '', 0, 'makan,minum,kopi,resto,snack', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_transport', 'Transportation', 'expense', '', 0, 'bensin,parkir,tol,gojek,grab', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_shopping', 'Shopping', 'expense', '', 0, 'belanja,baju,elektronik', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_entertainment', 'Entertainment', 'expense', '', 0, 'nonton,game,hiburan', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_housing', 'Housing', 'expense', '', 0, 'sewa,kost,rumah', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_utilities', 'Utilities', 'expense', '', 0, 'listrik,air,wifi,pulsa', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_education', 'Education', 'expense', '', 0, 'buku,kursus,seminar', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_health', 'Health', 'expense', '', 0, 'obat,dokter,klinik', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_family', 'Family', 'expense', '', 0, 'orang tua,anak,keluarga', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_installments', 'Installments', 'expense', '', 0, 'cicilan,kredit', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_other_expense', 'Other', 'expense', '', 0, 'lain-lain', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_food', 'Food & Beverage', 'expense', '', 0, 'makan,minum,kopi,resto,snack', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_transport', 'Transportation', 'expense', '', 0, 'bensin,parkir,tol,gojek,grab', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_shopping', 'Shopping', 'expense', '', 0, 'belanja,baju,elektronik', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_entertainment', 'Entertainment', 'expense', '', 0, 'nonton,game,hiburan', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_housing', 'Housing', 'expense', '', 0, 'sewa,kost,rumah', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_utilities', 'Utilities', 'expense', '', 0, 'listrik,air,wifi,pulsa', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_education', 'Education', 'expense', '', 0, 'buku,kursus,seminar', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_health', 'Health', 'expense', '', 0, 'obat,dokter,klinik', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_family', 'Family', 'expense', '', 0, 'orang tua,anak,keluarga', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_installments', 'Installments', 'expense', '', 0, 'cicilan,kredit', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_other_expense', 'Other', 'expense', '', 0, 'lain-lain', true, new Date().toISOString(), new Date().toISOString(), '', 0],
         // Income categories
-        ['cat_salary', 'Salary', 'income', '', 0, 'gaji,payroll', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_freelance', 'Freelance', 'income', '', 0, 'proyek,side-job', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_business', 'Business', 'income', '', 0, 'omzet,penjualan', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_investment', 'Investment Return', 'income', '', 0, 'dividen,bunga', true, new Date().toISOString(), new Date().toISOString(), ''],
-        ['cat_other_income', 'Other Income', 'income', '', 0, 'pendapatan lain', true, new Date().toISOString(), new Date().toISOString(), '']
+        ['cat_salary', 'Salary', 'income', '', 0, 'gaji,payroll', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_freelance', 'Freelance', 'income', '', 0, 'proyek,side-job', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_business', 'Business', 'income', '', 0, 'omzet,penjualan', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_investment', 'Investment Return', 'income', '', 0, 'dividen,bunga', true, new Date().toISOString(), new Date().toISOString(), '', 0],
+        ['cat_other_income', 'Other Income', 'income', '', 0, 'pendapatan lain', true, new Date().toISOString(), new Date().toISOString(), '', 0]
       ]
     },
     {
@@ -83,7 +83,13 @@ function setupDatabaseSchema() {
         ['auto_save_enabled', 'TRUE', 'Auto-save eligible transactions', new Date().toISOString()],
         ['ai_auto_save_threshold', '0.90', 'Minimum AI confidence for auto-save', new Date().toISOString()],
         ['pending_clarification_ttl_hours', '24', 'Hours before pending clarification expires', new Date().toISOString()],
-        ['receipt_storage_enabled', 'TRUE', 'Store receipt files in Google Drive', new Date().toISOString()]
+        ['receipt_storage_enabled', 'TRUE', 'Store receipt files in Google Drive', new Date().toISOString()],
+        ['report_enabled', 'FALSE', 'Kirim laporan harian', new Date().toISOString()],
+        ['report_time', '21:00', 'Jam laporan harian (HH:MM, WIB)', new Date().toISOString()],
+        ['report_day', 'today', 'Periode laporan: today atau yesterday', new Date().toISOString()],
+        ['alerts_enabled', 'TRUE', 'Kirim alert saat batas harian kategori terlampaui', new Date().toISOString()],
+        ['notify_channel', 'slack', 'Channel notifikasi (slack)', new Date().toISOString()],
+        ['notify_target', '', 'ID channel Slack tujuan laporan & alert', new Date().toISOString()]
       ]
     },
     {
