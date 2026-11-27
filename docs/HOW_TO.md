@@ -14,9 +14,10 @@ Daftar isi:
 8. [Setup Slack](#8-setup-slack)
 9. [Setup Telegram (opsional)](#9-setup-telegram-opsional)
 10. [Dashboard](#10-dashboard)
-11. [Troubleshooting](#11-troubleshooting)
-12. [Mengganti secret](#12-mengganti-secret)
-13. [Biaya](#13-biaya)
+11. [Mengatur rekening dan kategori untuk AI](#11-mengatur-rekening-dan-kategori-untuk-ai)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Mengganti secret](#13-mengganti-secret)
+14. [Biaya](#14-biaya)
 
 ---
 
@@ -426,7 +427,53 @@ Pilih bulan di kanan atas, lalu klik **Refresh**. Dashboard memakai data dan atu
 
 ---
 
-## 11. Troubleshooting
+## 11. Mengatur rekening dan kategori untuk AI
+
+AI hanya boleh memilih rekening dan kategori yang ada di Sheet dengan `is_active` = TRUE. Cara AI mencocokkannya diatur lewat kolom-kolom di bawah. Hasilnya langsung berlaku untuk pesan berikutnya, tanpa deploy.
+
+### Sheet `Accounts`
+
+| Kolom | Isi | Contoh |
+| --- | --- | --- |
+| `account_name` | Nama tampilan | `Bank Jago` |
+| `institution` | Bank/penyedia | `Jago` |
+| `aliases` | Sebutan Anda di chat, dipisah koma | `jago, kantong belanja, qris jago` |
+| `ai_notes` | Petunjuk tambahan untuk AI | `Kantong khusus belanja bulanan` |
+| `is_active` | `TRUE` supaya bisa dipilih AI | `TRUE` |
+
+AI hanya memilih rekening yang **disebut** di pesan, lewat nama, institusi, atau alias. Kalau pesan tidak menyebut rekening, atau ada dua rekening yang sama-sama cocok, bot akan bertanya. Hindari alias yang sama di dua rekening, misalnya `debit` di BCA dan BRI sekaligus.
+
+### Sheet `Categories`
+
+| Kolom | Isi | Contoh |
+| --- | --- | --- |
+| `category_name` | Nama tampilan | `Hewan Peliharaan` |
+| `category_type` | `expense` atau `income` | `expense` |
+| `keywords` | Kata yang menandakan kategori ini, dipisah koma | `kucing, whiskas, pasir kucing` |
+| `ai_notes` | Penjelasan bebas | `Netflix, Spotify, iCloud dan langganan digital lain` |
+| `is_active` | `TRUE` supaya bisa dipilih AI | `TRUE` |
+
+Kategori harus sesuai jenis transaksinya: pengeluaran memakai kategori `expense`, pemasukan memakai kategori `income`. Aturan ini juga dicek ulang oleh validator, jadi tetap aman meskipun AI salah pilih. Transfer tidak memakai kategori.
+
+### Menambah rekening atau kategori baru
+
+1. Tambahkan satu baris dengan ID unik yang tidak pernah diganti, misalnya `acc_jago` atau `cat_pet`.
+2. Isi kolom-kolom di atas, lalu set `is_active` = `TRUE`.
+3. Untuk menyembunyikan rekening atau kategori, set `is_active` = `FALSE`. **Jangan hapus barisnya**, karena transaksi lama masih merujuk ke ID tersebut.
+
+### Sheet lama belum punya kolom `aliases` / `ai_notes`
+
+Jalankan ulang `setupDatabaseSchema` di editor Apps Script. Fungsi ini hanya **menambah kolom yang belum ada** di ujung kanan sheet. Data dan kolom lama tidak diubah.
+
+### Tips
+
+- Kalau bot sering salah memilih, tambahkan kata yang Anda pakai di chat ke `aliases` atau `keywords`.
+- Gunakan `ai_notes` untuk aturan yang tidak cukup dijelaskan dengan satu kata, misalnya "Parkir dan tol masuk Transportation, bukan Other".
+- Isi Sheet ikut dikirim ke Gemini. Jangan tulis nomor rekening, nomor kartu, atau data rahasia di kolom-kolom ini.
+
+---
+
+## 12. Troubleshooting
 
 Pastikan dulu Anda sedang menguji environment yang benar: balasan staging diawali `🧪 [STAGING]`.
 
@@ -454,7 +501,7 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | `[Slack] Reply failed: missing_scope` | Scope kurang | Tambah `chat:write`, lalu instal ulang app |
 | `[Slack] Reply failed: not_in_channel` | Bot belum ada di channel | `/invite @Suis Finance Tracker` |
 | Bot membalas *Script Property … belum diisi* | Script Property kosong | Isi property itu lalu jalankan `checkConfig` |
-| Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 12) |
+| Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 13) |
 | Slack gagal memverifikasi Request URL (Worker membalas 500) | `SLACK_SIGNING_SECRET` belum diisi di Worker tersebut | Isi secret-nya (`--env staging` untuk staging), lalu klik **Retry** di Slack |
 | Bot membalas *You do not have permission to call UrlFetchApp.fetch* | Izin "Connect to an external service" tidak dicentang saat memberi izin | Di editor Apps Script, Run `checkConfig` lalu pilih **Select all**. Kalau layar izin tidak muncul, cabut akses di myaccount.google.com/permissions lalu Run lagi |
 | Bot membalas *Gagal menghubungi server Apps Script (HTTP 403)* di project baru | Pemilik belum memberi izin ke script | Di editor Apps Script, jalankan satu fungsi (misalnya `checkConfig`) lalu klik **Allow** |
@@ -464,12 +511,13 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Dashboard menampilkan *DASHBOARD_PASSWORD belum diisi* | Script Property kosong atau kurang dari 12 karakter | Isi `DASHBOARD_PASSWORD` di project environment itu |
 | Dashboard menampilkan *Terlalu banyak percobaan gagal* | 5 kali salah password | Tunggu 15 menit |
 | Dashboard terus meminta login | Sesi berakhir (30 hari), password diganti, atau browser memblokir penyimpanan situs | Login lagi. Di mode private/incognito, sesi tidak tersimpan setelah tab ditutup |
+| Bot salah memilih rekening atau kategori | Alias atau keyword kurang | Tambahkan sebutan Anda ke `aliases` (Accounts) atau `keywords` / `ai_notes` (Categories). Lihat [bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai) |
 | Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy:prod` (atau `deploy:staging`) |
 | Dashboard kosong padahal sheet berisi data | Kode lama sebelum perbaikan tanggal | Deploy ulang Apps Script |
 
 ---
 
-## 12. Mengganti secret
+## 13. Mengganti secret
 
 `GATEWAY_SHARED_SECRET` disimpan di dua sisi. Selama keduanya belum sama, bot membalas `INVALID_SIGNATURE`.
 
@@ -486,7 +534,7 @@ Kalau token atau key bocor, cabut dulu di penyedianya (Slack, Google AI Studio, 
 
 ---
 
-## 13. Biaya
+## 14. Biaya
 
 | Komponen | Paket | Catatan |
 | --- | --- | --- |

@@ -60,6 +60,8 @@ Constraints:
 | display_order | integer | no | UI order |
 | created_at | datetime | yes | Timestamp |
 | updated_at | datetime | yes | Timestamp |
+| aliases | string | no | Comma-separated names the owner uses in chat (e.g. `bca, m-bca, qris bca`). Sent to AI for matching |
+| ai_notes | string | no | Free-text hint for AI (max 300 chars sent), e.g. "Kantong khusus belanja bulanan" |
 
 Do not store full account numbers, card numbers, PINs, CVVs, passwords, or OTPs.
 
@@ -72,10 +74,13 @@ Do not store full account numbers, card numbers, PINs, CVVs, passwords, or OTPs.
 | category_type | enum | yes | `income` or `expense` |
 | parent_category_id | string | no | Optional hierarchy |
 | monthly_budget_default | integer | no | Optional default budget |
-| keywords | string | no | Optional comma-separated aliases |
+| keywords | string | no | Comma-separated words that indicate this category. Sent to AI for matching |
 | is_active | boolean | yes | Active flag |
 | created_at | datetime | yes | Timestamp |
 | updated_at | datetime | yes | Timestamp |
+| ai_notes | string | no | Free-text hint for AI (max 300 chars sent), e.g. "Netflix, Spotify, langganan digital" |
+
+New columns are appended at the end of existing sheets by re-running `setupDatabaseSchema` (non-destructive). Repositories address columns by header name, so column order is irrelevant.
 
 Initial expense categories:
 - Food & Beverage

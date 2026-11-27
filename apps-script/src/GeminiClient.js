@@ -21,12 +21,62 @@ Distinguish income, expense, and transfer:
 - Credit-card repayment (e.g. "bayar tagihan CC BCA dari BRI") is a settlement/transfer, not a new expense.
 
 Use only supplied active account and category IDs. If a reference cannot be resolved unambiguously, leave its ID null and request clarification.
+
+Account and category options come from the owner's spreadsheet configuration:
+- An account matches when the message explicitly mentions its account_name, institution, or one of its aliases (case-insensitive). Follow the account's notes. If two or more accounts match equally, leave account_id null and ask which one.
+- Choose the category whose name, keywords, or notes best describe the transaction, and whose category_type equals the transaction type (expense category for expense, income category for income). Transfers have no category.
+- Never pick an account just because it is the only one or a common default; it must be mentioned or clearly identified.
 For receipts: distinguish subtotal from total paid. Prefer the final amount actually paid/charged. Do not infer account from card digits.
 Return structured output matching the provided schema. Do not include prose outside the schema.`;
 
 function _geminiConfig() {
   if (typeof Config !== 'undefined') return Config;
   return require('./Config.js').Config;
+}
+
+/**
+ * Splits a comma-separated sheet cell into a short, clean list.
+ */
+function _geminiList(value, maxItems) {
+  if (value === undefined || value === null) return [];
+  return String(value).split(',').map(v => v.trim()).filter(Boolean).slice(0, maxItems);
+}
+
+function _geminiText(value, maxLen) {
+  if (value === undefined || value === null) return undefined;
+  const text = String(value).trim();
+  return text ? text.slice(0, maxLen) : undefined;
+}
+
+/**
+ * Converts Accounts / Categories sheet rows into the options sent to Gemini.
+ * Everything the AI uses to choose comes from the sheet, so the owner can tune
+ * matching (aliases, keywords, notes) without code changes. Empty fields are omitted.
+ */
+function buildAiOptions(accounts, categories) {
+  const compact = (obj) => {
+    Object.keys(obj).forEach(k => {
+      if (obj[k] === undefined || (Array.isArray(obj[k]) && obj[k].length === 0)) delete obj[k];
+    });
+    return obj;
+  };
+  return {
+    active_accounts: (accounts || []).filter(a => a && a.account_id).map(a => compact({
+      account_id: a.account_id,
+      account_name: a.account_name,
+      account_type: _geminiText(a.account_type, 30),
+      institution: _geminiText(a.institution, 60),
+      aliases: _geminiList(a.aliases, 20),
+      notes: _geminiText(a.ai_notes, 300)
+    })),
+    active_categories: (categories || []).filter(c => c && c.category_id).map(c => compact({
+      category_id: c.category_id,
+      category_name: c.category_name,
+      category_type: c.category_type,
+      keywords: _geminiList(c.keywords, 30),
+      notes: _geminiText(c.ai_notes, 300)
+    }))
+  };
 }
 
 class GeminiClient {
@@ -217,8 +267,7 @@ class GeminiClient {
       received_at: receivedAt,
       timezone: timezone,
       currency: 'IDR',
-      active_accounts: activeAccounts.map(a => ({ account_id: a.account_id, account_name: a.account_name })),
-      active_categories: activeCategories.map(c => ({ category_id: c.category_id, category_name: c.category_name, category_type: c.category_type }))
+      ...buildAiOptions(activeAccounts, activeCategories)
     };
 
     const responseSchema = this._buildResponseSchema(activeAccounts, activeCategories);
@@ -257,8 +306,7 @@ class GeminiClient {
       received_at: receivedAt,
       timezone: 'Asia/Jakarta',
       currency: 'IDR',
-      active_accounts: activeAccounts.map(a => ({ account_id: a.account_id, account_name: a.account_name })),
-      active_categories: activeCategories.map(c => ({ category_id: c.category_id, category_name: c.category_name, category_type: c.category_type }))
+      ...buildAiOptions(activeAccounts, activeCategories)
     };
 
     const responseSchema = this._buildResponseSchema(activeAccounts, activeCategories);
@@ -311,5 +359,6 @@ class GeminiClient {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
+  GeminiClient.buildAiOptions = buildAiOptions;
   module.exports = GeminiClient;
 }

@@ -21,41 +21,43 @@ function setupDatabaseSchema() {
       name: 'Accounts',
       headers: [
         'account_id', 'account_name', 'account_type', 'account_group',
-        'institution', 'is_active', 'display_order', 'created_at', 'updated_at'
+        'institution', 'is_active', 'display_order', 'created_at', 'updated_at',
+        'aliases', 'ai_notes'
       ],
       seeds: [
-        ['acc_cash', 'Cash', 'cash', 'Cash & Equivalents', 'Cash', true, 1, new Date().toISOString(), new Date().toISOString()],
-        ['acc_bca_debit', 'BCA Debit', 'bank', 'Bank Accounts', 'BCA', true, 2, new Date().toISOString(), new Date().toISOString()],
-        ['acc_bri_debit', 'BRI Debit', 'bank', 'Bank Accounts', 'BRI', true, 3, new Date().toISOString(), new Date().toISOString()],
-        ['acc_gopay', 'GoPay', 'ewallet', 'E-Wallets', 'GoTo', true, 4, new Date().toISOString(), new Date().toISOString()],
-        ['acc_ovo', 'OVO', 'ewallet', 'E-Wallets', 'OVO', true, 5, new Date().toISOString(), new Date().toISOString()]
+        ['acc_cash', 'Cash', 'cash', 'Cash & Equivalents', 'Cash', true, 1, new Date().toISOString(), new Date().toISOString(), 'tunai,cash,uang cash,cash di dompet', ''],
+        ['acc_bca_debit', 'BCA Debit', 'bank', 'Bank Accounts', 'BCA', true, 2, new Date().toISOString(), new Date().toISOString(), 'bca,debit bca,kartu debit bca,m-bca,mbca,qris bca', ''],
+        ['acc_bri_debit', 'BRI Debit', 'bank', 'Bank Accounts', 'BRI', true, 3, new Date().toISOString(), new Date().toISOString(), 'bri,debit bri,brimo,qris bri', ''],
+        ['acc_gopay', 'GoPay', 'ewallet', 'E-Wallets', 'GoTo', true, 4, new Date().toISOString(), new Date().toISOString(), 'gopay,go-pay,gojek pay', ''],
+        ['acc_ovo', 'OVO', 'ewallet', 'E-Wallets', 'OVO', true, 5, new Date().toISOString(), new Date().toISOString(), 'ovo', '']
       ]
     },
     {
       name: 'Categories',
       headers: [
         'category_id', 'category_name', 'category_type', 'parent_category_id',
-        'monthly_budget_default', 'keywords', 'is_active', 'created_at', 'updated_at'
+        'monthly_budget_default', 'keywords', 'is_active', 'created_at', 'updated_at',
+        'ai_notes'
       ],
       seeds: [
         // Expense categories
-        ['cat_food', 'Food & Beverage', 'expense', '', 0, 'makan,minum,kopi,resto,snack', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_transport', 'Transportation', 'expense', '', 0, 'bensin,parkir,tol,gojek,grab', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_shopping', 'Shopping', 'expense', '', 0, 'belanja,baju,elektronik', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_entertainment', 'Entertainment', 'expense', '', 0, 'nonton,game,hiburan', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_housing', 'Housing', 'expense', '', 0, 'sewa,kost,rumah', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_utilities', 'Utilities', 'expense', '', 0, 'listrik,air,wifi,pulsa', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_education', 'Education', 'expense', '', 0, 'buku,kursus,seminar', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_health', 'Health', 'expense', '', 0, 'obat,dokter,klinik', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_family', 'Family', 'expense', '', 0, 'orang tua,anak,keluarga', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_installments', 'Installments', 'expense', '', 0, 'cicilan,kredit', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_other_expense', 'Other', 'expense', '', 0, 'lain-lain', true, new Date().toISOString(), new Date().toISOString()],
+        ['cat_food', 'Food & Beverage', 'expense', '', 0, 'makan,minum,kopi,resto,snack', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_transport', 'Transportation', 'expense', '', 0, 'bensin,parkir,tol,gojek,grab', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_shopping', 'Shopping', 'expense', '', 0, 'belanja,baju,elektronik', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_entertainment', 'Entertainment', 'expense', '', 0, 'nonton,game,hiburan', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_housing', 'Housing', 'expense', '', 0, 'sewa,kost,rumah', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_utilities', 'Utilities', 'expense', '', 0, 'listrik,air,wifi,pulsa', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_education', 'Education', 'expense', '', 0, 'buku,kursus,seminar', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_health', 'Health', 'expense', '', 0, 'obat,dokter,klinik', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_family', 'Family', 'expense', '', 0, 'orang tua,anak,keluarga', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_installments', 'Installments', 'expense', '', 0, 'cicilan,kredit', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_other_expense', 'Other', 'expense', '', 0, 'lain-lain', true, new Date().toISOString(), new Date().toISOString(), ''],
         // Income categories
-        ['cat_salary', 'Salary', 'income', '', 0, 'gaji,payroll', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_freelance', 'Freelance', 'income', '', 0, 'proyek,side-job', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_business', 'Business', 'income', '', 0, 'omzet,penjualan', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_investment', 'Investment Return', 'income', '', 0, 'dividen,bunga', true, new Date().toISOString(), new Date().toISOString()],
-        ['cat_other_income', 'Other Income', 'income', '', 0, 'pendapatan lain', true, new Date().toISOString(), new Date().toISOString()]
+        ['cat_salary', 'Salary', 'income', '', 0, 'gaji,payroll', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_freelance', 'Freelance', 'income', '', 0, 'proyek,side-job', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_business', 'Business', 'income', '', 0, 'omzet,penjualan', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_investment', 'Investment Return', 'income', '', 0, 'dividen,bunga', true, new Date().toISOString(), new Date().toISOString(), ''],
+        ['cat_other_income', 'Other Income', 'income', '', 0, 'pendapatan lain', true, new Date().toISOString(), new Date().toISOString(), '']
       ]
     },
     {
@@ -121,11 +123,14 @@ function setupDatabaseSchema() {
     if (!sheet) {
       sheet = ss.insertSheet(tab.name);
     }
-    // Set headers if empty
+    // Set headers if empty; otherwise add any columns introduced by newer versions.
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(tab.headers);
       sheet.getRange(1, 1, 1, tab.headers.length).setFontWeight('bold');
       sheet.setFrozenRows(1);
+    } else {
+      const added = ensureHeaders(sheet, tab.headers);
+      if (added.length) Logger.log(`${tab.name}: kolom baru ditambahkan: ${added.join(', ')}`);
     }
     // Append seed data if defined and sheet has only header
     if (tab.seeds && tab.seeds.length > 0 && sheet.getLastRow() === 1) {
@@ -171,4 +176,27 @@ function testGeminiConnection() {
   });
   Logger.log('Gemini Result: ' + JSON.stringify(result));
   return result;
+}
+
+/**
+ * Appends header cells that are missing from row 1, at the end, without touching data.
+ * Repositories look columns up by header name, so column order does not matter.
+ * @returns {string[]} the headers that were added
+ */
+function ensureHeaders(sheet, headers) {
+  const lastCol = sheet.getLastColumn();
+  const existing = lastCol > 0
+    ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim())
+    : [];
+  const missing = headers.filter(h => existing.indexOf(h) === -1);
+  if (missing.length) {
+    const range = sheet.getRange(1, lastCol + 1, 1, missing.length);
+    range.setValues([missing]);
+    if (range.setFontWeight) range.setFontWeight('bold');
+  }
+  return missing;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { ensureHeaders };
 }

@@ -32,16 +32,20 @@ The model must not:
   "timezone": "Asia/Jakarta",
   "currency": "IDR",
   "active_accounts": [
-    {"account_id": "acc_bca_debit", "account_name": "BCA Debit"}
+    {"account_id": "acc_bca_debit", "account_name": "BCA Debit", "account_type": "bank",
+     "institution": "BCA", "aliases": ["bca", "m-bca", "qris bca"], "notes": "..."}
   ],
   "active_categories": [
-    {"category_id": "cat_food", "category_name": "Food & Beverage", "category_type": "expense"}
+    {"category_id": "cat_food", "category_name": "Food & Beverage", "category_type": "expense",
+     "keywords": ["makan", "kopi"], "notes": "..."}
   ],
   "user_context": {
     "default_account_id": null
   }
 }
 ```
+
+Account and category options are built from the `Accounts` and `Categories` sheets: `aliases`, `keywords` and `ai_notes` (sent as `notes`). The owner tunes matching by editing those cells, with no code change. Empty fields are omitted. Lists are capped at 20 aliases or 30 keywords, and notes at 300 characters. The response schema still restricts `account_id` and `category_id` to the active IDs.
 
 For receipt input, `input_type` is `receipt_image` and image bytes are supplied through Gemini's supported image input mechanism. Do not put base64 image data into prompt text.
 
@@ -60,6 +64,11 @@ Use this instruction as the base system prompt:
 > Distinguish income, expense, and transfer. A transfer between the user's own accounts is not income or expense. Credit-card repayment is a settlement/transfer, not a new expense. A purchase using a credit card is an expense.
 >
 > Use only supplied active account and category IDs. If a reference cannot be resolved unambiguously, leave its ID null and request clarification.
+>
+> Account and category options come from the owner's spreadsheet configuration:
+> - An account matches when the message explicitly mentions its account_name, institution, or one of its aliases (case-insensitive). Follow the account's notes. If two or more accounts match equally, leave account_id null and ask which one.
+> - Choose the category whose name, keywords, or notes best describe the transaction, and whose category_type equals the transaction type. Transfers have no category.
+> - Never pick an account just because it is the only one or a common default; it must be mentioned or clearly identified.
 >
 > For receipts, distinguish subtotal from total paid. Prefer the final amount paid/charged. Do not sum line items if a final total is present. Do not infer account from card digits.
 >
