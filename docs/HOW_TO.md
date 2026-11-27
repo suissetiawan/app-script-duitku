@@ -106,12 +106,16 @@ Yang perlu Anda selesaikan:
    - `GATEWAY_SHARED_SECRET` = nilai yang sama dengan secret Worker staging
    - `GEMINI_API_KEY`
 2. **Inisialisasi Sheet staging.** Di editor Apps Script staging, jalankan `setupDatabaseSchema`, lalu `checkConfig`. Saat pertama kali menjalankan, Google akan meminta izin: klik **Allow**.
-3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch**, beri nama "Suis Finance (Staging)", lalu atur sama seperti [bagian 8](#8-setup-slack) dengan Request URL `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/events`.
-4. **Secret Slack untuk Worker staging:**
+3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch** dan beri nama "Suis Finance (Staging)". **Sebelum** mengisi Request URL, isi dulu Signing Secret ke Worker staging. Tanpa secret ini, Worker menolak verifikasi Slack dengan HTTP 500:
 
    ```bash
    cd gateway
-   npx wrangler secret put SLACK_SIGNING_SECRET --env staging   # dari app staging
+   npx wrangler secret put SLACK_SIGNING_SECRET --env staging   # Basic Information → Signing Secret
+   ```
+
+4. **Lanjutkan setup Slack** seperti di [bagian 8](#8-setup-slack), dengan Request URL `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/events`. Setelah app di-install ke workspace, isi dua secret lainnya:
+
+   ```bash
    npx wrangler secret put SLACK_BOT_TOKEN --env staging        # xoxb- dari app staging
    npx wrangler secret put OWNER_SLACK_USER_ID --env staging    # sama dengan production
    ```
@@ -419,6 +423,7 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | `[Slack] Reply failed: not_in_channel` | Bot belum ada di channel | `/invite @Suis Finance Tracker` |
 | Bot membalas *Script Property … belum diisi* | Script Property kosong | Isi property itu lalu jalankan `checkConfig` |
 | Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 12) |
+| Slack gagal memverifikasi Request URL (Worker membalas 500) | `SLACK_SIGNING_SECRET` belum diisi di Worker tersebut | Isi secret-nya (`--env staging` untuk staging), lalu klik **Retry** di Slack |
 | Bot membalas *Gagal menghubungi server Apps Script (HTTP 403)* di project baru | Pemilik belum memberi izin ke script | Di editor Apps Script, jalankan satu fungsi (misalnya `checkConfig`) lalu klik **Allow** |
 | Bot membalas *Apps Script membalas bukan JSON* | URL deployment salah atau akses bukan *Anyone* | Cek `APPS_SCRIPT_WEBAPP_URL` dan pengaturan Web App |
 | Bot membalas *Server terlalu lama merespons* | Gemini lambat atau kena kuota | Kirim ulang beberapa saat lagi |
