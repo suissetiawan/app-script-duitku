@@ -39,8 +39,16 @@ function normalizeCellValue(header, value) {
     const ymd = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
     }).format(value);
+    if (pattern === 'HH:mm') {
+      return new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }).format(value);
+    }
     return pattern === 'yyyy-MM' ? ymd.substring(0, 7) : ymd;
   };
+  // Time-only cells ("21:30" typed or written as text) come back as Dates on
+  // Sheets' epoch day 1899-12-30. Turn them back into "HH:mm".
+  if (value.getUTCFullYear() < 1900) return fmt('HH:mm');
   if (header === 'date' || /_date$/.test(header)) return fmt('yyyy-MM-dd');
   if (header === 'month') return fmt('yyyy-MM');
   return value.toISOString();
@@ -497,7 +505,7 @@ class SettingsRepository extends BaseRepository {
     const map = {};
     this.getAllRows().forEach(r => {
       const key = String(r.setting_key || '').trim();
-      if (key) map[key] = r.setting_value === undefined || r.setting_value === null ? '' : String(r.setting_value);
+      if (key) map[key] = r.setting_value === undefined || r.setting_value === null ? '' : String(r.setting_value).replace(/^'/, '');
     });
     return map;
   }
@@ -506,7 +514,9 @@ class SettingsRepository extends BaseRepository {
   setValues(values, descriptions = {}) {
     const now = new Date().toISOString();
     Object.keys(values).forEach(key => {
-      const entity = { setting_key: key, setting_value: String(values[key]), updated_at: now };
+      // Leading apostrophe = store as plain text, so Sheets does not turn
+      // "21:30" into a time or "TRUE" into a checkbox boolean.
+      const entity = { setting_key: key, setting_value: `'${String(values[key])}`, updated_at: now };
       if (descriptions[key]) entity.description = descriptions[key];
       this.upsertById('setting_key', entity);
     });

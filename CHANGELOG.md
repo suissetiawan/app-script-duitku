@@ -44,6 +44,7 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 - Keterangan field di Pengaturan → Notifikasi dan Sistem dipindah ke ikon info (ⓘ). Muncul saat kursor diarahkan di desktop, atau saat diketuk di HP.
 
 ### Diperbaiki
+- Jam kirim laporan tampil sebagai `1899-12-30T14:22:48.000Z` setelah halaman dimuat ulang, karena Sheets mengubah teks `21:30` menjadi nilai jam. Pengaturan sekarang disimpan sebagai teks, dan nilai jam yang sudah terlanjur tersimpan dibaca kembali sebagai `HH:mm`.
 - Apps Script gagal dimuat (`Identifier '_bool' has already been declared`) karena dua file mendeklarasikan fungsi global yang sama. Sekarang ada tes yang mengompilasi semua file dalam satu scope global seperti Apps Script.
 - Teks deskripsi notifikasi (toast) tidak terbaca saat Mac memakai mode gelap tetapi dashboard bertema terang.
 - Saat pindah bulan, angka bulan sebelumnya sempat tampil sampai data baru selesai dimuat. Sekarang yang tampil skeleton.

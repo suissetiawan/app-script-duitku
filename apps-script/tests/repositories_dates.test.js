@@ -53,3 +53,39 @@ describe('Repository date normalization', () => {
     assert.equal(Repositories.normalizeCellValue('date', new Date('x')), '');
   });
 });
+
+describe('Time-only cells (Settings.report_time)', () => {
+  test('a "21:30" cell read back as an 1899 Date becomes "21:30" again', () => {
+    // Exactly what Sheets returned for 21:30 WIB (Jakarta used LMT +07:07:12 in 1899).
+    assert.equal(Repositories.normalizeCellValue('setting_value', new Date('1899-12-30T14:22:48.000Z')), '21:30');
+    assert.equal(Repositories.normalizeCellValue('setting_value', new Date('1899-12-29T16:52:48.000Z')), '00:00');
+  });
+
+  test('Settings writes values as text and getMap strips the text marker', () => {
+    const written = [];
+    const headers = ['setting_key', 'setting_value', 'description', 'updated_at'];
+    const rows = [];
+    const sheet = {
+      getDataRange: () => ({ getValues: () => [headers, ...rows] }),
+      getLastRow: () => rows.length + 1,
+      getLastColumn: () => headers.length,
+      appendRow: (r) => { written.push(r); rows.push(r); }
+    };
+    const repo = new Repositories.SettingsRepository({ sheetAdapter: { getSheetByName: () => sheet } });
+    repo.setValues({ report_time: '21:30', alerts_enabled: true });
+    assert.equal(written[0][1], "'21:30");
+    assert.equal(written[1][1], "'true");
+    assert.deepEqual(repo.getMap(), { report_time: '21:30', alerts_enabled: 'true' });
+  });
+
+  test('an unreadable stored report_time falls back to the default instead of reaching the UI', () => {
+    const NotificationService = require('../src/NotificationService.js').NotificationService;
+    const prev = NotificationService.deps;
+    NotificationService.deps = { repos: { Settings: { getMap: () => ({ report_time: '1899-12-30T14:22:48.000Z' }) } } };
+    try {
+      assert.equal(NotificationService.getSettings().report_time, '21:00');
+    } finally {
+      NotificationService.deps = prev;
+    }
+  });
+});

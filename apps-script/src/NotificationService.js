@@ -107,7 +107,7 @@ const NotificationService = {
     const has = (k) => raw[k] !== undefined && raw[k] !== '';
     return {
       report_enabled: has('report_enabled') ? _notifyBool(raw.report_enabled) : NOTIFY_DEFAULTS.report_enabled,
-      report_time: has('report_time') ? raw.report_time : NOTIFY_DEFAULTS.report_time,
+      report_time: /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.report_time || '') ? raw.report_time : NOTIFY_DEFAULTS.report_time,
       report_day: raw.report_day === 'yesterday' ? 'yesterday' : 'today',
       alerts_enabled: has('alerts_enabled') ? _notifyBool(raw.alerts_enabled) : NOTIFY_DEFAULTS.alerts_enabled,
       notify_channel: NOTIFY_CHANNELS.indexOf(raw.notify_channel) !== -1 ? raw.notify_channel : 'slack',

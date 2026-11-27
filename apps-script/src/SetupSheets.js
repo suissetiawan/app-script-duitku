@@ -85,7 +85,7 @@ function setupDatabaseSchema() {
         ['pending_clarification_ttl_hours', '24', 'Hours before pending clarification expires', new Date().toISOString()],
         ['receipt_storage_enabled', 'TRUE', 'Store receipt files in Google Drive', new Date().toISOString()],
         ['report_enabled', 'FALSE', 'Kirim laporan harian', new Date().toISOString()],
-        ['report_time', '21:00', 'Jam laporan harian (HH:MM, WIB)', new Date().toISOString()],
+        ['report_time', "'21:00", 'Jam laporan harian (HH:MM, WIB)', new Date().toISOString()],
         ['report_day', 'today', 'Periode laporan: today atau yesterday', new Date().toISOString()],
         ['alerts_enabled', 'TRUE', 'Kirim alert saat batas harian kategori terlampaui', new Date().toISOString()],
         ['notify_channel', 'slack', 'Channel notifikasi (slack)', new Date().toISOString()],
