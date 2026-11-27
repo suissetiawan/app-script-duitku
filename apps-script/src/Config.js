@@ -21,6 +21,11 @@ const CONFIG_KEYS = {
     required: true,
     description: 'ID Google Sheet database (bagian URL di antara /d/ dan /edit).'
   },
+  APP_ENV: {
+    required: false,
+    defaultValue: 'production',
+    description: 'Isi "staging" di project Apps Script staging; dashboard lalu menampilkan badge STAGING.'
+  },
   GEMINI_MODEL: {
     required: false,
     defaultValue: 'gemini-3.1-flash-lite',
@@ -45,6 +50,14 @@ const Config = {
     if (value && String(value).trim()) return String(value).trim();
     const spec = CONFIG_KEYS[name];
     return spec && spec.defaultValue !== undefined ? spec.defaultValue : null;
+  },
+
+  /**
+   * 'staging' or 'production'. Anything else is treated as production so a typo never
+   * hides the fact that real data is being touched.
+   */
+  appEnv() {
+    return String(Config.get('APP_ENV')).toLowerCase() === 'staging' ? 'staging' : 'production';
   },
 
   /**

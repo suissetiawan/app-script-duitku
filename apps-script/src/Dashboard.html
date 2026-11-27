@@ -24,7 +24,12 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
         </div>
         <div>
-          <h1 class="text-base font-bold text-slate-900 leading-tight">Suis Finance</h1>
+          <h1 class="text-base font-bold text-slate-900 leading-tight">
+            Suis Finance
+            <? if (appEnv === 'staging') { ?>
+              <span class="ml-1 align-middle inline-block rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800" title="Data uji, bukan data asli">Staging</span>
+            <? } ?>
+          </h1>
           <p class="text-xs text-slate-500 font-medium">Personal Finance Dashboard</p>
         </div>
       </div>

@@ -31,3 +31,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Clasp project staging (berisi scriptId)
+.clasp.staging.json

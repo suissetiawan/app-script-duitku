@@ -5,12 +5,16 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "test:live": "set -a && . ../.env && set +a && node --test tests/live/*.test.js",
-    "push": "cd src && clasp push -f",
-    "deploy": "bash scripts/deploy.sh",
-    "rollback": "bash scripts/rollback.sh",
-    "versions": "cd src && clasp versions",
-    "deployments": "cd src && clasp deployments",
-    "open": "cd src && clasp open"
+    "deploy:staging": "bash scripts/deploy.sh staging",
+    "deploy:prod": "bash scripts/deploy.sh production",
+    "rollback:staging": "bash scripts/rollback.sh staging",
+    "rollback:prod": "bash scripts/rollback.sh production",
+    "versions:staging": "clasp -P .clasp.staging.json versions",
+    "versions:prod": "clasp -P .clasp.json versions",
+    "deployments:staging": "clasp -P .clasp.staging.json deployments",
+    "deployments:prod": "clasp -P .clasp.json deployments",
+    "open:staging": "clasp -P .clasp.staging.json open-script",
+    "open:prod": "clasp -P .clasp.json open-script"
   },
   "devDependencies": {
     "@types/google-apps-script": "^1.0.86"

@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
-# Mengarahkan deployment Web App production ke nomor versi Apps Script yang lebih lama.
+# Mengarahkan deployment Web App ke nomor versi Apps Script yang lebih lama.
 # Hanya kode yang kembali; Script Properties dan isi Sheets tidak berubah.
-# Pemakaian: npm run rollback -- <nomor-versi>     (tanpa nomor: tampilkan daftar versi)
+# Pemakaian: npm run rollback:prod [-- <nomor-versi>]   (tanpa nomor: tampilkan daftar versi)
+#            npm run rollback:staging [-- <nomor-versi>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. ../scripts/env-common.sh
+. ./scripts/clasp-env.sh
 
-ENV_FILE="../.env"
-if [ -f "$ENV_FILE" ]; then
-  set -a; . "$ENV_FILE"; set +a
-fi
-if [ -z "${APPS_SCRIPT_DEPLOYMENT_ID:-}" ]; then
-  echo "APPS_SCRIPT_DEPLOYMENT_ID belum diisi di .env (root project)." >&2
-  exit 1
-fi
+TARGET="${1:-}"
+require_env_arg "$TARGET"
+shift
+load_root_env
+resolve_clasp_target "$TARGET"
+SHORT="${TARGET/production/prod}"
 
-cd src
 if [ $# -lt 1 ]; then
-  echo "Versi yang tersedia (nomor - deskripsi):"
-  clasp versions
+  echo "Versi Apps Script [$TARGET] (nomor - deskripsi):"
+  clasp -P "$CLASP_PROJECT" versions
   echo
-  echo "Deployment production saat ini:"
-  clasp deployments | grep "$APPS_SCRIPT_DEPLOYMENT_ID" || true
+  echo "Deployment yang sedang live:"
+  clasp -P "$CLASP_PROJECT" deployments | grep "$DEPLOYMENT_ID" || true
   echo
-  echo "Rollback dengan: npm run rollback -- <nomor-versi>"
+  echo "Rollback dengan: npm run rollback:$SHORT -- <nomor-versi>"
   exit 0
 fi
 
 VERSION="$1"
 case "$VERSION" in
-  ''|*[!0-9]*) echo "Nomor versi harus angka, contoh: npm run rollback -- 14" >&2; exit 1 ;;
+  ''|*[!0-9]*) echo "Nomor versi harus angka, contoh: npm run rollback:$SHORT -- 14" >&2; exit 1 ;;
 esac
 
-clasp deploy -i "$APPS_SCRIPT_DEPLOYMENT_ID" -V "$VERSION" -d "rollback ke versi $VERSION"
-echo "Production sekarang menjalankan Apps Script versi $VERSION."
+clasp -P "$CLASP_PROJECT" deploy -i "$DEPLOYMENT_ID" -V "$VERSION" -d "rollback ke versi $VERSION"
+echo "[$TARGET] sekarang menjalankan Apps Script versi $VERSION."

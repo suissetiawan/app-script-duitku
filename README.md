@@ -21,13 +21,19 @@ Setup, konfigurasi, deploy, dan troubleshooting ada di **[docs/HOW_TO.md](docs/H
 
 Ringkasnya:
 
+Ada dua environment terpisah: **staging** untuk uji coba (Sheet, Apps Script, Worker, dan Slack app sendiri) dan **production** untuk data asli.
+
 ```bash
-git tag -a v1.0.1 -m "v1.0.1: ..."      # deploy production wajib dari commit ber-tag
-cd apps-script && npm run deploy        # tes + push + update Web App (URL tetap)
-cd gateway && npm run deploy            # tes + deploy Worker
-cd apps-script && npm run rollback      # daftar versi / kembali ke versi lama
-cd gateway && npm run rollback
-cd gateway && npm run logs              # log live
+cd apps-script && npm run deploy:staging   # coba dulu di staging (tanpa tag)
+cd gateway && npm run deploy:staging
+
+git tag -a v1.1.0 -m "v1.1.0: ..."         # production wajib dari commit ber-tag
+cd apps-script && npm run deploy:prod
+cd gateway && npm run deploy:prod
+
+cd apps-script && npm run rollback:prod    # daftar versi / kembali ke versi lama
+cd gateway && npm run rollback:prod
+cd gateway && npm run logs:prod            # log live (atau logs:staging)
 ```
 
 Riwayat perubahan: [CHANGELOG.md](CHANGELOG.md).
@@ -40,7 +46,8 @@ Riwayat perubahan: [CHANGELOG.md](CHANGELOG.md).
 ├── CHANGELOG.md           # Riwayat versi
 ├── .env.example           # Template konfigurasi lokal (salin ke .env)
 ├── scripts/
-│   └── release-version.sh # Cek commit bersih + tag sebelum deploy production
+│   ├── release-version.sh # Cek commit bersih + tag sebelum deploy production
+│   └── env-common.sh      # Helper bersama skrip deploy
 ├── docs/
 │   ├── HOW_TO.md          # Panduan operasional (mulai dari sini)
 │   ├── PRD.md             # Spesifikasi produk & teknis
@@ -54,11 +61,11 @@ Riwayat perubahan: [CHANGELOG.md](CHANGELOG.md).
 │   ├── src/               # File yang di-push ke Apps Script
 │   │   └── Config.js      # Daftar semua Script Properties + checkConfig()
 │   ├── tests/             # Tes unit (npm test); tests/live = Gemini sungguhan
-│   ├── scripts/           # deploy.sh & rollback.sh (npm run deploy / rollback)
+│   ├── scripts/           # deploy.sh, rollback.sh, clasp-env.sh (per environment)
 │   └── README.md          # Setup clasp & inisialisasi Sheets
 └── gateway/               # Cloudflare Worker (webhook Slack/Telegram)
     ├── src/
     ├── test/
-    ├── scripts/deploy.sh  # npm run deploy
-    └── wrangler.toml      # Daftar secret yang dibutuhkan ada di komentar
+    ├── scripts/deploy.sh  # npm run deploy:staging / deploy:prod
+    └── wrangler.toml      # environment staging & daftar secret      # Daftar secret yang dibutuhkan ada di komentar
 ```

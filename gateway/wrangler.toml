@@ -2,10 +2,22 @@ name = "suis-finance-gateway"
 main = "src/index.js"
 compatibility_date = "2024-11-20"
 
+# ── Production (default, tanpa --env) ────────────────────────────────
 [vars]
 ENVIRONMENT = "production"
 
-# Secrets (isi dengan `npx wrangler secret put <NAMA>`, cek dengan `npx wrangler secret list`).
+# ── Staging: npx wrangler <perintah> --env staging ───────────────────
+# Worker terpisah (suis-finance-gateway-staging) dengan secret sendiri.
+# Vars tidak diwarisi dari production, jadi wajib ditulis ulang di sini.
+[env.staging]
+name = "suis-finance-gateway-staging"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+
+# Secrets — production: `npx wrangler secret put <NAMA>`
+#           staging:    `npx wrangler secret put <NAMA> --env staging`
+# Cek dengan `npx wrangler secret list [--env staging]`.
 # Penjelasan tiap secret: docs/HOW_TO.md bagian "Konfigurasi".
 # Wajib untuk Slack:    APPS_SCRIPT_WEBAPP_URL, GATEWAY_SHARED_SECRET, SLACK_SIGNING_SECRET,
 #                       SLACK_BOT_TOKEN, OWNER_SLACK_USER_ID

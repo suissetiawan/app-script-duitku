@@ -213,6 +213,12 @@ describe('Gateway Health Check', () => {
     const res = await gateway.fetch(req, { APP_VERSION: 'v1.0.0 (abc1234)' }, {});
     const data = await res.json();
     assert.equal(data.version, 'v1.0.0 (abc1234)');
+    assert.equal(data.environment, 'production');
+  });
+
+  test('GET /health reports staging environment', async () => {
+    const res = await gateway.fetch(new Request('https://gateway.example.com/health'), { ENVIRONMENT: 'staging' }, {});
+    assert.equal((await res.json()).environment, 'staging');
   });
 });
 
@@ -253,6 +259,26 @@ describe('Slack reply delivery (processEventDirect)', () => {
       assert.equal(m.slackPosts[0].channel, 'D123');
       assert.match(m.slackPosts[0].text, /Rp45\.000/);
       assert.equal('thread_ts' in m.slackPosts[0], false);
+    } finally { m.restore(); }
+  });
+
+  test('staging replies are labelled; production replies are not', async () => {
+    const m = mockFetch(async () => new Response(JSON.stringify({
+      success: true, data: { reply: { text: '✅ Tersimpan' } }
+    }), { status: 200 }));
+    try {
+      await gateway.processEventDirect(baseEvent, { ...env, ENVIRONMENT: 'staging' });
+      await gateway.processEventDirect(baseEvent, { ...env, ENVIRONMENT: 'production' });
+      assert.equal(m.slackPosts[0].text, '🧪 [STAGING] ✅ Tersimpan');
+      assert.equal(m.slackPosts[1].text, '✅ Tersimpan');
+    } finally { m.restore(); }
+  });
+
+  test('staging error replies are labelled too', async () => {
+    const m = mockFetch(async () => new Response('<html></html>', { status: 200 }));
+    try {
+      await gateway.processEventDirect(baseEvent, { ...env, ENVIRONMENT: 'staging' });
+      assert.match(m.slackPosts[0].text, /^🧪 \[STAGING\] ⚠️/);
     } finally { m.restore(); }
   });
 

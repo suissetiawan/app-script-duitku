@@ -5,17 +5,18 @@ Panduan ini menjelaskan cara menyiapkan, mengonfigurasi, men-deploy, dan memperb
 Daftar isi:
 
 1. [Di mana konfigurasi disimpan](#1-di-mana-konfigurasi-disimpan)
-2. [Persiapan sekali saja](#2-persiapan-sekali-saja)
-3. [Konfigurasi](#3-konfigurasi)
-4. [Deploy](#4-deploy)
-5. [Versioning dan rollback](#5-versioning-dan-rollback)
-6. [Menjalankan tes](#6-menjalankan-tes)
-7. [Setup Slack](#7-setup-slack)
-8. [Setup Telegram (opsional)](#8-setup-telegram-opsional)
-9. [Dashboard](#9-dashboard)
-10. [Troubleshooting](#10-troubleshooting)
-11. [Mengganti secret](#11-mengganti-secret)
-12. [Biaya](#12-biaya)
+2. [Staging dan production](#2-staging-dan-production)
+3. [Persiapan sekali saja](#3-persiapan-sekali-saja)
+4. [Konfigurasi](#4-konfigurasi)
+5. [Deploy](#5-deploy)
+6. [Versioning dan rollback](#6-versioning-dan-rollback)
+7. [Menjalankan tes](#7-menjalankan-tes)
+8. [Setup Slack](#8-setup-slack)
+9. [Setup Telegram (opsional)](#9-setup-telegram-opsional)
+10. [Dashboard](#10-dashboard)
+11. [Troubleshooting](#11-troubleshooting)
+12. [Mengganti secret](#12-mengganti-secret)
+13. [Biaya](#13-biaya)
 
 ---
 
@@ -25,20 +26,20 @@ Konfigurasi tersebar di tiga tempat. Masing-masing dibaca oleh komponen yang ber
 
 | Tempat | Dibaca oleh | Cara mengubah |
 | --- | --- | --- |
-| **Script Properties** | Apps Script (production) | Apps Script → ⚙️ Project Settings → Script Properties |
-| **Wrangler secrets** | Cloudflare Worker (production) | `cd gateway && npx wrangler secret put <NAMA>` |
+| **Script Properties** | Apps Script (tiap project punya sendiri) | Apps Script → ⚙️ Project Settings → Script Properties |
+| **Wrangler secrets** | Cloudflare Worker (tiap Worker punya sendiri) | `npx wrangler secret put <NAMA> [--env staging]` |
 | **`.env` di root project** | Komputer Anda saja (tes live dan skrip deploy) | Edit file `.env` |
 
-> Mengubah `.env` **tidak** mengubah perilaku bot yang sedang berjalan. Bot production hanya membaca Script Properties dan wrangler secrets.
+> Mengubah `.env` **tidak** mengubah perilaku bot yang sedang berjalan. Bot hanya membaca Script Properties dan wrangler secrets.
 
-Hanya `GATEWAY_SHARED_SECRET` yang harus diisi di dua tempat. Nilainya harus **sama persis** di Script Properties dan di wrangler secrets.
+Hanya `GATEWAY_SHARED_SECRET` yang harus diisi di dua tempat. Nilainya harus **sama persis** di Script Properties dan di wrangler secrets **dalam environment yang sama**. Staging dan production memakai secret yang berbeda.
 
 ```text
 Slack ──▶ Worker  [SLACK_SIGNING_SECRET, OWNER_SLACK_USER_ID, SLACK_BOT_TOKEN]
             │
             │  ditandatangani dengan GATEWAY_SHARED_SECRET
             ▼
-          Apps Script  [GATEWAY_SHARED_SECRET, GEMINI_API_KEY, SPREADSHEET_ID]
+          Apps Script  [GATEWAY_SHARED_SECRET, GEMINI_API_KEY, SPREADSHEET_ID, APP_ENV]
             │
             ▼
           Google Sheets
@@ -46,7 +47,80 @@ Slack ──▶ Worker  [SLACK_SIGNING_SECRET, OWNER_SLACK_USER_ID, SLACK_BOT_TO
 
 ---
 
-## 2. Persiapan sekali saja
+## 2. Staging dan production
+
+Ada dua salinan lengkap aplikasi. Keduanya tidak berbagi data maupun secret:
+
+| | Staging (uji coba) | Production (data asli) |
+| --- | --- | --- |
+| Google Sheet | "Suis Finance Tracker (Staging)", isi data uji | Sheet asli |
+| Apps Script | Project staging (`apps-script/.clasp.staging.json`) | Project production (`apps-script/.clasp.json`) |
+| Web App | ID di `APPS_SCRIPT_STAGING_DEPLOYMENT_ID` | ID di `APPS_SCRIPT_DEPLOYMENT_ID` |
+| Worker | `suis-finance-gateway-staging` | `suis-finance-gateway` |
+| Slack app | App staging (misalnya channel `#finance-test`) | App production |
+| Tanda di bot | Setiap balasan diawali `🧪 [STAGING]` | Tanpa label |
+| Tanda di dashboard | Badge **STAGING** dan judul tab `[STAGING]` | Tanpa badge |
+| Syarat deploy | Boleh dari commit mana pun, termasuk yang belum di-commit | Wajib commit bersih + tag `vX.Y.Z` |
+
+### Alur kerja
+
+```text
+ubah kode → npm test → deploy:staging → coba lewat Slack staging
+         → commit + tag vX.Y.Z → deploy:prod
+```
+
+```bash
+# 1. Coba di staging
+(cd apps-script && npm run deploy:staging)
+(cd gateway && npm run deploy:staging)
+#    → kirim pesan ke bot staging, cek dashboard staging
+
+# 2. Kalau sudah benar, rilis ke production
+git add -A && git commit -m "feat: ..."
+git tag -a v1.1.0 -m "v1.1.0: ..."
+(cd apps-script && npm run deploy:prod)
+(cd gateway && npm run deploy:prod)
+```
+
+Kalau yang berubah hanya satu bagian (misalnya hanya `gateway/`), cukup deploy bagian itu saja.
+
+### Pengaman supaya staging tidak menyentuh production
+
+- `deploy:staging` Apps Script **dibatalkan** kalau `.clasp.staging.json` menunjuk ke project production, atau kalau ID deployment staging sama dengan ID production.
+- `APP_ENV` hanya bernilai staging kalau isinya persis `staging`. Salah ketik dianggap production, sehingga badge STAGING tidak pernah muncul di data asli.
+- Secret staging dan production berbeda. Worker staging yang tidak sengaja diarahkan ke Apps Script production akan ditolak dengan `INVALID_SIGNATURE`.
+
+### Menyiapkan staging (sekali saja)
+
+Sudah dibuat:
+
+- Google Sheet "Suis Finance Tracker (Staging)" beserta project Apps Script-nya.
+- Web App staging, dengan ID tersimpan di `.env`.
+- Worker `suis-finance-gateway-staging`, dengan secret `APPS_SCRIPT_WEBAPP_URL` dan `GATEWAY_SHARED_SECRET` sudah terisi.
+
+Yang perlu Anda selesaikan:
+
+1. **Script Properties staging.** Buka project staging dengan `cd apps-script && npm run open:staging` → ⚙️ Project Settings → Script Properties. Isi:
+   - `APP_ENV` = `staging`
+   - `SPREADSHEET_ID` = ID Sheet staging
+   - `GATEWAY_SHARED_SECRET` = nilai yang sama dengan secret Worker staging
+   - `GEMINI_API_KEY`
+2. **Inisialisasi Sheet staging.** Di editor Apps Script staging, jalankan `setupDatabaseSchema`, lalu `checkConfig`. Saat pertama kali menjalankan, Google akan meminta izin: klik **Allow**.
+3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch**, beri nama "Suis Finance (Staging)", lalu atur sama seperti [bagian 8](#8-setup-slack) dengan Request URL `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/events`.
+4. **Secret Slack untuk Worker staging:**
+
+   ```bash
+   cd gateway
+   npx wrangler secret put SLACK_SIGNING_SECRET --env staging   # dari app staging
+   npx wrangler secret put SLACK_BOT_TOKEN --env staging        # xoxb- dari app staging
+   npx wrangler secret put OWNER_SLACK_USER_ID --env staging    # sama dengan production
+   ```
+
+5. **Uji.** Undang bot staging ke `#finance-test`, kirim `kopi 18rb pakai BCA debit`, dan pastikan balasannya diawali `🧪 [STAGING]`.
+
+---
+
+## 3. Persiapan sekali saja
 
 ```bash
 # Tools
@@ -63,21 +137,29 @@ cp .env.example .env    # lalu isi nilainya
 
 Aktifkan juga **Google Apps Script API** di <https://script.google.com/home/usersettings>.
 
-Kalau project Apps Script belum ada, ikuti [apps-script/README.md](../apps-script/README.md) untuk menghubungkan clasp ke Spreadsheet dan menjalankan `setupDatabaseSchema`.
+File `apps-script/.clasp.json` (production) dan `apps-script/.clasp.staging.json` (staging) berisi ID project, jadi tidak ikut masuk git. Untuk membuatnya ulang di komputer lain:
+
+- Salin `apps-script/.clasp.json.example`.
+- Isi `scriptId` dan `parentId` dari Apps Script → Project Settings.
+
+Kalau project Apps Script belum ada sama sekali, ikuti [apps-script/README.md](../apps-script/README.md).
 
 ---
 
-## 3. Konfigurasi
+## 4. Konfigurasi
 
-### 3.1 Script Properties (Apps Script)
+Semua tabel di bawah berlaku untuk **masing-masing** environment.
+
+### 4.1 Script Properties (Apps Script)
 
 Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di [apps-script/src/Config.js](../apps-script/src/Config.js).
 
 | Nama | Wajib | Isi |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | ya | API key dari Google AI Studio |
-| `GATEWAY_SHARED_SECRET` | ya | String acak panjang. Harus sama dengan secret di Worker |
+| `GATEWAY_SHARED_SECRET` | ya | String acak panjang. Harus sama dengan secret Worker di environment yang sama |
 | `SPREADSHEET_ID` | ya | Bagian URL Google Sheet di antara `/d/` dan `/edit` |
+| `APP_ENV` | tidak | `staging` di project staging. Kosongkan di production |
 | `GEMINI_MODEL` | tidak | Model utama. Kalau kosong, dipakai `gemini-3.1-flash-lite` |
 
 **Cara mengecek:** di editor Apps Script, pilih fungsi **`checkConfig`** dan klik **Run**. Log akan menampilkan status tiap property tanpa memperlihatkan nilainya:
@@ -86,6 +168,7 @@ Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di
 OK      GEMINI_API_KEY — API key Gemini (Google AI Studio).
 OK      GATEWAY_SHARED_SECRET — Secret HMAC; ...
 MISSING SPREADSHEET_ID — ID Google Sheet database ...
+DEFAULT APP_ENV (opsional) — Isi "staging" di project Apps Script staging ...
 DEFAULT GEMINI_MODEL (opsional) — Model Gemini utama ...
 
 Tidak dipakai kode (boleh dihapus): NAMA_LAMA
@@ -101,12 +184,12 @@ Untuk membuat secret acak:
 openssl rand -hex 32
 ```
 
-### 3.2 Wrangler secrets (Cloudflare Worker)
+### 4.2 Wrangler secrets (Cloudflare Worker)
 
 | Nama | Wajib untuk | Isi |
 | --- | --- | --- |
 | `APPS_SCRIPT_WEBAPP_URL` | semua | `https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec` |
-| `GATEWAY_SHARED_SECRET` | semua | Sama persis dengan Script Property |
+| `GATEWAY_SHARED_SECRET` | semua | Sama persis dengan Script Property di environment yang sama |
 | `SLACK_SIGNING_SECRET` | Slack | Slack app → Basic Information → Signing Secret |
 | `SLACK_BOT_TOKEN` | Slack | Slack app → OAuth & Permissions → `xoxb-…` |
 | `OWNER_SLACK_USER_ID` | Slack | User ID Slack Anda (`U…`). Slack → profil → ⋮ → Copy member ID |
@@ -118,65 +201,70 @@ Gateway **menolak** request kalau secret wajibnya kosong. Pesan dari user selain
 
 ```bash
 cd gateway
-npx wrangler secret put OWNER_SLACK_USER_ID   # lalu tempel nilainya
-npx wrangler secret list                      # melihat nama secret yang sudah ada
-npx wrangler secret delete NAMA_LAMA          # menghapus secret yang tidak dipakai
+npx wrangler secret put OWNER_SLACK_USER_ID                 # production
+npx wrangler secret put OWNER_SLACK_USER_ID --env staging   # staging
+npx wrangler secret list [--env staging]                    # melihat nama secret
+npx wrangler secret delete NAMA_LAMA [--env staging]        # menghapus secret
 ```
 
 Perubahan secret langsung aktif tanpa perlu deploy ulang.
 
-### 3.3 `.env` lokal
+Variabel `ENVIRONMENT` (production/staging) tidak perlu diisi manual, karena sudah diatur di [gateway/wrangler.toml](../gateway/wrangler.toml).
+
+### 4.3 `.env` lokal
 
 | Nama | Dipakai oleh |
 | --- | --- |
 | `GEMINI_API_KEY` | `npm run test:live` (tes ekstraksi dengan data sintetis) |
 | `GEMINI_MODEL` | `npm run test:live` |
-| `APPS_SCRIPT_DEPLOYMENT_ID` | `npm run deploy` di `apps-script/` |
+| `APPS_SCRIPT_DEPLOYMENT_ID` | `npm run deploy:prod` / `rollback:prod` di `apps-script/` |
+| `APPS_SCRIPT_STAGING_DEPLOYMENT_ID` | `npm run deploy:staging` / `rollback:staging` di `apps-script/` |
 
-`APPS_SCRIPT_DEPLOYMENT_ID` adalah ID dari URL `/exec` yang juga dipakai di `APPS_SCRIPT_WEBAPP_URL`. Untuk melihatnya:
+Kedua ID deployment adalah ID dari URL `/exec`, sama dengan yang dipakai `APPS_SCRIPT_WEBAPP_URL`. Untuk melihatnya:
 
 ```bash
-cd apps-script && npm run deployments
+cd apps-script && npm run deployments:prod     # atau deployments:staging
 ```
 
 Pakai deployment yang memiliki nomor versi (`@14`, misalnya), bukan yang bertanda `@HEAD`.
 
 ---
 
-## 4. Deploy
+## 5. Deploy
 
-Deploy production hanya bisa dijalankan dari commit yang **sudah di-commit dan diberi tag versi**. Kalau belum, skrip berhenti dan memberi tahu langkahnya. Cara membuat tag ada di [bagian 5](#5-versioning-dan-rollback).
+| | Apps Script | Gateway |
+| --- | --- | --- |
+| Staging | `cd apps-script && npm run deploy:staging` | `cd gateway && npm run deploy:staging` |
+| Production | `cd apps-script && npm run deploy:prod` | `cd gateway && npm run deploy:prod` |
+
+Setiap perintah deploy menjalankan tes lebih dulu. Kalau ada tes yang gagal, deploy dibatalkan.
+
+**Production** hanya bisa di-deploy dari commit yang **sudah di-commit dan diberi tag versi** ([bagian 6](#6-versioning-dan-rollback)). Labelnya `vX.Y.Z (sha)`.
+
+**Staging** boleh di-deploy dari kode yang belum di-commit. Labelnya `staging <branch>@<sha>`, ditambah `-dirty` kalau ada perubahan yang belum di-commit.
 
 ### Apps Script
 
-```bash
-cd apps-script
-npm run deploy
-```
-
-Perintah ini mengecek tag git, menjalankan tes, `clasp push`, lalu memperbarui deployment `APPS_SCRIPT_DEPLOYMENT_ID` dengan deskripsi `vX.Y.Z (sha)`. URL Web App tidak berubah, jadi Worker tidak perlu diubah.
+Deploy menjalankan `clasp push` ke project environment tersebut, lalu memperbarui deployment Web App yang sama. URL Web App tidak berubah, jadi Worker tidak perlu diubah.
 
 > Hanya menjalankan `clasp push` **tidak cukup**: URL Web App tetap menjalankan versi lama. Jangan pula membuat deployment baru lewat `clasp deploy` tanpa `-i`, karena itu menghasilkan URL baru yang belum dikenal Worker.
 
 Kalau Anda mengubah pengaturan Web App lewat browser (Deploy → Manage deployments), pastikan tetap **Execute as: Me** dan **Who has access: Anyone**.
 
-### Gateway (Cloudflare Worker)
+### Gateway
 
-```bash
-cd gateway
-npm run deploy
-```
-
-Perintah ini mengecek tag git, menjalankan tes, lalu `wrangler deploy`. Label versi ikut disimpan, sehingga `GET /health` menampilkan versi yang sedang live:
+Label versi ikut disimpan, sehingga `GET /health` menampilkan environment dan versi yang sedang live:
 
 ```bash
 curl https://suis-finance-gateway.<subdomain>.workers.dev/health
-# {"status":"healthy","service":"suis-finance-gateway","version":"v1.0.0 (a3f9c2e)"}
+# {"status":"healthy","environment":"production","version":"v1.0.0 (a355dc1)", ...}
+curl https://suis-finance-gateway-staging.<subdomain>.workers.dev/health
+# {"status":"healthy","environment":"staging","version":"staging main@a355dc1-dirty", ...}
 ```
 
 ---
 
-## 5. Versioning dan rollback
+## 6. Versioning dan rollback
 
 ### Penomoran versi
 
@@ -186,12 +274,12 @@ curl https://suis-finance-gateway.<subdomain>.workers.dev/health
 | MINOR | Fitur baru | `v1.0.1` → `v1.1.0` |
 | MAYOR | Butuh langkah manual (struktur Sheets atau nama secret berubah) | `v1.1.0` → `v2.0.0` |
 
-Satu tag berlaku untuk seluruh project (Apps Script dan gateway sekaligus).
+Satu tag berlaku untuk seluruh project (Apps Script dan gateway sekaligus). Tag hanya dipakai untuk production; staging tidak memakai tag.
 
 ### Merilis versi baru
 
 ```bash
-# 1. Pastikan tes lolos
+# 1. Pastikan tes lolos dan sudah dicoba di staging
 (cd apps-script && npm test) && (cd gateway && npm test)
 
 # 2. Catat perubahan di CHANGELOG.md: pindahkan isi [Unreleased] ke versi baru
@@ -200,19 +288,20 @@ Satu tag berlaku untuk seluruh project (Apps Script dan gateway sekaligus).
 git add -A
 git commit -m "fix: ..."
 git tag -a v1.0.1 -m "v1.0.1: ..."
+git push origin main --follow-tags
 
 # 4. Deploy bagian yang berubah (atau keduanya)
-(cd apps-script && npm run deploy)
-(cd gateway && npm run deploy)
+(cd apps-script && npm run deploy:prod)
+(cd gateway && npm run deploy:prod)
 ```
 
 ### Melihat versi yang sedang live
 
 | Komponen | Perintah |
 | --- | --- |
-| Apps Script | `cd apps-script && npm run deployments`. Baris production menampilkan `@<nomor> - vX.Y.Z (sha)` |
-| Riwayat Apps Script | `cd apps-script && npm run versions` |
-| Gateway | `curl <worker-url>/health`, atau riwayatnya dengan `cd gateway && npm run versions` |
+| Apps Script | `cd apps-script && npm run deployments:prod` (atau `:staging`) |
+| Riwayat Apps Script | `cd apps-script && npm run versions:prod` (atau `:staging`) |
+| Gateway | `curl <worker-url>/health`, atau riwayatnya dengan `cd gateway && npm run versions:prod` (atau `:staging`) |
 | Git | `git tag --sort=-v:refname` dan `git log --oneline --decorate` |
 
 ### Rollback
@@ -223,18 +312,20 @@ Lakukan rollback kalau versi baru bermasalah. Rollback tidak butuh tag dan tidak
 
 ```bash
 cd apps-script
-npm run rollback              # tampilkan daftar versi dan versi yang sedang live
-npm run rollback -- 14        # arahkan production ke versi Apps Script nomor 14
+npm run rollback:prod              # tampilkan daftar versi dan versi yang sedang live
+npm run rollback:prod -- 16        # arahkan production ke versi Apps Script nomor 16
 ```
 
 **Gateway**
 
 ```bash
 cd gateway
-npm run versions              # daftar deployment beserta Version ID
-npm run rollback              # kembali ke versi sebelumnya (ada konfirmasi)
+npm run versions:prod              # daftar deployment beserta Version ID
+npm run rollback:prod              # kembali ke versi sebelumnya (ada konfirmasi)
 npx wrangler rollback <version-id> -m "alasan"   # kembali ke versi tertentu
 ```
+
+Ganti `:prod` dengan `:staging` untuk rollback staging. Untuk gateway staging, tambahkan `--env staging` pada perintah `wrangler`.
 
 Yang perlu diingat:
 
@@ -244,7 +335,7 @@ Yang perlu diingat:
 
 ---
 
-## 6. Menjalankan tes
+## 7. Menjalankan tes
 
 ```bash
 cd gateway && npm test          # signature, allowlist, pengiriman balasan
@@ -256,7 +347,7 @@ cd apps-script && npm run test:live   # memanggil Gemini sungguhan, butuh .env
 
 ---
 
-## 7. Setup Slack
+## 8. Setup Slack
 
 Di <https://api.slack.com/apps> → pilih app:
 
@@ -283,7 +374,7 @@ Bot hanya membuat transaksi dari pesan baru. Pesan yang diedit atau dihapus diab
 
 ---
 
-## 8. Setup Telegram (opsional)
+## 9. Setup Telegram (opsional)
 
 1. Buat bot di @BotFather dan simpan token-nya.
 2. Isi secret di Worker: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (buat dengan `openssl rand -hex 32`), dan `OWNER_TELEGRAM_USER_ID`.
@@ -297,7 +388,7 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 
 ---
 
-## 9. Dashboard
+## 10. Dashboard
 
 Buka URL Web App (`https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec`) di browser yang login dengan akun Google Anda. Pilih bulan di kanan atas, lalu klik **Refresh**.
 
@@ -308,35 +399,36 @@ Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
 
 ---
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
-Selalu mulai dengan memantau log Worker sambil mengirim pesan ke bot:
+Pastikan dulu Anda sedang menguji environment yang benar: balasan staging diawali `🧪 [STAGING]`. Lalu pantau log Worker sambil mengirim pesan ke bot:
 
 ```bash
-cd gateway && npx wrangler tail suis-finance-gateway
+cd gateway && npm run logs:prod      # atau logs:staging
 ```
 
 Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 
 | Gejala / isi log | Penyebab | Perbaikan |
 | --- | --- | --- |
-| Tidak ada request sama sekali di log | Slack tidak mengirim event ke Worker | Matikan **Socket Mode**, cek Request URL, lalu Save Changes (lihat bagian 7) |
+| Tidak ada request sama sekali di log | Slack tidak mengirim event ke Worker | Matikan **Socket Mode**, cek Request URL, lalu Save Changes (lihat bagian 8) |
 | `Slack signature check failed` | `SLACK_SIGNING_SECRET` salah | Set ulang dari Basic Information |
 | `OWNER_SLACK_USER_ID is not configured` | Secret owner kosong | Isi `OWNER_SLACK_USER_ID` |
 | `Ignored message from unauthorized Slack user: U… (expected U…)` | User ID owner salah | Isi dengan ID pertama yang tampil di log |
 | `[Slack] Reply failed: missing_scope` | Scope kurang | Tambah `chat:write`, lalu instal ulang app |
 | `[Slack] Reply failed: not_in_channel` | Bot belum ada di channel | `/invite @Suis Finance Tracker` |
 | Bot membalas *Script Property … belum diisi* | Script Property kosong | Isi property itu lalu jalankan `checkConfig` |
-| Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 11) |
+| Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 12) |
+| Bot membalas *Gagal menghubungi server Apps Script (HTTP 403)* di project baru | Pemilik belum memberi izin ke script | Di editor Apps Script, jalankan satu fungsi (misalnya `checkConfig`) lalu klik **Allow** |
 | Bot membalas *Apps Script membalas bukan JSON* | URL deployment salah atau akses bukan *Anyone* | Cek `APPS_SCRIPT_WEBAPP_URL` dan pengaturan Web App |
 | Bot membalas *Server terlalu lama merespons* | Gemini lambat atau kena kuota | Kirim ulang beberapa saat lagi |
 | Bot membalas *kuota gratis Gemini habis* | Batas free tier Gemini tercapai | Tunggu reset kuota, atau ganti `GEMINI_MODEL` |
-| Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy` |
+| Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy:prod` (atau `deploy:staging`) |
 | Dashboard kosong padahal sheet berisi data | Kode lama sebelum perbaikan tanggal | Deploy ulang Apps Script |
 
 ---
 
-## 11. Mengganti secret
+## 12. Mengganti secret
 
 `GATEWAY_SHARED_SECRET` disimpan di dua sisi. Selama keduanya belum sama, bot membalas `INVALID_SIGNATURE`.
 
@@ -353,7 +445,7 @@ Kalau token atau key bocor, cabut dulu di penyedianya (Slack, Google AI Studio, 
 
 ---
 
-## 12. Biaya
+## 13. Biaya
 
 | Komponen | Paket | Catatan |
 | --- | --- | --- |

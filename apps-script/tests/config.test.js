@@ -17,7 +17,7 @@ describe('Config (Script Properties)', () => {
   });
 
   test('lists exactly the settings the code reads', () => {
-    assert.deepEqual(NAMES.sort(), ['GATEWAY_SHARED_SECRET', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'SPREADSHEET_ID']);
+    assert.deepEqual(NAMES.sort(), ['APP_ENV', 'GATEWAY_SHARED_SECRET', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'SPREADSHEET_ID']);
   });
 
   test('values are trimmed', () => {
@@ -27,6 +27,14 @@ describe('Config (Script Properties)', () => {
 
   test('optional setting falls back to its default', () => {
     assert.equal(Config.get('GEMINI_MODEL'), 'gemini-3.1-flash-lite');
+  });
+
+  test('APP_ENV defaults to production; only an exact "staging" switches it', () => {
+    assert.equal(Config.appEnv(), 'production');
+    process.env.APP_ENV = ' Staging ';
+    assert.equal(Config.appEnv(), 'staging');
+    process.env.APP_ENV = 'stagging';
+    assert.equal(Config.appEnv(), 'production');
   });
 
   test('require() names the missing property', () => {

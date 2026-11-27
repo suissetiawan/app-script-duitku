@@ -30,6 +30,10 @@ async function safeSlackReply(token, replyCtx, text) {
   }
 }
 
+function isStaging(env) {
+  return String(env.ENVIRONMENT || '').toLowerCase() === 'staging';
+}
+
 const gateway = {
   /**
    * HTTP Webhook Ingestion Router
@@ -42,6 +46,7 @@ const gateway = {
       return new Response(JSON.stringify({
         status: 'healthy',
         service: 'suis-finance-gateway',
+        environment: isStaging(env) ? 'staging' : 'production',
         version: env.APP_VERSION || 'unversioned'
       }), {
         headers: { 'Content-Type': 'application/json' }
@@ -182,9 +187,11 @@ async function processEventDirect(normalizedEvent, env) {
   const telegramBotToken = (env.TELEGRAM_BOT_TOKEN || '').trim();
   const replyCtx = normalizedEvent.reply_context || {};
   const isSlack = normalizedEvent.channel === 'slack';
+  // Every staging reply is labelled so a test bot can never be mistaken for the real one.
+  const label = (text) => (isStaging(env) ? `🧪 [STAGING] ${text}` : text);
 
   const replyError = async (text) => {
-    if (isSlack) await safeSlackReply(slackBotToken, replyCtx, text);
+    if (isSlack) await safeSlackReply(slackBotToken, replyCtx, label(text));
   };
 
   const missing = [!webappUrl && 'APPS_SCRIPT_WEBAPP_URL', !gatewaySecret && 'GATEWAY_SHARED_SECRET'].filter(Boolean);
@@ -235,7 +242,7 @@ async function processEventDirect(normalizedEvent, env) {
     }
 
     if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
-      const replyText = gasResult.data.reply.text;
+      const replyText = label(gasResult.data.reply.text);
       if (isSlack) {
         await safeSlackReply(slackBotToken, replyCtx, replyText);
       } else if (normalizedEvent.channel === 'telegram' && telegramBotToken) {

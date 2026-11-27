@@ -5,12 +5,16 @@
   "main": "src/index.js",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --env staging",
     "test": "node --test test/gateway.test.js",
-    "deploy": "bash scripts/deploy.sh",
-    "rollback": "wrangler rollback",
-    "versions": "wrangler deployments list",
-    "logs": "wrangler tail suis-finance-gateway"
+    "deploy:staging": "bash scripts/deploy.sh staging",
+    "deploy:prod": "bash scripts/deploy.sh production",
+    "rollback:staging": "wrangler rollback --env staging",
+    "rollback:prod": "wrangler rollback",
+    "versions:staging": "wrangler deployments list --env staging",
+    "versions:prod": "wrangler deployments list",
+    "logs:staging": "wrangler tail --env staging",
+    "logs:prod": "wrangler tail suis-finance-gateway"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241120.0",

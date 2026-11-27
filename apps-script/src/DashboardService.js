@@ -68,8 +68,11 @@ function _verifyOwnerAuthorization() {
 function doGet(e) {
   _verifyOwnerAuthorization();
   const template = HtmlService.createTemplateFromFile('Dashboard');
+  const config = (typeof Config !== 'undefined') ? Config : require('./Config.js').Config;
+  template.appEnv = config.appEnv();
+  const titlePrefix = template.appEnv === 'staging' ? '[STAGING] ' : '';
   return template.evaluate()
-    .setTitle('Suis Finance Tracker — Dashboard')
+    .setTitle(titlePrefix + 'Suis Finance Tracker — Dashboard')
     .setFaviconUrl('https://img.icons8.com/fluency/48/money-bag.png')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

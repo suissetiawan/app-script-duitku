@@ -30,8 +30,9 @@ Ada 2 cara:
    ```
 5. Push kode lokal ke Apps Script:
    ```bash
-   npm run push
+   clasp -P .clasp.json push -f
    ```
+   Setelah setup awal, deploy rutin memakai `npm run deploy:prod`. Project staging memakai `.clasp.staging.json` dan `npm run deploy:staging`. Lihat [docs/HOW_TO.md](../docs/HOW_TO.md).
 
 ### Opsi B: Buat project baru lewat clasp
 Di terminal pada folder `apps-script/`:
@@ -42,7 +43,7 @@ Ini akan otomatis membuat Google Sheet baru beserta project Apps Script-nya dan 
 
 ## Inisialisasi Database Spreadsheet
 Setelah kode ter-push ke Apps Script:
-1. Buka Apps Script via browser (`npm run open` atau `clasp open`).
+1. Buka Apps Script via browser (`npm run open:prod` atau `npm run open:staging`).
 2. Di **Project Settings > Script Properties**, isi `SPREADSHEET_ID` serta properti lain yang tercantum di README utama.
 3. Pilih fungsi `setupDatabaseSchema` di dropdown atas.
 4. Klik **Run**.

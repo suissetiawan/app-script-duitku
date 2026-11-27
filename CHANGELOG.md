@@ -6,9 +6,20 @@ Format versi: `vMAYOR.MINOR.PATCH`
 - **MINOR**: fitur baru.
 - **PATCH**: perbaikan bug.
 
-Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#5-versioning-dan-rollback).
+Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
 ## [Unreleased]
+
+### Ditambahkan
+- Environment **staging** yang terpisah penuh dari production: Google Sheet, project Apps Script, Web App, Worker (`suis-finance-gateway-staging`), dan Slack app sendiri.
+- Balasan bot di staging diawali `🧪 [STAGING]`. Dashboard staging menampilkan badge STAGING, diatur lewat Script Property `APP_ENV`.
+- `GET /health` sekarang juga menampilkan `environment`.
+- Perintah `deploy:staging` / `deploy:prod`, `rollback:*`, `versions:*`, `deployments:*`, dan `logs:*`. Staging tidak butuh tag; production tetap wajib tag.
+- Pengaman: deploy staging dibatalkan kalau konfigurasinya menunjuk ke project atau deployment production.
+
+### Diubah
+- `npm run deploy` dan `npm run rollback` diganti menjadi versi per environment (`:staging` / `:prod`).
+- Konfigurasi clasp sekarang memakai `apps-script/.clasp.json` (production) dan `apps-script/.clasp.staging.json` (staging). File `apps-script/src/.clasp.json` tidak dipakai lagi.
 
 ## [v1.0.0] - 2026-11-27
 
