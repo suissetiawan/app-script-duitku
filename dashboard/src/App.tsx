@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
-import { AppHeader } from '@/components/AppHeader'
+import { AppHeader, type View } from '@/components/AppHeader'
 import { BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { KpiCards } from '@/components/KpiCards'
 import { LoginScreen } from '@/components/LoginScreen'
+import { SettingsPage } from '@/components/SettingsPage'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isAppsScript, session } from '@/lib/api'
 import { toMonthKey } from '@/lib/format'
+import { useTheme } from '@/lib/theme'
 import type { AppInfo, DashboardSummary, Transaction } from '@/lib/types'
 
 export default function App() {
@@ -16,6 +18,8 @@ export default function App() {
   const [token, setToken] = useState<string | null>(() =>
     session.get() ?? (!isAppsScript() && new URLSearchParams(location.search).has('demo') ? 'mock.token' : null))
   const [loginNotice, setLoginNotice] = useState<string | null>(null)
+  const [view, setView] = useState<View>('overview')
+  const { theme, setTheme } = useTheme()
   const [month, setMonth] = useState(() => toMonthKey(new Date()))
   const [filter, setFilter] = useState<TypeFilter>('all')
   const [summary, setSummary] = useState<DashboardSummary>()
@@ -61,8 +65,8 @@ export default function App() {
     finally { setLoadingItems(false) }
   }, [token, month, filter, handleError])
 
-  useEffect(() => { loadSummary() }, [loadSummary])
-  useEffect(() => { loadItems() }, [loadItems])
+  useEffect(() => { if (view === 'overview') loadSummary() }, [loadSummary, view])
+  useEffect(() => { if (view === 'overview') loadItems() }, [loadItems, view])
 
   async function reverse(t: Transaction, reason: string) {
     if (!token) return
@@ -78,6 +82,7 @@ export default function App() {
   if (!token) {
     return (
       <>
+        <ThemeApplier />
         <LoginScreen
           env={env}
           notice={loginNotice}
@@ -92,6 +97,10 @@ export default function App() {
     <div className="min-h-svh bg-muted/40">
       <AppHeader
         env={env}
+        view={view}
+        onViewChange={setView}
+        theme={theme}
+        onThemeChange={setTheme}
         month={month}
         onMonthChange={setMonth}
         onRefresh={() => { loadSummary(); loadItems() }}
@@ -99,20 +108,38 @@ export default function App() {
         onLogout={() => logout('Anda sudah keluar.')}
       />
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6">
-        <KpiCards summary={summary?.summary} loading={loadingSummary && !summary} />
-        <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
-          <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loadingSummary && !summary} />
-          <BudgetCard data={summary?.budget_progress} loading={loadingSummary && !summary} />
-        </div>
-        <TransactionsCard
-          items={items}
-          loading={loadingItems && !items}
-          filter={filter}
-          onFilterChange={setFilter}
-          onReverse={reverse}
-        />
+        {view === 'settings' ? (
+          <SettingsPage
+            token={token}
+            onTokenChange={t => { session.set(t); setToken(t) }}
+            theme={theme}
+            onThemeChange={setTheme}
+            onError={handleError}
+          />
+        ) : (
+          <>
+            <KpiCards summary={summary?.summary} loading={loadingSummary && !summary} />
+            <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+              <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loadingSummary && !summary} />
+              <BudgetCard data={summary?.budget_progress} loading={loadingSummary && !summary} />
+            </div>
+            <TransactionsCard
+              items={items}
+              loading={loadingItems && !items}
+              filter={filter}
+              onFilterChange={setFilter}
+              onReverse={reverse}
+            />
+          </>
+        )}
       </main>
       <Toaster position="top-center" />
     </div>
   )
+}
+
+/** Login screen also honours the saved theme. */
+function ThemeApplier() {
+  useTheme()
+  return null
 }

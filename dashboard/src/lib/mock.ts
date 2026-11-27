@@ -1,4 +1,4 @@
-import type { AppInfo, DashboardSummary, Transaction, TransactionPage } from './types'
+import type { Account, AppInfo, Budget, Category, DashboardSummary, Settings, Transaction, TransactionPage } from './types'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
@@ -10,12 +10,26 @@ const txns: Transaction[] = [
   { transaction_id: 't6', date: '2026-11-20', type: 'expense', amount: 350000, description: 'Belanja bulanan', category_id: 'cat_shopping', category_name: 'Shopping', account_name: 'BCA Debit', status: 'reversed' }
 ]
 
+const accounts: Account[] = [
+  { account_id: 'acc_cash', account_name: 'Cash', account_type: 'cash', aliases: 'tunai, cash', is_active: true },
+  { account_id: 'acc_bca_debit', account_name: 'BCA Debit', account_type: 'bank', institution: 'BCA', aliases: 'bca, m-bca, qris bca', is_active: true },
+  { account_id: 'acc_gopay', account_name: 'GoPay', account_type: 'ewallet', aliases: 'gopay', ai_notes: 'Dipakai untuk ojek dan jajan', is_active: true },
+  { account_id: 'acc_old', account_name: 'Rekening Lama', account_type: 'bank', is_active: false }
+]
+const categories: Category[] = [
+  { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', keywords: 'makan, minum, kopi', is_active: true },
+  { category_id: 'cat_transport', category_name: 'Transportation', category_type: 'expense', keywords: 'bensin, parkir, tol', is_active: true },
+  { category_id: 'cat_subs', category_name: 'Langganan', category_type: 'expense', ai_notes: 'Netflix, Spotify, iCloud', is_active: true },
+  { category_id: 'cat_salary', category_name: 'Salary', category_type: 'income', keywords: 'gaji', is_active: true }
+]
+const budgets: Budget[] = [{ budget_id: 'b1', month: '2026-11', category_id: 'cat_food', planned_amount: 1500000 }]
+
 const delay = <T,>(v: T, ms = 350) => new Promise<T>(r => setTimeout(() => r(v), ms))
 
 export const mockApi = {
   getAppInfo: (): Promise<AppInfo> => delay({ env: 'staging' }, 50),
-  dashboardLogin: (password: string) =>
-    password ? delay({ token: 'mock.token', expires_at: '2026-12-27T00:00:00.000Z' }) : Promise.reject(new Error('LOGIN_FAILED: Password salah.')),
+  dashboardLogin: (pin: string) =>
+    pin === '480913' ? delay({ token: 'mock.token', expires_at: '2026-12-27T00:00:00.000Z' }) : Promise.reject(new Error('LOGIN_FAILED: PIN salah. Demo: 480913.')),
   getDashboardSummary: (): Promise<DashboardSummary> => delay({
     month: '2026-11',
     summary: { total_income: 9300000, total_expense: 183000, net_cash_flow: 9117000, savings_rate: 0.98 },
@@ -31,6 +45,40 @@ export const mockApi = {
   listTransactions: (_t: string, filters: { type?: string }): Promise<TransactionPage> => {
     const items = filters.type ? txns.filter(t => t.type === filters.type) : txns
     return delay({ items, total: items.length, page: 1, pageSize: 200, totalPages: 1 })
+  },
+  dashboardChangePin: (_t: string, current: string, next: string) =>
+    current && next ? delay({ token: 'mock.token', expires_at: '2026-12-27T00:00:00.000Z' }) : Promise.reject(new Error('INVALID_PIN: PIN tidak valid.')),
+  getSettings: (): Promise<Settings> => delay({
+    env: 'staging',
+    accounts,
+    categories,
+    config: [
+      { name: 'GEMINI_API_KEY', required: true, status: 'OK', description: 'API key Gemini (Google AI Studio).' },
+      { name: 'GATEWAY_SHARED_SECRET', required: true, status: 'OK', description: 'Secret HMAC; harus sama dengan Worker.' },
+      { name: 'SPREADSHEET_ID', required: true, status: 'OK', description: 'ID Google Sheet database.' },
+      { name: 'DASHBOARD_PIN', required: true, status: 'OK', description: 'PIN login dashboard, 6 digit.' },
+      { name: 'APP_ENV', required: false, status: 'OK', description: 'Isi "staging" di project staging.' },
+      { name: 'GEMINI_MODEL', required: false, status: 'DEFAULT', description: 'Model Gemini utama.' }
+    ]
+  }),
+  saveAccount: (_t: string, input: Partial<Account>) => {
+    const i = accounts.findIndex(a => a.account_id === input.account_id)
+    const row = { ...(i >= 0 ? accounts[i] : { account_id: `acc_${Date.now()}` }), ...input } as Account
+    if (i >= 0) accounts[i] = row; else accounts.push(row)
+    return delay(row)
+  },
+  saveCategory: (_t: string, input: Partial<Category>) => {
+    const i = categories.findIndex(c => c.category_id === input.category_id)
+    const row = { ...(i >= 0 ? categories[i] : { category_id: `cat_${Date.now()}` }), ...input } as Category
+    if (i >= 0) categories[i] = row; else categories.push(row)
+    return delay(row)
+  },
+  listBudgetSettings: (_t: string, month: string) => delay(budgets.filter(b => b.month === month)),
+  saveBudgetSetting: (_t: string, input: { month: string; category_id: string; planned_amount: number }) => {
+    const i = budgets.findIndex(b => b.month === input.month && b.category_id === input.category_id)
+    const row = { budget_id: `bgt_${input.month}_${input.category_id}`, ...input }
+    if (i >= 0) budgets[i] = row; else budgets.push(row)
+    return delay(row)
   },
   reverseTransaction: (_t: string, id: string) => {
     const t = txns.find(x => x.transaction_id === id)

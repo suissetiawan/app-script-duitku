@@ -1,11 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { LockKeyhole } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
 import { api, humanMessage } from '@/lib/api'
+import { PinInput } from './PinInput'
 
 interface Props {
   env: 'production' | 'staging'
@@ -14,20 +13,20 @@ interface Props {
 }
 
 export function LoginScreen({ env, notice, onLoggedIn }: Props) {
-  const [password, setPassword] = useState('')
+  const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(notice ?? null)
   const [busy, setBusy] = useState(false)
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit(value = pin) {
+    if (value.length !== 6 || busy) return
     setBusy(true)
     setError(null)
     try {
-      const res = await api.login(password)
-      setPassword('')
+      const res = await api.login(value)
       onLoggedIn(res.token)
     } catch (err) {
       setError(humanMessage(err))
+      setPin('')
     } finally {
       setBusy(false)
     }
@@ -36,38 +35,29 @@ export function LoginScreen({ env, notice, onLoggedIn }: Props) {
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/40 px-4 py-10">
       <Card className="w-full max-w-sm">
-        <CardHeader>
-          <div className="mb-2 flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <CardHeader className="items-center text-center">
+          <div className="mx-auto mb-2 flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <LockKeyhole className="size-4" aria-hidden />
           </div>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center justify-center gap-2 text-base">
             Suis Finance
             {env === 'staging' && <Badge variant="outline">Staging</Badge>}
           </CardTitle>
-          <CardDescription>Masukkan password untuk membuka dashboard.</CardDescription>
+          <CardDescription>Masukkan PIN 6 digit.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={submit} className="grid gap-4">
-            <input type="text" name="username" value="owner" autoComplete="username" readOnly hidden />
-            <div className="grid gap-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                autoFocus
-                required
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? 'login-error' : undefined}
-                className="h-10"
-              />
-            </div>
-            {error && (
-              <p id="login-error" role="alert" className="text-sm text-destructive">{error}</p>
-            )}
-            <Button type="submit" size="lg" className="h-10" disabled={busy || !password}>
+          <form onSubmit={e => { e.preventDefault(); submit() }} className="grid gap-4">
+            <PinInput
+              value={pin}
+              onChange={v => { setPin(v); if (error) setError(null) }}
+              onComplete={submit}
+              disabled={busy}
+              autoFocus
+              invalid={Boolean(error)}
+              label="PIN"
+            />
+            <p role="alert" aria-live="polite" className="min-h-5 text-center text-sm text-destructive">{error}</p>
+            <Button type="submit" size="lg" className="h-10" disabled={busy || pin.length !== 6}>
               {busy ? 'Memeriksa…' : 'Masuk'}
             </Button>
           </form>

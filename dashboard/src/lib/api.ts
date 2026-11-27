@@ -1,4 +1,4 @@
-import type { AppInfo, DashboardSummary, TransactionPage } from './types'
+import type { Account, AppInfo, Budget, Category, DashboardSummary, Settings, TransactionPage } from './types'
 import { mockApi } from './mock'
 
 /**
@@ -55,7 +55,15 @@ export const session = {
 
 export const api = {
   appInfo: () => call<AppInfo>('getAppInfo'),
-  login: (password: string) => call<{ token: string; expires_at: string }>('dashboardLogin', password),
+  login: (pin: string) => call<{ token: string; expires_at: string }>('dashboardLogin', pin),
+  changePin: (token: string, currentPin: string, newPin: string) =>
+    call<{ token: string; expires_at: string }>('dashboardChangePin', token, currentPin, newPin),
+  settings: (token: string) => call<Settings>('getSettings', token),
+  saveAccount: (token: string, input: Partial<Account>) => call<Account>('saveAccount', token, input),
+  saveCategory: (token: string, input: Partial<Category>) => call<Category>('saveCategory', token, input),
+  budgets: (token: string, month: string) => call<Budget[]>('listBudgetSettings', token, month),
+  saveBudget: (token: string, month: string, categoryId: string, amount: number) =>
+    call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount }),
   summary: (token: string, month: string) => call<DashboardSummary>('getDashboardSummary', token, { month }),
   transactions: (token: string, month: string, type?: string) =>
     call<TransactionPage>('listTransactions', token, {

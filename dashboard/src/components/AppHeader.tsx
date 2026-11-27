@@ -1,46 +1,80 @@
-import { LogOut, RefreshCw, User } from 'lucide-react'
+import { LogOut, Monitor, Moon, RefreshCw, Settings, Sun, User } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
+import type { ThemePref } from '@/lib/theme'
 import { MonthPicker } from './MonthPicker'
+
+export type View = 'overview' | 'settings'
 
 interface Props {
   env: 'production' | 'staging'
+  view: View
+  onViewChange: (v: View) => void
   month: string
   onMonthChange: (m: string) => void
   onRefresh: () => void
   refreshing: boolean
+  theme: ThemePref
+  onThemeChange: (t: ThemePref) => void
   onLogout: () => void
 }
 
-export function AppHeader({ env, month, onMonthChange, onRefresh, refreshing, onLogout }: Props) {
+export function AppHeader(p: Props) {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-semibold tracking-tight">Suis Finance</span>
-          {env === 'staging' && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">Staging</Badge>}
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-semibold tracking-tight">Suis Finance</span>
+            {p.env === 'staging' && (
+              <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">Staging</Badge>
+            )}
+          </div>
+          <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="hidden sm:flex">
+            <TabsList>
+              <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+              <TabsTrigger value="settings">Pengaturan</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
 
-        <div className="hidden sm:block">
-          <MonthPicker value={month} onChange={onMonthChange} />
-        </div>
+        {p.view === 'overview' && (
+          <div className="hidden md:block">
+            <MonthPicker value={p.month} onChange={p.onMonthChange} />
+          </div>
+        )}
 
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label="Muat ulang" onClick={onRefresh} disabled={refreshing}>
-            <RefreshCw className={cn(refreshing && 'animate-spin')} />
-          </Button>
+          {p.view === 'overview' && (
+            <Button variant="ghost" size="icon" aria-label="Muat ulang" onClick={p.onRefresh} disabled={p.refreshing}>
+              <RefreshCw className={cn(p.refreshing && 'animate-spin')} />
+            </Button>
+          )}
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Akun" />}>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Menu akun" />}>
               <User />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuLabel>Pemilik</DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Tampilan</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={p.theme} onValueChange={v => p.onThemeChange(v as ThemePref)}>
+                  <DropdownMenuRadioItem value="light"><Sun />Terang</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="dark"><Moon />Gelap</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="system"><Monitor />Ikuti sistem</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onLogout}>
+              <DropdownMenuItem onClick={() => p.onViewChange('settings')}>
+                <Settings />
+                Pengaturan
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={p.onLogout}>
                 <LogOut />
                 Keluar
               </DropdownMenuItem>
@@ -48,9 +82,22 @@ export function AppHeader({ env, month, onMonthChange, onRefresh, refreshing, on
           </DropdownMenu>
         </div>
       </div>
-      <div className="flex justify-center border-t px-4 py-2 sm:hidden">
-        <MonthPicker value={month} onChange={onMonthChange} />
+
+      {/* Mobile: section switch + month picker get their own row */}
+      <div className="flex flex-col items-center gap-2 border-t px-4 py-2 sm:hidden">
+        <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="w-full">
+          <TabsList className="w-full">
+            <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+            <TabsTrigger value="settings">Pengaturan</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {p.view === 'overview' && <MonthPicker value={p.month} onChange={p.onMonthChange} />}
       </div>
+      {p.view === 'overview' && (
+        <div className="hidden justify-center border-t px-4 py-2 sm:flex md:hidden">
+          <MonthPicker value={p.month} onChange={p.onMonthChange} />
+        </div>
+      )}
     </header>
   )
 }

@@ -1,0 +1,226 @@
+/**
+ * Suis Finance Tracker - Dashboard settings (accounts, categories, budgets, config status)
+ *
+ * Owner-editable master data that the AI and validators use. Every function requires
+ * a dashboard session token. Rows are never deleted: deactivate instead, because old
+ * transactions keep referring to their IDs. Secrets (Script Properties) are reported
+ * as set/missing only; their values never leave the server.
+ */
+
+const ACCOUNT_TYPES = ['bank', 'cash', 'credit_card', 'ewallet', 'investment', 'other'];
+const CATEGORY_TYPES = ['expense', 'income'];
+const SETTINGS_LIMITS = { name: 60, institution: 60, aliases: 400, keywords: 600, notes: 300 };
+
+function _setDeps() {
+  const g = (name, file, pick) => {
+    if (typeof globalThis !== 'undefined' && typeof globalThis[name] !== 'undefined') return globalThis[name];
+    const mod = require(file);
+    return pick ? mod[pick] : mod;
+  };
+  return {
+    auth: (typeof DashboardAuth !== 'undefined') ? DashboardAuth : g('DashboardAuth', './DashboardAuth.js', 'DashboardAuth'),
+    config: (typeof Config !== 'undefined') ? Config : g('Config', './Config.js', 'Config'),
+    utils: (typeof Utils !== 'undefined') ? Utils : g('Utils', './Utils.js'),
+    repos: SettingsService.repos || ((typeof Repositories !== 'undefined') ? Repositories : require('./Repositories.js').Repositories)
+  };
+}
+
+class SettingsError extends Error {
+  constructor(message) {
+    super(`INVALID_SETTINGS: ${message}`);
+  }
+}
+
+function _text(value, max) {
+  return String(value === undefined || value === null ? '' : value).trim().slice(0, max);
+}
+
+function _list(value, max) {
+  const raw = Array.isArray(value) ? value.join(',') : String(value === undefined || value === null ? '' : value);
+  const items = raw.split(',').map(v => v.trim()).filter(Boolean);
+  const unique = items.filter((v, i) => items.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i);
+  return unique.join(', ').slice(0, max);
+}
+
+function _bool(value) {
+  return value === true || String(value).toUpperCase() === 'TRUE';
+}
+
+/** Account/card numbers must never be stored (AGENTS.md §4). */
+function _assertNoLongNumbers(fields) {
+  Object.keys(fields).forEach(label => {
+    if (/\d{8,}/.test(String(fields[label] || '').replace(/[\s-]/g, ''))) {
+      throw new SettingsError(`${label} tidak boleh berisi nomor rekening/kartu (deret angka panjang).`);
+    }
+  });
+}
+
+function _withLock(fn) {
+  if (typeof LockService === 'undefined') return fn();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('BUSY: Data sedang diubah, coba lagi.');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function _audit(repos, type, id, created, before, after) {
+  if (repos.AuditLogs && repos.AuditLogs.log) {
+    repos.AuditLogs.log(type, id, created ? 'create' : 'update', 'owner', 'web_dashboard', before, after, '');
+  }
+}
+
+function _strip(row) {
+  const out = Object.assign({}, row);
+  delete out._rowNumber;
+  return out;
+}
+
+const SettingsService = {
+  /** Overridable in tests. */
+  repos: null,
+
+  getSettings(token) {
+    const { auth, config, repos } = _setDeps();
+    auth.verify(token);
+    const { known } = config.report();
+    return {
+      env: config.appEnv(),
+      accounts: repos.Accounts.listAll().map(_strip),
+      categories: repos.Categories.listAll().map(_strip),
+      config: known.map(k => ({ name: k.name, required: k.required, status: k.status, description: k.description }))
+    };
+  },
+
+  saveAccount(token, input) {
+    const { auth, utils, repos } = _setDeps();
+    auth.verify(token);
+    if (!input || typeof input !== 'object') throw new SettingsError('Data rekening kosong.');
+
+    const name = _text(input.account_name, SETTINGS_LIMITS.name);
+    if (!name) throw new SettingsError('Nama rekening wajib diisi.');
+    const type = _text(input.account_type, 20);
+    if (ACCOUNT_TYPES.indexOf(type) === -1) throw new SettingsError(`Jenis rekening harus salah satu dari: ${ACCOUNT_TYPES.join(', ')}.`);
+    const fields = {
+      account_name: name,
+      account_type: type,
+      institution: _text(input.institution, SETTINGS_LIMITS.institution),
+      aliases: _list(input.aliases, SETTINGS_LIMITS.aliases),
+      ai_notes: _text(input.ai_notes, SETTINGS_LIMITS.notes),
+      is_active: input.is_active === undefined ? true : _bool(input.is_active)
+    };
+    _assertNoLongNumbers({ Nama: fields.account_name, Institusi: fields.institution, Alias: fields.aliases, Catatan: fields.ai_notes });
+
+    return _withLock(() => {
+      const all = repos.Accounts.listAll();
+      const id = input.account_id ? _text(input.account_id, 80) : utils.Ids.accountId(name);
+      if (input.account_id && !all.some(a => a.account_id === id)) throw new SettingsError('Rekening tidak ditemukan.');
+      const others = all.filter(a => a.account_id !== id);
+
+      if (others.some(a => String(a.account_name).trim().toLowerCase() === name.toLowerCase())) {
+        throw new SettingsError(`Nama "${name}" sudah dipakai rekening lain.`);
+      }
+      if (fields.is_active) {
+        const mine = fields.aliases ? fields.aliases.split(',').map(x => x.trim().toLowerCase()) : [];
+        others.filter(a => _bool(a.is_active)).forEach(a => {
+          const theirs = String(a.aliases || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+          const clash = mine.find(x => theirs.indexOf(x) !== -1);
+          if (clash) throw new SettingsError(`Alias "${clash}" sudah dipakai ${a.account_name}. Alias harus unik supaya AI tidak bingung.`);
+        });
+      }
+
+      const now = new Date().toISOString();
+      const existing = all.find(a => a.account_id === id);
+      const entity = Object.assign({ account_id: id, updated_at: now }, fields);
+      if (!existing) {
+        entity.created_at = now;
+        entity.display_order = all.length + 1;
+      }
+      const res = repos.Accounts.upsertById('account_id', entity);
+      _audit(repos, 'account', id, res.created, res.before, res.entity);
+      return _strip(res.entity);
+    });
+  },
+
+  saveCategory(token, input) {
+    const { auth, utils, repos } = _setDeps();
+    auth.verify(token);
+    if (!input || typeof input !== 'object') throw new SettingsError('Data kategori kosong.');
+
+    const name = _text(input.category_name, SETTINGS_LIMITS.name);
+    if (!name) throw new SettingsError('Nama kategori wajib diisi.');
+    const fields = {
+      category_name: name,
+      keywords: _list(input.keywords, SETTINGS_LIMITS.keywords),
+      ai_notes: _text(input.ai_notes, SETTINGS_LIMITS.notes),
+      is_active: input.is_active === undefined ? true : _bool(input.is_active)
+    };
+    _assertNoLongNumbers({ Nama: fields.category_name, Keyword: fields.keywords, Catatan: fields.ai_notes });
+
+    return _withLock(() => {
+      const all = repos.Categories.listAll();
+      const existing = input.category_id ? all.find(c => c.category_id === input.category_id) : null;
+      if (input.category_id && !existing) throw new SettingsError('Kategori tidak ditemukan.');
+
+      let type;
+      if (existing) {
+        // Changing income/expense would silently reclassify historical transactions.
+        type = existing.category_type;
+        if (input.category_type && input.category_type !== type) {
+          throw new SettingsError('Jenis kategori tidak bisa diubah setelah dibuat. Buat kategori baru dan nonaktifkan yang lama.');
+        }
+      } else {
+        type = _text(input.category_type, 10);
+        if (CATEGORY_TYPES.indexOf(type) === -1) throw new SettingsError('Jenis kategori harus "expense" atau "income".');
+      }
+
+      const id = existing ? existing.category_id : utils.Ids.categoryId(name);
+      if (all.some(c => c.category_id !== id && c.category_type === type && String(c.category_name).trim().toLowerCase() === name.toLowerCase())) {
+        throw new SettingsError(`Kategori "${name}" sudah ada.`);
+      }
+
+      const now = new Date().toISOString();
+      const entity = Object.assign({ category_id: id, category_type: type, updated_at: now }, fields);
+      if (!existing) entity.created_at = now;
+      const res = repos.Categories.upsertById('category_id', entity);
+      _audit(repos, 'category', id, res.created, res.before, res.entity);
+      return _strip(res.entity);
+    });
+  },
+
+  listBudgets(token, month) {
+    const { auth, repos } = _setDeps();
+    auth.verify(token);
+    if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new SettingsError('Bulan harus format YYYY-MM.');
+    return repos.Budgets.listByMonth(month).map(_strip);
+  },
+
+  saveBudget(token, input) {
+    const { auth, repos } = _setDeps();
+    auth.verify(token);
+    if (!input || typeof input !== 'object') throw new SettingsError('Data anggaran kosong.');
+    const month = String(input.month || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new SettingsError('Bulan harus format YYYY-MM.');
+    const amount = Number(input.planned_amount);
+    if (!Number.isInteger(amount) || amount < 0) throw new SettingsError('Anggaran harus bilangan bulat rupiah ≥ 0.');
+    const cat = repos.Categories.listAll().find(c => c.category_id === input.category_id);
+    if (!cat) throw new SettingsError('Kategori tidak ditemukan.');
+    if (cat.category_type !== 'expense') throw new SettingsError('Anggaran hanya untuk kategori pengeluaran.');
+
+    return _withLock(() => {
+      const before = repos.Budgets.getBudget(month, cat.category_id);
+      const saved = repos.Budgets.saveBudget(month, cat.category_id, amount);
+      _audit(repos, 'budget', saved.budget_id, !before, before ? _strip(before) : null, _strip(saved));
+      return _strip(saved);
+    });
+  }
+};
+
+/** google.script.run entrypoints. */
+function getSettings(token) { return SettingsService.getSettings(token); }
+function saveAccount(token, input) { return SettingsService.saveAccount(token, input); }
+function saveCategory(token, input) { return SettingsService.saveCategory(token, input); }
+function listBudgetSettings(token, month) { return SettingsService.listBudgets(token, month); }
+function saveBudgetSetting(token, input) { return SettingsService.saveBudget(token, input); }
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { SettingsService, getSettings, saveAccount, saveCategory, listBudgetSettings, saveBudgetSetting, ACCOUNT_TYPES };
+}

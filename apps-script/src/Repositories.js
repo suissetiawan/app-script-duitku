@@ -144,6 +144,25 @@ class BaseRepository {
   }
 
   /**
+   * Inserts or updates the row whose `idField` equals entity[idField].
+   * Rows are located by stable ID, never by a caller-supplied row number.
+   * @returns {{ entity: Object, created: boolean, before: Object|null }}
+   */
+  upsertById(idField, entity) {
+    const existing = this.getAllRows().find(r => String(r[idField]) === String(entity[idField])) || null;
+    if (existing) {
+      this.updateRow(existing._rowNumber, entity);
+      const merged = Object.assign({}, existing, entity);
+      delete merged._rowNumber;
+      const before = Object.assign({}, existing);
+      delete before._rowNumber;
+      return { entity: merged, created: false, before };
+    }
+    this.appendRow(entity);
+    return { entity, created: true, before: null };
+  }
+
+  /**
    * Updates an existing row by row number.
    */
   updateRow(rowNumber, entity) {

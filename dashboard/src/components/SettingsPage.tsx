@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { api } from '@/lib/api'
+import type { ThemePref } from '@/lib/theme'
+import type { Settings } from '@/lib/types'
+import { AccountsSettings } from './settings/AccountsSettings'
+import { AppearanceSettings } from './settings/AppearanceSettings'
+import { BudgetsSettings } from './settings/BudgetsSettings'
+import { CategoriesSettings } from './settings/CategoriesSettings'
+import { SecuritySettings } from './settings/SecuritySettings'
+import { SystemSettings } from './settings/SystemSettings'
+
+type Section = 'accounts' | 'categories' | 'budgets' | 'security' | 'appearance' | 'system'
+const SECTIONS: { value: Section; label: string }[] = [
+  { value: 'accounts', label: 'Rekening' },
+  { value: 'categories', label: 'Kategori' },
+  { value: 'budgets', label: 'Anggaran' },
+  { value: 'security', label: 'Keamanan' },
+  { value: 'appearance', label: 'Tampilan' },
+  { value: 'system', label: 'Sistem' }
+]
+
+interface Props {
+  token: string
+  onTokenChange: (t: string) => void
+  theme: ThemePref
+  onThemeChange: (t: ThemePref) => void
+  onError: (err: unknown, title: string) => void
+}
+
+export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onError }: Props) {
+  const [section, setSection] = useState<Section>('accounts')
+  const [data, setData] = useState<Settings | null>(null)
+
+  const load = useCallback(async () => {
+    try { setData(await api.settings(token)) }
+    catch (err) { onError(err, 'Gagal memuat pengaturan') }
+  }, [token, onError])
+
+  useEffect(() => { load() }, [load])
+
+  return (
+    <div className="space-y-6">
+      <Tabs value={section} onValueChange={v => setSection(v as Section)}>
+        {/* Scrolls sideways on narrow phones instead of wrapping */}
+        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <TabsList>
+            {SECTIONS.map(s => <TabsTrigger key={s.value} value={s.value}>{s.label}</TabsTrigger>)}
+          </TabsList>
+        </div>
+      </Tabs>
+
+      {section === 'appearance' ? (
+        <AppearanceSettings theme={theme} onChange={onThemeChange} />
+      ) : section === 'security' ? (
+        <SecuritySettings token={token} onTokenChange={onTokenChange} onError={onError} />
+      ) : !data ? (
+        <div className="space-y-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
+      ) : section === 'accounts' ? (
+        <AccountsSettings token={token} accounts={data.accounts} onSaved={load} onError={onError} />
+      ) : section === 'categories' ? (
+        <CategoriesSettings token={token} categories={data.categories} onSaved={load} onError={onError} />
+      ) : section === 'budgets' ? (
+        <BudgetsSettings token={token} categories={data.categories} onError={onError} />
+      ) : (
+        <SystemSettings env={data.env} config={data.config} />
+      )}
+    </div>
+  )
+}

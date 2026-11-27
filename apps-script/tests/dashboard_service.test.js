@@ -4,12 +4,17 @@ const DashboardService = require('../src/DashboardService.js');
 const { DashboardAuth } = require('../src/DashboardAuth.js');
 const AuthSecurity = require('../src/AuthSecurity.js');
 
-const PASSWORD = 'synthetic-owner-pass-123';
+const PIN = '480913';
 function useAuthDeps() {
+  let secret = null;
   DashboardAuth.deps = {
-    config: { get: (name) => (name === 'DASHBOARD_PASSWORD' ? PASSWORD : null) },
+    config: { get: (name) => (name === 'DASHBOARD_PIN' ? PIN : null) },
     auth: AuthSecurity,
-    cache: null
+    cache: null,
+    getSecret: () => secret,
+    setSecret: (v) => { secret = v; },
+    setPin: () => {},
+    randomHex: () => 'f'.repeat(64)
   };
 }
 
@@ -86,7 +91,7 @@ describe('Dashboard Service Tests', () => {
 
     DashboardService.setRepositories(mockRepos);
     useAuthDeps();
-    token = DashboardAuth.login(PASSWORD).token;
+    token = DashboardAuth.login(PIN).token;
   });
 
   let token;
@@ -115,6 +120,11 @@ describe('Dashboard Service Tests', () => {
     assert.equal(paged.page, 1);
   });
 
+  test('saveBudget rejects fractional or negative rupiah', () => {
+    assert.throws(() => DashboardService.saveBudget(token, { month: '2026-12', category_id: 'cat_food', planned_amount: 1500.5 }), /bilangan bulat/);
+    assert.throws(() => DashboardService.saveBudget(token, { month: '2026-12', category_id: 'cat_food', planned_amount: -1 }), /bilangan bulat/);
+  });
+
   test('saveBudget creates and updates budget', () => {
     const saved = DashboardService.saveBudget(token, { month: '2026-12', category_id: 'cat_food', planned_amount: 750000 });
     assert.equal(saved.planned_amount, 750000);
@@ -125,7 +135,7 @@ describe('Dashboard Service Tests', () => {
     const calls = [
       () => DashboardService.getDashboardSummary(undefined, { month: '2026-11' }),
       () => DashboardService.listTransactions('', {}),
-      () => DashboardService.updateTransaction('v1.9999999999.' + 'a'.repeat(64), { transaction_id: 't1' }),
+      () => DashboardService.updateTransaction('v2.9999999999.' + 'a'.repeat(64), { transaction_id: 't1' }),
       () => DashboardService.reverseTransaction('garbage', 't1', 'x'),
       () => DashboardService.listAccounts(null),
       () => DashboardService.listCategories({}),

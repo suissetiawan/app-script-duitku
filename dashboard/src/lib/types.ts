@@ -58,3 +58,47 @@ export interface TransactionPage {
 export interface AppInfo {
   env: 'production' | 'staging'
 }
+
+export type AccountType = 'bank' | 'cash' | 'credit_card' | 'ewallet' | 'investment' | 'other'
+
+export interface Account {
+  account_id: string
+  account_name: string
+  account_type: AccountType
+  institution?: string
+  aliases?: string
+  ai_notes?: string
+  is_active: boolean | string
+}
+
+export interface Category {
+  category_id: string
+  category_name: string
+  category_type: 'expense' | 'income'
+  keywords?: string
+  ai_notes?: string
+  is_active: boolean | string
+}
+
+export interface ConfigItem {
+  name: string
+  required: boolean
+  status: 'OK' | 'MISSING' | 'DEFAULT'
+  description: string
+}
+
+export interface Settings {
+  env: 'production' | 'staging'
+  accounts: Account[]
+  categories: Category[]
+  config: ConfigItem[]
+}
+
+export interface Budget {
+  budget_id: string
+  month: string
+  category_id: string
+  planned_amount: number
+}
+
+export const isActive = (v: boolean | string | undefined) => v === true || String(v).toUpperCase() === 'TRUE'

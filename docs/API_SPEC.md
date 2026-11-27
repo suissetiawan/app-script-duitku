@@ -125,7 +125,8 @@ Internal `doPost` action:
 
 Dashboard functions exposed through `google.script.run`:
 - `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
-- `dashboardLogin(password)` → `{ token, expires_at }`
+- `dashboardLogin(pin)` → `{ token, expires_at }`
+- `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`
 - `getTransaction(token, transactionId)`
@@ -139,14 +140,28 @@ Dashboard functions exposed through `google.script.run`:
 - `saveBudget(token, input)`
 - `getReport(token, period, filters)`
 
+Settings functions (`SettingsService.js`):
+- `getSettings(token)` → `{ env, accounts, categories, config: [{ name, required, status: OK|MISSING|DEFAULT, description }] }`. Secret values are never returned.
+- `saveAccount(token, input)` creates a stable ID when `account_id` is absent, otherwise updates that ID.
+  - Required: name and `account_type` ∈ bank, cash, credit_card, ewallet, investment, other.
+  - Name must be unique. Aliases must be unique among active accounts.
+  - Digit runs of 8 or more are rejected, so account and card numbers are never stored.
+- `saveCategory(token, input)`: `category_type` is immutable after creation, and the name is unique within its type.
+- `listBudgetSettings(token, month)`
+- `saveBudgetSetting(token, { month, category_id, planned_amount })`: integer rupiah ≥ 0, expense categories only.
+
+There is no delete; rows are deactivated (`is_active = false`). Writes take `LockService` and are recorded in `AuditLogs`.
+
 All functions must authenticate and authorize the owner on the server. Never trust a user ID supplied by the browser.
 
 Owner authentication (MVP, single owner): the Web App is deployed with access "Anyone" because the gateway must reach `doPost`, so the dashboard URL alone is not a credential.
-- `dashboardLogin` checks the password against Script Property `DASHBOARD_PASSWORD` (minimum 12 characters; missing or shorter disables login).
-- On success it returns a session token `v1.<expiry>.<HMAC-SHA256(expiry, DASHBOARD_PASSWORD)>` valid for 30 days.
+- `dashboardLogin` checks a 6-digit PIN against Script Property `DASHBOARD_PIN`. A missing PIN, or one that is all the same digit or sequential, disables login.
+- On success it returns a session token `v2.<expiry>.<HMAC-SHA256(expiry ‖ HMAC(pin, S), S)>` valid for 30 days.
+  - `S` is `DASHBOARD_SESSION_SECRET`, random and auto-created.
+  - The PIN is never the signing key, so a leaked token cannot be brute-forced offline.
 - Every other function takes the token as its first argument. An invalid, expired, or missing token fails with `UNAUTHORIZED`.
-- After 5 failed logins, login is locked for 15 minutes.
-- Changing `DASHBOARD_PASSWORD` revokes all sessions.
+- After 5 wrong PINs, login is locked for 15 minutes. After 15 wrong PINs within 6 hours, it is locked for 6 hours.
+- Changing `DASHBOARD_PIN` or deleting `DASHBOARD_SESSION_SECRET` revokes all sessions.
 
 ## 7. Use case contracts
 

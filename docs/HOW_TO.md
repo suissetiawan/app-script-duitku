@@ -106,7 +106,7 @@ Yang perlu Anda selesaikan:
    - `SPREADSHEET_ID` = ID Sheet staging
    - `GATEWAY_SHARED_SECRET` = nilai yang sama dengan secret Worker staging
    - `GEMINI_API_KEY`
-   - `DASHBOARD_PASSWORD` = password login dashboard staging (bedakan dengan production)
+   - `DASHBOARD_PIN` = PIN 6 digit untuk dashboard staging (bedakan dengan production)
 2. **Inisialisasi Sheet staging.** Di editor Apps Script staging, jalankan `setupDatabaseSchema`, lalu `checkConfig`. Saat Google meminta izin, klik **Select all** sebelum **Allow**. Kalau izin *"Connect to an external service"* tidak tercentang, bot tidak bisa memanggil Gemini.
 3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch** dan beri nama "Suis Finance (Staging)". **Sebelum** mengisi Request URL, isi dulu Signing Secret ke Worker staging. Tanpa secret ini, Worker menolak verifikasi Slack dengan HTTP 500:
 
@@ -165,7 +165,8 @@ Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di
 | `GEMINI_API_KEY` | ya | API key dari Google AI Studio |
 | `GATEWAY_SHARED_SECRET` | ya | String acak panjang. Harus sama dengan secret Worker di environment yang sama |
 | `SPREADSHEET_ID` | ya | Bagian URL Google Sheet di antara `/d/` dan `/edit` |
-| `DASHBOARD_PASSWORD` | ya (dashboard) | Password login dashboard, minimal 12 karakter. Buat dengan `openssl rand -base64 18` |
+| `DASHBOARD_PIN` | ya (dashboard) | PIN login dashboard, 6 digit. Tidak boleh angka sama semua atau berurutan. Setelah login, bisa diganti dari dashboard |
+| `DASHBOARD_SESSION_SECRET` | tidak | **Jangan diisi manual.** Dibuat otomatis saat login pertama. Hapus untuk mengeluarkan semua sesi |
 | `APP_ENV` | tidak | `staging` di project staging. Kosongkan di production |
 | `GEMINI_MODEL` | tidak | Model utama. Kalau kosong, dipakai `gemini-3.1-flash-lite` |
 
@@ -408,12 +409,15 @@ Link pendek ini hanya meneruskan (redirect) ke URL Web App Apps Script yang panj
 
 ### Login
 
-Web App harus bisa diakses *Anyone* supaya Worker bisa mengirim transaksi, jadi dashboard dilindungi password tersendiri:
+Web App harus bisa diakses *Anyone* supaya Worker bisa mengirim transaksi, jadi dashboard dilindungi PIN 6 digit:
 
-- **Password** diisi di Script Property `DASHBOARD_PASSWORD`, minimal 12 karakter. Kalau kosong atau terlalu pendek, login dinonaktifkan sama sekali.
-- **Sesi** berlaku 30 hari di browser yang sama. Klik **Keluar** di kanan atas untuk mengakhiri sesi.
-- **Pengaman tebakan password:** setelah 5 kali gagal, login dikunci 15 menit.
-- **Mengganti password** akan mengeluarkan **semua** sesi di semua perangkat. Pakai cara ini kalau HP hilang atau password bocor.
+- **PIN awal** diisi di Script Property `DASHBOARD_PIN`. PIN yang angkanya sama semua atau berurutan (`000000`, `123456`) ditolak. Kalau PIN kosong atau tidak valid, login dinonaktifkan.
+- **Mengganti PIN** bisa dari dashboard: **Pengaturan → Keamanan**. Anda harus memasukkan PIN lama. Setelah diganti, semua perangkat lain otomatis keluar. Pakai cara ini kalau HP hilang.
+- **Sesi** berlaku 30 hari di browser yang sama. Untuk keluar, buka menu profil (ikon orang) → **Keluar**.
+- **Pengaman tebakan PIN:**
+  - Setelah 5 kali salah, login dikunci 15 menit.
+  - Setelah 15 kali salah dalam 6 jam, login dikunci 6 jam.
+- **PIN tidak dipakai untuk menandatangani sesi.** Sesi ditandatangani dengan secret acak (`DASHBOARD_SESSION_SECRET`), jadi token yang bocor tidak bisa dipakai untuk menebak PIN.
 - **Pengecekan di server:** setiap permintaan data, edit, atau pembatalan dicek di server. Halaman tanpa login tidak berisi data apa pun.
 
 Bot chat tidak terpengaruh oleh login dashboard.
@@ -424,10 +428,35 @@ Pilih bulan lewat tombol ‹ › atau klik nama bulan untuk membuka pemilih bula
 
 Di HP, tabel transaksi tampil sebagai daftar. Untuk membatalkan transaksi, ketuk ⋯ lalu pilih **Batalkan transaksi**.
 
-Tampilan otomatis mengikuti mode terang atau gelap perangkat. Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
+Tema awalnya **Terang**. Ganti lewat menu profil atau **Pengaturan → Tampilan** (Terang, Gelap, Ikuti sistem). Pilihan tema disimpan di browser.
+
+Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
 
 - Transfer tidak dihitung sebagai pemasukan atau pengeluaran.
 - Transaksi yang dibatalkan (reversed) tidak dihitung.
+
+### Pengaturan
+
+Buka tab **Pengaturan**. Di HP, tab ini ada di baris kedua header.
+
+| Bagian | Isi |
+| --- | --- |
+| Rekening | Tambah atau ubah rekening, jenis, institusi, **alias**, catatan untuk AI, aktif/nonaktif |
+| Kategori | Tambah atau ubah kategori, **keyword**, catatan untuk AI, aktif/nonaktif. Jenis (pengeluaran/pemasukan) tidak bisa diubah setelah dibuat |
+| Anggaran | Rencana pengeluaran per kategori per bulan, dalam rupiah bulat |
+| Keamanan | Ganti PIN |
+| Tampilan | Terang, Gelap, atau Ikuti sistem |
+| Sistem | Environment dan status Script Properties (terisi, bawaan, atau kosong). Nilai rahasia tidak pernah ditampilkan |
+
+Perubahan di sini sama dengan mengedit Sheet langsung ([bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai)), ditambah pengecekan otomatis:
+
+- Nama dan alias rekening tidak boleh dipakai dua kali.
+- Deretan angka panjang ditolak, supaya nomor rekening atau kartu tidak tersimpan.
+- Anggaran harus berupa rupiah bulat dan hanya untuk kategori pengeluaran.
+
+Setiap perubahan dicatat di sheet `AuditLogs`. Rekening dan kategori tidak bisa dihapus, hanya dinonaktifkan, supaya transaksi lama tetap utuh.
+
+Secret seperti API key, `GATEWAY_SHARED_SECRET`, dan `SPREADSHEET_ID` sengaja **tidak** bisa diubah dari dashboard. Ubah di Apps Script → Project Settings.
 
 ---
 
@@ -438,7 +467,7 @@ Kode tampilan ada di folder `dashboard/`: React, Tailwind, dan komponen [shadcn/
 ```bash
 cd dashboard
 npm install                 # sekali saja
-npm run dev                 # buka http://localhost:5173/?demo, memakai data contoh
+npm run dev                 # buka http://localhost:5173/?demo (data contoh; PIN demo 480913)
 npm test                    # tes format uang/tanggal
 npm run build               # menghasilkan apps-script/src/Dashboard.html
 npx shadcn@latest add <nama-komponen>   # menambah komponen shadcn
@@ -531,9 +560,9 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Bot membalas *Apps Script membalas bukan JSON* | URL deployment salah atau akses bukan *Anyone* | Cek `APPS_SCRIPT_WEBAPP_URL` dan pengaturan Web App |
 | Bot membalas *Server terlalu lama merespons* | Gemini lambat atau kena kuota | Kirim ulang beberapa saat lagi |
 | Bot membalas *kuota gratis Gemini habis* | Batas free tier Gemini tercapai | Tunggu reset kuota, atau ganti `GEMINI_MODEL` |
-| Dashboard menampilkan *DASHBOARD_PASSWORD belum diisi* | Script Property kosong atau kurang dari 12 karakter | Isi `DASHBOARD_PASSWORD` di project environment itu |
-| Dashboard menampilkan *Terlalu banyak percobaan gagal* | 5 kali salah password | Tunggu 15 menit |
-| Dashboard terus meminta login | Sesi berakhir (30 hari), password diganti, atau browser memblokir penyimpanan situs | Login lagi. Di mode private/incognito, sesi tidak tersimpan setelah tab ditutup |
+| Dashboard menampilkan *DASHBOARD_PIN belum diisi / tidak valid* | Script Property kosong, bukan 6 digit, atau terlalu mudah | Isi `DASHBOARD_PIN` di project environment itu |
+| Dashboard menampilkan *Terlalu banyak PIN salah* | 5 kali salah (kunci 15 menit) atau 15 kali dalam 6 jam (kunci 6 jam) | Tunggu. Kalau lupa PIN, ganti `DASHBOARD_PIN` di Script Properties |
+| Dashboard terus meminta PIN | Sesi berakhir (30 hari), PIN diganti, atau browser memblokir penyimpanan situs | Masukkan PIN lagi. Di mode private/incognito, sesi tidak tersimpan setelah tab ditutup |
 | Bot salah memilih rekening atau kategori | Alias atau keyword kurang | Tambahkan sebutan Anda ke `aliases` (Accounts) atau `keywords` / `ai_notes` (Categories). Lihat [bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai) |
 | Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy:prod` (atau `deploy:staging`) |
 | Dashboard kosong padahal sheet berisi data | Kode lama sebelum perbaikan tanggal | Deploy ulang Apps Script |

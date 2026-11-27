@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/api'
+import { formatRupiah, toMonthKey } from '@/lib/format'
+import { isActive, type Category } from '@/lib/types'
+import { MonthPicker } from '../MonthPicker'
+import { SectionHeader } from './shared'
+
+const digits = (v: string) => v.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+const grouped = (v: string) => (v ? new Intl.NumberFormat('id-ID').format(Number(v)) : '')
+
+interface Props {
+  token: string
+  categories: Category[]
+  onError: (err: unknown, title: string) => void
+}
+
+export function BudgetsSettings({ token, categories, onError }: Props) {
+  const [month, setMonth] = useState(() => toMonthKey(new Date()))
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [saved, setSaved] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const expense = categories.filter(c => c.category_type === 'expense' && isActive(c.is_active))
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const rows = await api.budgets(token, month)
+      const map: Record<string, string> = {}
+      rows.forEach(b => { map[b.category_id] = String(b.planned_amount ?? '') })
+      setValues(map)
+      setSaved(map)
+    } catch (err) {
+      onError(err, 'Gagal memuat anggaran')
+    } finally {
+      setLoading(false)
+    }
+  }, [token, month, onError])
+
+  useEffect(() => { load() }, [load])
+
+  const dirty = expense.filter(c => (values[c.category_id] ?? '') !== (saved[c.category_id] ?? ''))
+  const total = expense.reduce((s, c) => s + (parseInt(values[c.category_id] || '0', 10) || 0), 0)
+
+  async function saveAll() {
+    setBusy(true)
+    try {
+      for (const c of dirty) {
+        await api.saveBudget(token, month, c.category_id, parseInt(values[c.category_id] || '0', 10) || 0)
+      }
+      toast.success('Anggaran disimpan')
+      await load()
+    } catch (err) {
+      onError(err, 'Gagal menyimpan anggaran')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <SectionHeader
+        title="Anggaran bulanan"
+        description="Rencana pengeluaran per kategori. Kosongkan atau isi 0 kalau tidak dianggarkan."
+        action={<MonthPicker value={month} onChange={setMonth} />}
+      />
+      <Card className="py-0">
+        {loading ? (
+          <div className="space-y-3 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
+        ) : expense.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">Belum ada kategori pengeluaran aktif.</p>
+        ) : (
+          <ul className="divide-y">
+            {expense.map(c => (
+              <li key={c.category_id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <label htmlFor={`bgt-${c.category_id}`} className="min-w-0 truncate text-sm">{c.category_name}</label>
+                <div className="relative w-40 shrink-0">
+                  <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-muted-foreground">Rp</span>
+                  <Input
+                    id={`bgt-${c.category_id}`}
+                    inputMode="numeric"
+                    className="pl-8 text-right tabular-nums"
+                    placeholder="0"
+                    value={grouped(values[c.category_id] ?? '')}
+                    onChange={e => setValues(v => ({ ...v, [c.category_id]: digits(e.target.value) }))}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground tabular-nums">Total {formatRupiah(total)}</p>
+        <Button onClick={saveAll} disabled={busy || dirty.length === 0}>
+          {busy ? 'Menyimpan…' : dirty.length ? `Simpan ${dirty.length} perubahan` : 'Tersimpan'}
+        </Button>
+      </div>
+    </div>
+  )
+}

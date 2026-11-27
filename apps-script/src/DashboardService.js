@@ -249,7 +249,11 @@ function saveBudget(token, input) {
   }
   const repos = _getRepos();
   if (!repos || !repos.Budgets) throw new Error('Budgets repository unavailable');
-  return repos.Budgets.saveBudget(input.month, input.category_id, Number(input.planned_amount));
+  const amount = Number(input.planned_amount);
+  if (!Number.isInteger(amount) || amount < 0) {
+    throw new Error('INVALID_SETTINGS: Anggaran harus bilangan bulat rupiah ≥ 0.');
+  }
+  return repos.Budgets.saveBudget(input.month, input.category_id, amount);
 }
 
 if (typeof module !== 'undefined' && module.exports) {

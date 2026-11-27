@@ -17,7 +17,12 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 - Perintah `deploy:staging` / `deploy:prod`, `rollback:*`, `versions:*`, `deployments:*`, dan `logs:*`. Staging tidak butuh tag; production tetap wajib tag.
 - Pengaman: deploy staging dibatalkan kalau konfigurasinya menunjuk ke project atau deployment production.
 
-- **Login dashboard.** Password disimpan di Script Property `DASHBOARD_PASSWORD`. Sesi berlaku 30 hari dan ada tombol Keluar. Login dikunci 15 menit setelah 5 kali gagal.
+- **Login dashboard dengan PIN 6 digit** (Script Property `DASHBOARD_PIN`). PIN bisa diganti dari dashboard.
+  - Sesi berlaku 30 hari dan ditandatangani dengan secret acak terpisah, bukan dengan PIN.
+  - Login dikunci 15 menit setelah 5 kali salah, dan 6 jam setelah 15 kali salah.
+  - PIN yang mudah ditebak (`000000`, `123456`) ditolak.
+- **Halaman Pengaturan di dashboard:** rekening (alias dan catatan AI), kategori (keyword dan catatan AI), anggaran bulanan, ganti PIN, tema, dan status konfigurasi. Semua dengan validasi di server dan catatan audit.
+- **Pilihan tema** Terang, Gelap, atau Ikuti sistem. Default Terang.
 - Link pendek `https://<worker>/dashboard` (juga `/`) yang mengarah ke dashboard.
 - Workers Logs (observability) aktif untuk production dan staging.
 - **Cara AI memilih rekening dan kategori bisa diatur dari Sheet.** Ada kolom baru `aliases` dan `ai_notes` di Accounts serta `ai_notes` di Categories. Kolom `keywords` yang sudah ada kini ikut dikirim ke AI. Menjalankan ulang `setupDatabaseSchema` menambah kolom baru tanpa mengubah data.
@@ -27,6 +32,10 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Di HP, tabel transaksi berubah menjadi daftar kartu.
   - Pemilih bulan, menu aksi, dialog konfirmasi pembatalan, dan notifikasi memakai komponen shadcn, bukan bawaan browser.
 - Skrip deploy Apps Script otomatis menjalankan tes dan build dashboard sebelum push.
+
+### Diperbaiki
+- Mengklik ikon profil membuat seluruh dashboard kosong. Penyebabnya label menu yang tidak berada di dalam grup, sehingga komponen Base UI melempar error. Sekarang juga ada *error boundary*, jadi satu komponen yang error tidak lagi mengosongkan seluruh halaman.
+- Anggaran dengan nominal pecahan atau negatif sekarang ditolak.
 
 ### Keamanan
 - Dashboard tidak lagi bisa disematkan di situs lain (`XFrameOptionsMode.DEFAULT`, sebelumnya `ALLOWALL`).
