@@ -88,7 +88,7 @@ export default function App() {
           notice={loginNotice}
           onLoggedIn={t => { session.set(t); setLoginNotice(null); setToken(t) }}
         />
-        <Toaster position="top-center" />
+        <Toaster position="top-center" theme={theme} />
       </>
     )
   }
@@ -133,7 +133,7 @@ export default function App() {
           </>
         )}
       </main>
-      <Toaster position="top-center" />
+      <Toaster position="top-center" theme={theme} />
     </div>
   )
 }
