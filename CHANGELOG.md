@@ -10,6 +10,8 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-11-28
+
 ### Ditambahkan
 - Environment **staging** yang terpisah penuh dari production: Google Sheet, project Apps Script, Web App, Worker (`suis-finance-gateway-staging`), dan Slack app sendiri.
 - Balasan bot di staging diawali `🧪 [STAGING]`. Dashboard staging menampilkan badge STAGING, diatur lewat Script Property `APP_ENV`.
