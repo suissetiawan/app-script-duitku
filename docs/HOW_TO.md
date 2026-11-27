@@ -405,7 +405,16 @@ Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
 
 ## 11. Troubleshooting
 
-Pastikan dulu Anda sedang menguji environment yang benar: balasan staging diawali `🧪 [STAGING]`. Lalu pantau log Worker sambil mengirim pesan ke bot:
+Pastikan dulu Anda sedang menguji environment yang benar: balasan staging diawali `🧪 [STAGING]`.
+
+**Lewat dashboard (riwayat tersimpan):** Cloudflare → Workers & Pages → pilih `suis-finance-gateway` atau `suis-finance-gateway-staging` → **Observability**.
+- Setiap request tampil beserta lognya, misalnya `[Slack] Reply posted` atau `Apps Script HTTP 200 in …ms`.
+- Klik **Live** untuk melihat event secara real-time.
+- Ketik di kotak pencarian untuk memfilter, misalnya `Reply failed` atau `Ignored`.
+
+Workers Logs aktif lewat blok `[observability]` di `wrangler.toml` dan berlaku setelah deploy berikutnya. Kuota paket gratisnya 200 ribu event per hari.
+
+**Lewat terminal (live saja):** pantau log Worker sambil mengirim pesan ke bot:
 
 ```bash
 cd gateway && npm run logs:prod      # atau logs:staging
