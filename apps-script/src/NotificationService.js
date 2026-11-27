@@ -63,7 +63,7 @@ class NotifyError extends Error {
   }
 }
 
-const _bool = (v) => v === true || String(v).toUpperCase() === 'TRUE';
+const _notifyBool = (v) => v === true || String(v).toUpperCase() === 'TRUE';
 const _int = (v) => {
   const n = Number(v);
   return Number.isInteger(n) ? n : 0;
@@ -106,10 +106,10 @@ const NotificationService = {
     const raw = repos.Settings ? repos.Settings.getMap() : {};
     const has = (k) => raw[k] !== undefined && raw[k] !== '';
     return {
-      report_enabled: has('report_enabled') ? _bool(raw.report_enabled) : NOTIFY_DEFAULTS.report_enabled,
+      report_enabled: has('report_enabled') ? _notifyBool(raw.report_enabled) : NOTIFY_DEFAULTS.report_enabled,
       report_time: has('report_time') ? raw.report_time : NOTIFY_DEFAULTS.report_time,
       report_day: raw.report_day === 'yesterday' ? 'yesterday' : 'today',
-      alerts_enabled: has('alerts_enabled') ? _bool(raw.alerts_enabled) : NOTIFY_DEFAULTS.alerts_enabled,
+      alerts_enabled: has('alerts_enabled') ? _notifyBool(raw.alerts_enabled) : NOTIFY_DEFAULTS.alerts_enabled,
       notify_channel: NOTIFY_CHANNELS.indexOf(raw.notify_channel) !== -1 ? raw.notify_channel : 'slack',
       notify_target: String(raw.notify_target || '').trim()
     };
@@ -129,10 +129,10 @@ const NotificationService = {
       throw new NotifyError('ID channel Slack tidak valid. Contoh: C0123ABCD (channel) atau U0123ABCD (DM).');
     }
     const settings = {
-      report_enabled: _bool(input.report_enabled),
+      report_enabled: _notifyBool(input.report_enabled),
       report_time: time,
       report_day: day,
-      alerts_enabled: _bool(input.alerts_enabled),
+      alerts_enabled: _notifyBool(input.alerts_enabled),
       notify_channel: channel,
       notify_target: target
     };
