@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import type { ConfigItem } from '@/lib/types'
-import { SectionHeader } from './shared'
+import { InfoTip, SectionHeader } from './shared'
 
 const STATUS: Record<ConfigItem['status'], { label: string; className: string }> = {
   OK: { label: 'Terisi', className: 'border-emerald-600/30 text-emerald-700 dark:text-emerald-400' },
@@ -23,10 +23,10 @@ export function SystemSettings({ env, config }: { env: string; config: ConfigIte
         </div>
         <ul className="divide-y border-t">
           {config.map(c => (
-            <li key={c.name} className="flex items-start justify-between gap-3 px-4 py-3">
-              <div className="min-w-0 space-y-0.5">
-                <p className="font-mono text-xs">{c.name}{!c.required && <span className="ml-1 font-sans text-muted-foreground">(opsional)</span>}</p>
-                <p className="text-xs text-muted-foreground">{c.description}</p>
+            <li key={c.name} className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <div className="flex min-w-0 items-center gap-1">
+                <p className="truncate font-mono text-xs">{c.name}{!c.required && <span className="ml-1 font-sans text-muted-foreground">(opsional)</span>}</p>
+                {c.description && <InfoTip label={c.name}>{c.description}</InfoTip>}
               </div>
               <Badge variant="outline" className={STATUS[c.status].className}>{STATUS[c.status].label}</Badge>
             </li>

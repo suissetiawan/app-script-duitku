@@ -1,13 +1,40 @@
 import type { ReactNode } from 'react'
+import { Info } from 'lucide-react'
 import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
-export function Field({ id, label, hint, children, className }: {
-  id: string; label: string; hint?: string; children: ReactNode; className?: string
+/**
+ * Info icon that reveals help text: hover/focus on desktop, tap on touch screens
+ * (a plain tooltip never opens on mobile).
+ */
+export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        delay={150}
+        aria-label={`Info: ${label}`}
+        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <Info className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent side="top" className="w-max max-w-64 p-2.5 text-xs leading-relaxed text-popover-foreground">
+        {children}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export function Field({ id, label, hint, tip, children, className }: {
+  id: string; label: string; hint?: string; tip?: string; children: ReactNode; className?: string
 }) {
   return (
     <div className={cn('grid gap-1.5', className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <div className="flex items-center gap-1">
+        <Label htmlFor={id}>{label}</Label>
+        {tip && <InfoTip label={label}>{tip}</InfoTip>}
+      </div>
       {children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>

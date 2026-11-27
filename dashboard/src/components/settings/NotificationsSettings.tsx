@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { api, humanMessage } from '@/lib/api'
 import { halfHourTimes } from '@/lib/format'
 import type { NotificationSettings, NotificationStatus } from '@/lib/types'
-import { Field, SectionHeader } from './shared'
+import { Field, InfoTip, SectionHeader } from './shared'
 
 const TIMES = halfHourTimes().map(t => ({ value: t, label: `${t} WIB` }))
 const PERIODS = [
@@ -32,13 +32,13 @@ interface Props {
 
 function ToggleRow({ title, description, checked, onChange }: { title: string; description: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center justify-between gap-4">
-      <span className="grid gap-0.5">
+    <div className="flex items-center justify-between gap-4">
+      <span className="flex items-center gap-1">
         <span className="text-sm font-medium">{title}</span>
-        <span className="text-xs text-muted-foreground">{description}</span>
+        <InfoTip label={title}>{description}</InfoTip>
       </span>
-      <Switch checked={checked} onCheckedChange={onChange} />
-    </label>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={title} />
+    </div>
   )
 }
 
@@ -105,7 +105,7 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
             onChange={v => set({ report_enabled: v })}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="report-time" label="Jam kirim" hint="Dikirim dalam ±15 menit dari jam ini.">
+            <Field id="report-time" label="Jam kirim" tip="Dikirim dalam ±15 menit dari jam ini.">
               <Select items={TIMES} value={draft.report_time} onValueChange={v => set({ report_time: String(v) })} disabled={!draft.report_enabled}>
                 <SelectTrigger id="report-time" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent className="max-h-72">
@@ -113,7 +113,7 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
                 </SelectContent>
               </Select>
             </Field>
-            <Field id="report-day" label="Isi laporan" hint="Pilih Kemarin kalau laporan dikirim pagi hari.">
+            <Field id="report-day" label="Isi laporan" tip="Pilih Kemarin kalau laporan dikirim pagi hari.">
               <Select items={PERIODS} value={draft.report_day} onValueChange={v => set({ report_day: v as 'today' | 'yesterday' })} disabled={!draft.report_enabled}>
                 <SelectTrigger id="report-day" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -146,7 +146,7 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
             <Field
               id="notify-target"
               label="ID channel Slack"
-              hint="Klik nama channel di Slack → ID ada di paling bawah (C…). Bot harus sudah diundang ke channel itu."
+              tip="Klik nama channel di Slack → ID ada di paling bawah (C…). Bot harus sudah diundang ke channel itu."
             >
               <Input
                 id="notify-target"
