@@ -1,4 +1,4 @@
-import type { Account, AppInfo, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
+import type { Account, AppInfo, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
@@ -45,6 +45,11 @@ export const mockApi = {
       { budget_id: 'b2', category_id: 'cat_transport', category_name: 'Transportation', planned_amount: 100000, actual_spending: 120000, remaining_amount: -20000, percentage_used: 120, is_over_budget: true }
     ]
   }),
+  getOverview: async (_t: string, filters: { month: string }): Promise<Overview> => {
+    const summary = await mockApi.getDashboardSummary()
+    const items = filters.month === '2026-11' ? txns.map(x => ({ ...x })) : []
+    return delay({ month: filters.month, summary: { ...summary, month: filters.month }, transactions: { items, total: items.length, truncated: false }, generated_at: new Date().toISOString() }, 600)
+  },
   listTransactions: (_t: string, filters: { type?: string }): Promise<TransactionPage> => {
     const items = filters.type ? txns.filter(t => t.type === filters.type) : txns
     return delay({ items, total: items.length, page: 1, pageSize: 200, totalPages: 1 })

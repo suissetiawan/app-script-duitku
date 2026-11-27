@@ -7,10 +7,13 @@
  * Resolves the finance spreadsheet. Web App executions have no "active" spreadsheet,
  * so the ID comes from Script Property SPREADSHEET_ID (never hardcoded in source).
  */
+let _cachedFinanceSpreadsheet = null; // per execution: openById is slow
+
 function getFinanceSpreadsheet() {
+  if (_cachedFinanceSpreadsheet) return _cachedFinanceSpreadsheet;
   const config = (typeof Config !== 'undefined') ? Config : require('./Config.js').Config;
   const id = config.get('SPREADSHEET_ID');
-  if (id) return SpreadsheetApp.openById(id);
+  if (id) return (_cachedFinanceSpreadsheet = SpreadsheetApp.openById(id));
   let ss = null;
   try {
     ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -42,6 +45,33 @@ function normalizeCellValue(header, value) {
   if (header === 'month') return fmt('yyyy-MM');
   return value.toISOString();
 }
+
+/**
+ * Version stamp for cached read models (e.g. the dashboard overview). Every write
+ * through a repository bumps it, so caches keyed by the version never serve stale
+ * data after a chat message, dashboard edit or settings change.
+ */
+const DataVersion = {
+  KEY: 'finance_data_version',
+  TTL_SECONDS: 6 * 60 * 60,
+  _cache() {
+    return (typeof CacheService !== 'undefined') ? CacheService.getScriptCache() : null;
+  },
+  get() {
+    const cache = DataVersion._cache();
+    if (!cache) return '0';
+    let v = cache.get(DataVersion.KEY);
+    if (!v) {
+      v = String(Date.now());
+      cache.put(DataVersion.KEY, v, DataVersion.TTL_SECONDS);
+    }
+    return v;
+  },
+  bump() {
+    const cache = DataVersion._cache();
+    if (cache) cache.put(DataVersion.KEY, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, DataVersion.TTL_SECONDS);
+  }
+};
 
 class BaseRepository {
   constructor(sheetName, options = {}) {
@@ -140,6 +170,7 @@ class BaseRepository {
       const nextRow = sheet.getLastRow ? sheet.getLastRow() + 1 : 2;
       sheet.getRange(nextRow, 1, 1, numCols).setValues([rowValues]);
     }
+    DataVersion.bump(); // after the write, so a concurrent reader can't cache pre-write data under the new version
     return entity;
   }
 
@@ -184,6 +215,7 @@ class BaseRepository {
     });
 
     rowRange.setValues([existing]);
+    DataVersion.bump();
   }
 }
 
@@ -494,6 +526,7 @@ const Repositories = {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeCellValue,
+    DataVersion,
     BaseRepository,
     TransactionRepository,
     AccountRepository,

@@ -426,7 +426,14 @@ Bot chat tidak terpengaruh oleh login dashboard.
 
 ### Isi dashboard
 
-Pilih bulan lewat tombol ‹ › atau klik nama bulan untuk membuka pemilih bulan. Ikon ↻ memuat ulang data.
+Pilih bulan lewat tombol ‹ › atau klik nama bulan untuk membuka pemilih bulan. Ikon ↻ memuat ulang data langsung dari Sheet.
+
+Dashboard memakai cache supaya cepat:
+
+- Bulan atau tab yang sudah pernah dibuka langsung tampil, lalu diperbarui diam-diam di latar belakang.
+- Filter jenis transaksi (Semua/Keluar/Masuk/Transfer) bekerja tanpa memuat ulang.
+- Transaksi baru dari chat, pembatalan, dan perubahan di Pengaturan langsung terlihat pada pemuatan berikutnya.
+- Kalau Anda mengubah Google Sheet secara manual, perubahan muncul paling lambat 5 menit kemudian. Klik ↻ untuk melihatnya langsung.
 
 Di HP, tabel transaksi tampil sebagai daftar. Untuk membatalkan transaksi, ketuk ⋯ lalu pilih **Batalkan transaksi**.
 

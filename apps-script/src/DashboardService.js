@@ -71,25 +71,29 @@ function getAppInfo() {
  */
 function getDashboardSummary(token, filters = {}) {
   _verifyOwnerAuthorization(token);
-  const txMod = _dashGetTxService();
-  const txService = typeof txMod === 'function' ? new txMod() : txMod;
-  const repos = _getRepos();
+  return _buildSummary(_getRepos(), filters);
+}
 
+/**
+ * Summary for one month. `pre` lets getOverview pass rows it already read so each
+ * sheet is read once per request.
+ */
+function _buildSummary(repos, filters = {}, pre = {}) {
   const utils = _dashGetUtils();
   const currentMonth = filters.month || (utils ? utils.Dates.toMonthString(new Date()) : '2026-11');
   const fromDate = filters.from_date || `${currentMonth}-01`;
   const toDate = filters.to_date || `${currentMonth}-31`;
 
   // Fetch all transactions in range
-  const allTxns = repos && repos.Transactions ? repos.Transactions.list({ from_date: fromDate, to_date: toDate }) : [];
+  const allTxns = pre.transactions || (repos && repos.Transactions ? repos.Transactions.list({ from_date: fromDate, to_date: toDate }) : []);
 
   // Summary calculation
   const calcMod = _dashGetCalcMod();
   const summary = calcMod ? calcMod.calculateSummary(allTxns) : { total_income: 0, total_expense: 0, net_cash_flow: 0, savings_rate: 0, expense_by_category: {} };
 
   // Categories & Accounts Lookup Maps
-  const categories = repos && repos.Categories ? repos.Categories.listAll() : [];
-  const accounts = repos && repos.Accounts ? repos.Accounts.listAll() : [];
+  const categories = pre.categories || (repos && repos.Categories ? repos.Categories.listAll() : []);
+  const accounts = pre.accounts || (repos && repos.Accounts ? repos.Accounts.listAll() : []);
   const catMap = {};
   categories.forEach(c => { catMap[c.category_id] = c.category_name; });
   const accMap = {};
@@ -186,6 +190,112 @@ function listTransactions(token, filters = {}, pagination = { page: 1, pageSize:
   };
 }
 
+const OVERVIEW_CACHE_TTL_SECONDS = 5 * 60; // also bounds staleness after manual edits in Sheets
+const OVERVIEW_CACHE_CHUNK = 30 * 1024;     // chars; CacheService caps values at 100 KB and UTF-8 can use 3 bytes/char
+const OVERVIEW_CACHE_MAX_CHUNKS = 60;
+const OVERVIEW_MAX_TRANSACTIONS = 1000;
+
+/**
+ * Server-side cache for the overview payload. Lives in the script cache (never in
+ * the browser), keyed by the data version so any repository write invalidates it.
+ */
+const OverviewCache = {
+  cache: undefined, // tests inject a fake; null disables caching
+
+  _store() {
+    if (OverviewCache.cache !== undefined) return OverviewCache.cache;
+    return (typeof CacheService !== 'undefined') ? CacheService.getScriptCache() : null;
+  },
+
+  get(key) {
+    const store = OverviewCache._store();
+    if (!store) return null;
+    try {
+      const n = parseInt(store.get(`${key}:n`) || '0', 10);
+      if (!n) return null;
+      const keys = Array.from({ length: n }, (_, i) => `${key}:${i}`);
+      const parts = store.getAll(keys);
+      if (keys.some(k => typeof parts[k] !== 'string')) return null;
+      return JSON.parse(keys.map(k => parts[k]).join(''));
+    } catch (e) {
+      return null; // a corrupt or evicted entry is just a miss
+    }
+  },
+
+  put(key, value) {
+    const store = OverviewCache._store();
+    if (!store) return;
+    try {
+      const json = JSON.stringify(value);
+      const n = Math.ceil(json.length / OVERVIEW_CACHE_CHUNK) || 1;
+      if (n > OVERVIEW_CACHE_MAX_CHUNKS) return;
+      const entries = {};
+      for (let i = 0; i < n; i++) entries[`${key}:${i}`] = json.slice(i * OVERVIEW_CACHE_CHUNK, (i + 1) * OVERVIEW_CACHE_CHUNK);
+      store.putAll(entries, OVERVIEW_CACHE_TTL_SECONDS);
+      store.put(`${key}:n`, String(n), OVERVIEW_CACHE_TTL_SECONDS); // written last: readers only see complete entries
+    } catch (e) {
+      // caching is best effort
+    }
+  }
+};
+
+function _dataVersion() {
+  const mod = _dashGetRepoMod();
+  const dv = mod && mod.DataVersion ? mod.DataVersion : (typeof DataVersion !== 'undefined' ? DataVersion : null);
+  return dv ? dv.get() : '0';
+}
+
+/**
+ * One round trip for the overview page: month summary plus that month's
+ * transactions (newest first, all types; the browser filters by type).
+ * filters: { month: 'YYYY-MM', fresh?: boolean } — fresh skips the cache.
+ */
+function getOverview(token, filters = {}) {
+  _verifyOwnerAuthorization(token);
+  const utils = _dashGetUtils();
+  const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) ? filters.month : (utils ? utils.Dates.toMonthString(new Date()) : '');
+  const key = `overview:v1:${month}:${_dataVersion()}`;
+
+  if (!filters.fresh) {
+    const hit = OverviewCache.get(key);
+    if (hit) return Object.assign(hit, { cached: true });
+  }
+
+  const repos = _getRepos();
+  const fromDate = `${month}-01`;
+  const toDate = `${month}-31`;
+  const transactions = repos && repos.Transactions ? repos.Transactions.list({ from_date: fromDate, to_date: toDate }) : [];
+  const categories = repos && repos.Categories ? repos.Categories.listAll() : [];
+  const accounts = repos && repos.Accounts ? repos.Accounts.listAll() : [];
+
+  const summary = _buildSummary(repos, { month }, { transactions, categories, accounts });
+
+  const catMap = {};
+  categories.forEach(c => { catMap[c.category_id] = c.category_name; });
+  const accMap = {};
+  accounts.forEach(a => { accMap[a.account_id] = a.account_name; });
+  const sorted = [...transactions]
+    .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : (b.created_at || '').localeCompare(a.created_at || '')));
+  const items = sorted.slice(0, OVERVIEW_MAX_TRANSACTIONS).map(t => {
+    const row = Object.assign({}, t, {
+      category_name: catMap[t.category_id] || t.category_id,
+      account_name: accMap[t.account_id] || t.account_id,
+      to_account_name: accMap[t.to_account_id] || t.to_account_id
+    });
+    delete row._rowNumber;
+    return row;
+  });
+
+  const result = {
+    month,
+    summary,
+    transactions: { items, total: transactions.length, truncated: transactions.length > items.length },
+    generated_at: new Date().toISOString()
+  };
+  OverviewCache.put(key, result);
+  return Object.assign({}, result, { cached: false });
+}
+
 /**
  * Update transaction from Dashboard
  */
@@ -262,6 +372,8 @@ if (typeof module !== 'undefined' && module.exports) {
     doGet,
     getAppInfo,
     getDashboardSummary,
+    getOverview,
+    OverviewCache,
     listTransactions,
     updateTransaction,
     reverseTransaction,

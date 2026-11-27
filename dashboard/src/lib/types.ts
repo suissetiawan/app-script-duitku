@@ -47,6 +47,15 @@ export interface DashboardSummary {
   budget_progress: BudgetProgress[]
 }
 
+/** One round trip for the overview page (getOverview on the server). */
+export interface Overview {
+  month: string
+  summary: DashboardSummary
+  transactions: { items: Transaction[]; total: number; truncated: boolean }
+  generated_at: string
+  cached?: boolean
+}
+
 export interface TransactionPage {
   items: Transaction[]
   total: number

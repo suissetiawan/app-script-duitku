@@ -1,4 +1,4 @@
-import type { Account, AppInfo, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
+import type { Account, AppInfo, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
 import { mockApi } from './mock'
 
 /**
@@ -67,6 +67,8 @@ export const api = {
   sendTestReport: (token: string) => call<{ sent: boolean; date: string }>('sendTestReport', token),
   saveBudget: (token: string, month: string, categoryId: string, amount: number) =>
     call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount }),
+  overview: (token: string, month: string, fresh = false) =>
+    call<Overview>('getOverview', token, { month, fresh }),
   summary: (token: string, month: string) => call<DashboardSummary>('getDashboardSummary', token, { month }),
   transactions: (token: string, month: string, type?: string) =>
     call<TransactionPage>('listTransactions', token, {

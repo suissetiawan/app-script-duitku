@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
@@ -10,7 +10,7 @@ import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard
 import { api, AuthError, humanMessage, isAppsScript, session } from '@/lib/api'
 import { toMonthKey } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
-import type { AppInfo, DashboardSummary, Transaction } from '@/lib/types'
+import type { AppInfo, Overview, Transaction } from '@/lib/types'
 
 export default function App() {
   const [env, setEnv] = useState<AppInfo['env']>('production')
@@ -22,10 +22,13 @@ export default function App() {
   const { theme, setTheme } = useTheme()
   const [month, setMonth] = useState(() => toMonthKey(new Date()))
   const [filter, setFilter] = useState<TypeFilter>('all')
-  const [summary, setSummary] = useState<DashboardSummary>()
-  const [items, setItems] = useState<Transaction[]>()
-  const [loadingSummary, setLoadingSummary] = useState(false)
-  const [loadingItems, setLoadingItems] = useState(false)
+  const [overview, setOverview] = useState<Overview>()
+  const [loading, setLoading] = useState(false)
+  // In-memory only (never localStorage): month → last overview. Lets month/tab
+  // switches render instantly while a fresh copy loads in the background.
+  const cacheRef = useRef(new Map<string, Overview>())
+  const monthRef = useRef(month)
+  useEffect(() => { monthRef.current = month }, [month])
 
   useEffect(() => {
     api.appInfo().then(info => {
@@ -37,8 +40,8 @@ export default function App() {
   const logout = useCallback((notice: string | null = null) => {
     session.clear()
     setToken(null)
-    setSummary(undefined)
-    setItems(undefined)
+    setOverview(undefined)
+    cacheRef.current.clear()
     setLoginNotice(notice)
   }, [])
 
@@ -47,33 +50,37 @@ export default function App() {
     else toast.error(prefix, { description: humanMessage(err) })
   }, [logout])
 
-  const loadSummary = useCallback(async () => {
+  /** Stale-while-revalidate: show the cached month at once, then refresh it. */
+  const loadOverview = useCallback(async (fresh = false) => {
     if (!token) return
-    setLoadingSummary(true)
-    try { setSummary(await api.summary(token, month)) }
-    catch (err) { handleError(err, 'Gagal memuat ringkasan') }
-    finally { setLoadingSummary(false) }
+    const target = month
+    setOverview(cacheRef.current.get(target)) // undefined → skeleton, never another month's numbers
+    setLoading(true)
+    try {
+      const data = await api.overview(token, target, fresh)
+      cacheRef.current.set(target, data)
+      if (monthRef.current === target) setOverview(data)
+    } catch (err) {
+      handleError(err, 'Gagal memuat data')
+    } finally {
+      if (monthRef.current === target) setLoading(false)
+    }
   }, [token, month, handleError])
 
-  const loadItems = useCallback(async () => {
-    if (!token) return
-    setLoadingItems(true)
-    try {
-      const page = await api.transactions(token, month, filter === 'all' ? undefined : filter)
-      setItems(page.items)
-    } catch (err) { handleError(err, 'Gagal memuat transaksi') }
-    finally { setLoadingItems(false) }
-  }, [token, month, filter, handleError])
+  useEffect(() => { if (view === 'overview') loadOverview() }, [loadOverview, view])
 
-  useEffect(() => { if (view === 'overview') loadSummary() }, [loadSummary, view])
-  useEffect(() => { if (view === 'overview') loadItems() }, [loadItems, view])
+  const summary = overview?.summary
+  const items = useMemo(() => {
+    const all = overview?.transactions.items
+    return all && filter !== 'all' ? all.filter(t => t.type === filter) : all
+  }, [overview, filter])
 
   async function reverse(t: Transaction, reason: string) {
     if (!token) return
     try {
       await api.reverse(token, t.transaction_id, reason)
       toast.success('Transaksi dibatalkan')
-      await Promise.all([loadSummary(), loadItems()])
+      await loadOverview()
     } catch (err) {
       handleError(err, 'Gagal membatalkan transaksi')
     }
@@ -103,8 +110,8 @@ export default function App() {
         onThemeChange={setTheme}
         month={month}
         onMonthChange={setMonth}
-        onRefresh={() => { loadSummary(); loadItems() }}
-        refreshing={loadingSummary || loadingItems}
+        onRefresh={() => loadOverview(true)}
+        refreshing={loading}
         onLogout={() => logout('Anda sudah keluar.')}
       />
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6">
@@ -118,14 +125,14 @@ export default function App() {
           />
         ) : (
           <>
-            <KpiCards summary={summary?.summary} loading={loadingSummary && !summary} />
+            <KpiCards summary={summary?.summary} loading={loading && !summary} />
             <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
-              <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loadingSummary && !summary} />
-              <BudgetCard data={summary?.budget_progress} loading={loadingSummary && !summary} />
+              <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loading && !summary} />
+              <BudgetCard data={summary?.budget_progress} loading={loading && !summary} />
             </div>
             <TransactionsCard
               items={items}
-              loading={loadingItems && !items}
+              loading={loading && !items}
               filter={filter}
               onFilterChange={setFilter}
               onReverse={reverse}

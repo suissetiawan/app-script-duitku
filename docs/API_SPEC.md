@@ -139,6 +139,7 @@ Dashboard functions exposed through `google.script.run`:
 - `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
 - `dashboardLogin(pin)` → `{ token, expires_at }`
 - `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)
+- `getOverview(token, { month, fresh? })` → `{ month, summary, transactions: { items, total, truncated }, generated_at, cached }` (the overview page's only data call; see below)
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`
 - `getTransaction(token, transactionId)`
@@ -231,6 +232,18 @@ Input filters:
 - `page_size`
 
 Output: items, total count (if efficiently available), page metadata.
+
+### getOverview
+One round trip for the overview page, so Apps Script starts once and each sheet is read once.
+
+Input: `month` (`YYYY-MM`, invalid values fall back to the current month) and optional `fresh: true` to skip the cache (the ↻ button).
+Output: `summary` (same shape and rules as `getDashboardSummary`) plus that month's transactions of all types, newest first, at most 1000 (`truncated: true` when more exist). The browser filters by type locally.
+
+Caching:
+- The result is cached server-side in the Apps Script script cache (`CacheService`), never in the browser's storage, for 5 minutes.
+- The cache key includes a data version that every repository write (`appendRow` / `updateRow`) bumps, so chat messages, reversals, and settings changes show up on the next load.
+- Edits made by hand in Google Sheets do not bump the version; they appear after at most 5 minutes, or immediately with ↻.
+- Payloads are stored in ≤30K-character chunks to stay under the 100 KB per-value limit. A missing chunk is a cache miss.
 
 ### getDashboardSummary
 Input: selected month or date range.  

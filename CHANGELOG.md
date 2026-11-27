@@ -36,8 +36,17 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Di HP, tabel transaksi berubah menjadi daftar kartu.
   - Pemilih bulan, menu aksi, dialog konfirmasi pembatalan, dan notifikasi memakai komponen shadcn, bukan bawaan browser.
 - Skrip deploy Apps Script otomatis menjalankan tes dan build dashboard sebelum push.
+- **Dashboard lebih cepat.**
+  - Halaman Ringkasan kini cukup satu panggilan ke server (`getOverview`), bukan dua.
+  - Hasilnya di-cache di server selama 5 menit dan otomatis kedaluwarsa setiap ada data yang ditulis.
+  - Di browser, bulan dan tab yang sudah dibuka langsung tampil dari memori, dan filter jenis transaksi tidak memuat ulang data.
+  - Spreadsheet hanya dibuka sekali per panggilan.
+- Keterangan field di Pengaturan → Notifikasi dan Sistem dipindah ke ikon info (ⓘ). Muncul saat kursor diarahkan di desktop, atau saat diketuk di HP.
 
 ### Diperbaiki
+- Apps Script gagal dimuat (`Identifier '_bool' has already been declared`) karena dua file mendeklarasikan fungsi global yang sama. Sekarang ada tes yang mengompilasi semua file dalam satu scope global seperti Apps Script.
+- Teks deskripsi notifikasi (toast) tidak terbaca saat Mac memakai mode gelap tetapi dashboard bertema terang.
+- Saat pindah bulan, angka bulan sebelumnya sempat tampil sampai data baru selesai dimuat. Sekarang yang tampil skeleton.
 - Mengklik ikon profil membuat seluruh dashboard kosong. Penyebabnya label menu yang tidak berada di dalam grup, sehingga komponen Base UI melempar error. Sekarang juga ada *error boundary*, jadi satu komponen yang error tidak lagi mengosongkan seluruh halaman.
 - Anggaran dengan nominal pecahan atau negatif sekarang ditolak.
 - HMAC di Apps Script sekarang eksplisit memakai UTF-8, sama dengan Worker, sehingga pesan berisi emoji atau karakter non-ASCII terverifikasi dengan benar.
