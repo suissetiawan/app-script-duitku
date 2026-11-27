@@ -53,6 +53,19 @@ const gateway = {
       });
     }
 
+    // Short link to the dashboard. The dashboard lives on the Apps Script Web App
+    // (same URL the gateway posts to) and has its own login, so this is only a redirect.
+    if ((url.pathname === '/' || url.pathname === '/dashboard') && request.method === 'GET') {
+      const target = (env.APPS_SCRIPT_WEBAPP_URL || '').trim();
+      if (!target) {
+        return new Response('Dashboard belum dikonfigurasi', { status: 503 });
+      }
+      return new Response(null, {
+        status: 302,
+        headers: { Location: target, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }
+      });
+    }
+
     // 2. Slack Webhook
     if (url.pathname === '/webhooks/slack/events' && request.method === 'POST') {
       const rawBody = await request.text();

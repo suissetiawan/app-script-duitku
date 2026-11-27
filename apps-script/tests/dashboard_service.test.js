@@ -1,6 +1,17 @@
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const DashboardService = require('../src/DashboardService.js');
+const { DashboardAuth } = require('../src/DashboardAuth.js');
+const AuthSecurity = require('../src/AuthSecurity.js');
+
+const PASSWORD = 'synthetic-owner-pass-123';
+function useAuthDeps() {
+  DashboardAuth.deps = {
+    config: { get: (name) => (name === 'DASHBOARD_PASSWORD' ? PASSWORD : null) },
+    auth: AuthSecurity,
+    cache: null
+  };
+}
 
 describe('Dashboard Service Tests', () => {
   let mockRepos;
@@ -74,10 +85,14 @@ describe('Dashboard Service Tests', () => {
     };
 
     DashboardService.setRepositories(mockRepos);
+    useAuthDeps();
+    token = DashboardAuth.login(PASSWORD).token;
   });
 
+  let token;
+
   test('getDashboardSummary calculates accurate KPIs excluding transfers and reversed', () => {
-    const summaryData = DashboardService.getDashboardSummary({ month: '2026-11' });
+    const summaryData = DashboardService.getDashboardSummary(token, { month: '2026-11' });
     const s = summaryData.summary;
 
     assert.equal(s.total_income, 10000000);
@@ -94,15 +109,30 @@ describe('Dashboard Service Tests', () => {
   });
 
   test('listTransactions supports type filtering and pagination', () => {
-    const paged = DashboardService.listTransactions({ type: 'expense' }, { page: 1, pageSize: 10 });
+    const paged = DashboardService.listTransactions(token, { type: 'expense' }, { page: 1, pageSize: 10 });
     assert.equal(paged.items.length, 2); // t1 and t2
     assert.equal(paged.total, 2);
     assert.equal(paged.page, 1);
   });
 
   test('saveBudget creates and updates budget', () => {
-    const saved = DashboardService.saveBudget({ month: '2026-12', category_id: 'cat_food', planned_amount: 750000 });
+    const saved = DashboardService.saveBudget(token, { month: '2026-12', category_id: 'cat_food', planned_amount: 750000 });
     assert.equal(saved.planned_amount, 750000);
     assert.equal(saved.month, '2026-12');
   });
+
+  test('every data and edit function rejects calls without a valid session', () => {
+    const calls = [
+      () => DashboardService.getDashboardSummary(undefined, { month: '2026-11' }),
+      () => DashboardService.listTransactions('', {}),
+      () => DashboardService.updateTransaction('v1.9999999999.' + 'a'.repeat(64), { transaction_id: 't1' }),
+      () => DashboardService.reverseTransaction('garbage', 't1', 'x'),
+      () => DashboardService.listAccounts(null),
+      () => DashboardService.listCategories({}),
+      () => DashboardService.listBudgets('nope', '2026-11'),
+      () => DashboardService.saveBudget(undefined, { month: '2026-12', category_id: 'cat_food', planned_amount: 1 })
+    ];
+    calls.forEach(fn => assert.throws(fn, /UNAUTHORIZED/));
+  });
 });
+

@@ -124,20 +124,28 @@ Internal `doPost` action:
 - `processEvent`
 
 Dashboard functions exposed through `google.script.run`:
-- `getDashboardSummary(filters)`
-- `listTransactions(filters, pagination)`
-- `getTransaction(transactionId)`
-- `updateTransaction(input)`
-- `reverseTransaction(transactionId, reason)`
-- `listAccounts()`
-- `saveAccount(input)`
-- `listCategories()`
-- `saveCategory(input)`
-- `listBudgets(month)`
-- `saveBudget(input)`
-- `getReport(period, filters)`
+- `dashboardLogin(password)` → `{ token, expires_at }`
+- `getDashboardSummary(token, filters)`
+- `listTransactions(token, filters, pagination)`
+- `getTransaction(token, transactionId)`
+- `updateTransaction(token, input)`
+- `reverseTransaction(token, transactionId, reason)`
+- `listAccounts(token)`
+- `saveAccount(token, input)`
+- `listCategories(token)`
+- `saveCategory(token, input)`
+- `listBudgets(token, month)`
+- `saveBudget(token, input)`
+- `getReport(token, period, filters)`
 
 All functions must authenticate and authorize the owner on the server. Never trust a user ID supplied by the browser.
+
+Owner authentication (MVP, single owner): the Web App is deployed with access "Anyone" because the gateway must reach `doPost`, so the dashboard URL alone is not a credential.
+- `dashboardLogin` checks the password against Script Property `DASHBOARD_PASSWORD` (minimum 12 characters; missing or shorter disables login).
+- On success it returns a session token `v1.<expiry>.<HMAC-SHA256(expiry, DASHBOARD_PASSWORD)>` valid for 30 days.
+- Every other function takes the token as its first argument. An invalid, expired, or missing token fails with `UNAUTHORIZED`.
+- After 5 failed logins, login is locked for 15 minutes.
+- Changing `DASHBOARD_PASSWORD` revokes all sessions.
 
 ## 7. Use case contracts
 

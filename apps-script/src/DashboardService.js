@@ -33,40 +33,19 @@ function _getRepos() {
 }
 
 /**
- * Validates that the active caller is authorized to view financial data.
+ * Every data/edit function requires a valid dashboard session token (see DashboardAuth.js).
+ * The Web App is public ("Anyone") because the Worker posts chat events to it, so the
+ * page itself is only a shell; data never leaves the server without a token.
  */
-function _verifyOwnerAuthorization() {
-  if (typeof Session === 'undefined' || !Session.getActiveUser) {
-    return true; // Local / test environment
-  }
-  const userEmail = Session.getActiveUser().getEmail();
-  const effectiveUserEmail = Session.getEffectiveUser().getEmail();
-
-  // If user is accessing their own deployment
-  if (userEmail && effectiveUserEmail && userEmail === effectiveUserEmail) {
-    return true;
-  }
-
-  // Check spreadsheet owner
-  if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.getActiveSpreadsheet) {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (ss && ss.getOwner) {
-      const owner = ss.getOwner();
-      if (owner && owner.getEmail && owner.getEmail() === userEmail) {
-        return true;
-      }
-    }
-  }
-
-  // If running in development without restricted domains, allow owner session
-  return true;
+function _verifyOwnerAuthorization(token) {
+  const mod = (typeof DashboardAuth !== 'undefined') ? DashboardAuth : require('./DashboardAuth.js').DashboardAuth;
+  return mod.verify(token);
 }
 
 /**
  * HTTP GET entrypoint for Apps Script Web App
  */
 function doGet(e) {
-  _verifyOwnerAuthorization();
   const template = HtmlService.createTemplateFromFile('Dashboard');
   const config = (typeof Config !== 'undefined') ? Config : require('./Config.js').Config;
   template.appEnv = config.appEnv();
@@ -81,8 +60,8 @@ function doGet(e) {
 /**
  * Returns summary KPI data, category breakdown, budget progress, and recent transactions.
  */
-function getDashboardSummary(filters = {}) {
-  _verifyOwnerAuthorization();
+function getDashboardSummary(token, filters = {}) {
+  _verifyOwnerAuthorization(token);
   const txMod = _dashGetTxService();
   const txService = typeof txMod === 'function' ? new txMod() : txMod;
   const repos = _getRepos();
@@ -164,8 +143,8 @@ function getDashboardSummary(filters = {}) {
 /**
  * Filtered transaction list with pagination support
  */
-function listTransactions(filters = {}, pagination = { page: 1, pageSize: 25 }) {
-  _verifyOwnerAuthorization();
+function listTransactions(token, filters = {}, pagination = { page: 1, pageSize: 25 }) {
+  _verifyOwnerAuthorization(token);
   const repos = _getRepos();
   const categories = repos && repos.Categories ? repos.Categories.listAll() : [];
   const accounts = repos && repos.Accounts ? repos.Accounts.listAll() : [];
@@ -201,8 +180,8 @@ function listTransactions(filters = {}, pagination = { page: 1, pageSize: 25 }) 
 /**
  * Update transaction from Dashboard
  */
-function updateTransaction(input) {
-  _verifyOwnerAuthorization();
+function updateTransaction(token, input) {
+  _verifyOwnerAuthorization(token);
   if (!input || !input.transaction_id) {
     throw new Error('Transaction ID is required for update.');
   }
@@ -214,8 +193,8 @@ function updateTransaction(input) {
 /**
  * Reverse transaction from Dashboard with audit log
  */
-function reverseTransaction(transactionId, reason = 'Dibatalkan melalui Web Dashboard') {
-  _verifyOwnerAuthorization();
+function reverseTransaction(token, transactionId, reason = 'Dibatalkan melalui Web Dashboard') {
+  _verifyOwnerAuthorization(token);
   if (!transactionId) {
     throw new Error('Transaction ID is required for reversal.');
   }
@@ -227,8 +206,8 @@ function reverseTransaction(transactionId, reason = 'Dibatalkan melalui Web Dash
 /**
  * List active accounts
  */
-function listAccounts() {
-  _verifyOwnerAuthorization();
+function listAccounts(token) {
+  _verifyOwnerAuthorization(token);
   const repos = _getRepos();
   return repos && repos.Accounts ? repos.Accounts.listActive() : [];
 }
@@ -236,8 +215,8 @@ function listAccounts() {
 /**
  * List active categories
  */
-function listCategories() {
-  _verifyOwnerAuthorization();
+function listCategories(token) {
+  _verifyOwnerAuthorization(token);
   const repos = _getRepos();
   return repos && repos.Categories ? repos.Categories.listActive() : [];
 }
@@ -245,8 +224,8 @@ function listCategories() {
 /**
  * List budgets by month
  */
-function listBudgets(month) {
-  _verifyOwnerAuthorization();
+function listBudgets(token, month) {
+  _verifyOwnerAuthorization(token);
   const repos = _getRepos();
   return repos && repos.Budgets ? repos.Budgets.listByMonth(month) : [];
 }
@@ -254,8 +233,8 @@ function listBudgets(month) {
 /**
  * Save / update monthly budget
  */
-function saveBudget(input) {
-  _verifyOwnerAuthorization();
+function saveBudget(token, input) {
+  _verifyOwnerAuthorization(token);
   if (!input || !input.month || !input.category_id || input.planned_amount === undefined) {
     throw new Error('month, category_id, and planned_amount are required');
   }

@@ -17,7 +17,16 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 - Perintah `deploy:staging` / `deploy:prod`, `rollback:*`, `versions:*`, `deployments:*`, dan `logs:*`. Staging tidak butuh tag; production tetap wajib tag.
 - Pengaman: deploy staging dibatalkan kalau konfigurasinya menunjuk ke project atau deployment production.
 
+- **Login dashboard.** Password disimpan di Script Property `DASHBOARD_PASSWORD`. Sesi berlaku 30 hari dan ada tombol Keluar. Login dikunci 15 menit setelah 5 kali gagal.
+- Link pendek `https://<worker>/dashboard` (juga `/`) yang mengarah ke dashboard.
+- Workers Logs (observability) aktif untuk production dan staging.
+
+### Keamanan
+- Dashboard sebelumnya bisa dibuka dan diubah oleh siapa pun yang tahu URL Web App, karena pengecekan owner selalu mengizinkan. Sekarang semua fungsi data, edit, dan pembatalan wajib memakai token sesi yang dicek di server.
+- Data di tabel dashboard sekarang di-*escape*, sehingga teks dari chat tidak bisa menyisipkan HTML atau script (XSS).
+
 ### Diubah
+- Fungsi dashboard yang dipanggil lewat `google.script.run` sekarang menerima token sesi sebagai argumen pertama.
 - `npm run deploy` dan `npm run rollback` diganti menjadi versi per environment (`:staging` / `:prod`).
 - Konfigurasi clasp sekarang memakai `apps-script/.clasp.json` (production) dan `apps-script/.clasp.staging.json` (staging). File `apps-script/src/.clasp.json` tidak dipakai lagi.
 

@@ -43,9 +43,32 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Refresh</span>
         </button>
+        <button onclick="logout()" id="logoutBtn" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-900 rounded-lg px-2 py-1.5 transition" title="Keluar dari dashboard">Keluar</button>
       </div>
     </div>
   </header>
+
+  <!-- Login overlay: shown until the server accepts a session token -->
+  <div id="loginOverlay" class="hidden fixed inset-0 z-40 bg-slate-50 flex items-center justify-center px-4">
+    <form id="loginForm" class="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4" autocomplete="on">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Masuk ke Suis Finance<? if (appEnv === 'staging') { ?> <span class="text-amber-700">(Staging)</span><? } ?></h2>
+          <p class="text-xs text-slate-500">Dashboard ini hanya untuk pemilik.</p>
+        </div>
+      </div>
+      <input type="text" name="username" value="owner" autocomplete="username" class="hidden" aria-hidden="true" tabindex="-1">
+      <div>
+        <label for="loginPassword" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+        <input type="password" id="loginPassword" autocomplete="current-password" required class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+      </div>
+      <p id="loginError" class="hidden text-xs text-rose-600 font-medium" role="alert"></p>
+      <button type="submit" id="loginBtn" class="w-full px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">Masuk</button>
+    </form>
+  </div>
 
   <!-- Main Content Container -->
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -213,14 +236,115 @@
     let currentTypeFilter = '';
     let activeTargetTxnId = null;
 
+    // ── Session (token issued by dashboardLogin, verified server-side on every call) ──
+    const TOKEN_KEY = 'suis_dashboard_token';
+    let sessionToken = null;
+
+    function hasServer() {
+      return typeof google !== 'undefined' && google.script && google.script.run;
+    }
+    function readToken() {
+      try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
+    }
+    function saveToken(token) {
+      sessionToken = token;
+      try { localStorage.setItem(TOKEN_KEY, token); } catch (e) { /* storage blocked: keep in memory */ }
+    }
+    function clearToken() {
+      sessionToken = null;
+      try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    }
+    function stripCode(message) {
+      return String(message || '').replace(/^[A-Z_]+:\s*/, '');
+    }
+
+    function showLogin(message) {
+      document.getElementById('loginOverlay').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.add('hidden');
+      const errEl = document.getElementById('loginError');
+      if (message) {
+        errEl.textContent = message;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+      }
+      setTimeout(() => document.getElementById('loginPassword').focus(), 0);
+    }
+    function hideLogin() {
+      document.getElementById('loginOverlay').classList.add('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('loginPassword').value = '';
+    }
+
+    // Failure handler shared by all server calls: an auth error sends the user back to login.
+    function onServerError(prefix, after) {
+      return err => {
+        const message = (err && err.message) || String(err);
+        if (/UNAUTHORIZED|LOGIN_NOT_CONFIGURED/.test(message)) {
+          clearToken();
+          showLogin(stripCode(message));
+        } else {
+          showToast(prefix + stripCode(message));
+        }
+        if (after) after();
+      };
+    }
+
+    function submitLogin(event) {
+      event.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      const password = document.getElementById('loginPassword').value;
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa...';
+      google.script.run
+        .withSuccessHandler(res => {
+          btn.disabled = false;
+          btn.textContent = 'Masuk';
+          saveToken(res.token);
+          hideLogin();
+          loadDashboardData();
+        })
+        .withFailureHandler(err => {
+          btn.disabled = false;
+          btn.textContent = 'Masuk';
+          showLogin(stripCode(err && err.message));
+        })
+        .dashboardLogin(password);
+    }
+
+    function logout() {
+      clearToken();
+      document.getElementById('transactionTableBody').innerHTML = '';
+      showLogin('Anda sudah keluar.');
+    }
+
     // Set default month to current month YYYY-MM
     document.addEventListener('DOMContentLoaded', () => {
       const now = new Date();
       const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       document.getElementById('monthPicker').value = monthStr;
       document.getElementById('monthPicker').addEventListener('change', loadDashboardData);
-      loadDashboardData();
+      document.getElementById('loginForm').addEventListener('submit', submitLogin);
+
+      if (!hasServer()) {
+        loadDashboardData(); // local preview with mock data
+        return;
+      }
+      sessionToken = readToken();
+      if (sessionToken) {
+        document.getElementById('logoutBtn').classList.remove('hidden');
+        loadDashboardData();
+      } else {
+        showLogin();
+      }
     });
+
+    // Escape anything that came from the database before putting it into innerHTML.
+    function escapeHtml(value) {
+      return String(value === undefined || value === null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
 
     function formatRupiah(num) {
       if (typeof num !== 'number') num = parseInt(num, 10) || 0;
@@ -251,18 +375,15 @@
       const refreshBtn = document.getElementById('refreshBtn');
       refreshBtn.classList.add('opacity-50', 'pointer-events-none');
 
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
+      if (hasServer()) {
         google.script.run
           .withSuccessHandler(data => {
             renderSummary(data);
             loadTransactionsOnly();
             refreshBtn.classList.remove('opacity-50', 'pointer-events-none');
           })
-          .withFailureHandler(err => {
-            showToast('Error: ' + err.message);
-            refreshBtn.classList.remove('opacity-50', 'pointer-events-none');
-          })
-          .getDashboardSummary({ month });
+          .withFailureHandler(onServerError('Error: ', () => refreshBtn.classList.remove('opacity-50', 'pointer-events-none')))
+          .getDashboardSummary(sessionToken, { month });
       } else {
         // Mock fallback for local browser testing preview
         setTimeout(() => {
@@ -306,7 +427,7 @@
           return `
             <div>
               <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-                <span>${c.category_name}</span>
+                <span>${escapeHtml(c.category_name)}</span>
                 <span>${formatRupiah(c.amount)} (${pct}%)</span>
               </div>
               <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -327,7 +448,7 @@
           return `
             <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
               <div class="flex justify-between items-center text-xs font-semibold mb-1">
-                <span class="text-slate-800">${b.category_name}</span>
+                <span class="text-slate-800">${escapeHtml(b.category_name)}</span>
                 <span class="${b.is_over_budget ? 'text-rose-600' : 'text-slate-600'}">
                   ${formatRupiah(b.actual_spending)} / ${formatRupiah(b.planned_amount)} (${b.percentage_used}%)
                 </span>
@@ -353,8 +474,8 @@
       if (typeof google !== 'undefined' && google.script && google.script.run) {
         google.script.run
           .withSuccessHandler(renderTransactionTable)
-          .withFailureHandler(err => showToast('Gagal memuat tabel: ' + err.message))
-          .listTransactions(filters, { page: 1, pageSize: 50 });
+          .withFailureHandler(onServerError('Gagal memuat tabel: '))
+          .listTransactions(sessionToken, filters, { page: 1, pageSize: 50 });
       } else {
         renderTransactionTable({ items: getMockTransactions(currentTypeFilter) });
       }
@@ -383,16 +504,16 @@
 
         const actionButtons = isReversed
           ? '<span class="text-slate-400 text-[11px] italic">Reversed</span>'
-          : `<button onclick="openReversalModal('${t.transaction_id}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold transition">Batalkan</button>`;
+          : `<button data-txn-id="${escapeHtml(t.transaction_id)}" onclick="openReversalModal(this.dataset.txnId)" class="text-rose-600 hover:text-rose-800 text-xs font-semibold transition">Batalkan</button>`;
 
         const rowClass = isReversed ? 'opacity-50 bg-slate-50/50' : 'hover:bg-slate-50/80 transition';
 
         return `
           <tr class="${rowClass}">
-            <td class="py-3 px-5 text-slate-600">${t.date || '-'}</td>
-            <td class="py-3 px-5 font-semibold text-slate-900">${t.description || '-'}</td>
-            <td class="py-3 px-5 text-slate-600">${t.category_name || '-'}</td>
-            <td class="py-3 px-5 text-slate-600">${t.account_name || '-'}${t.to_account_name ? ` ➔ ${t.to_account_name}` : ''}</td>
+            <td class="py-3 px-5 text-slate-600">${escapeHtml(t.date || '-')}</td>
+            <td class="py-3 px-5 font-semibold text-slate-900">${escapeHtml(t.description || '-')}</td>
+            <td class="py-3 px-5 text-slate-600">${escapeHtml(t.category_name || '-')}</td>
+            <td class="py-3 px-5 text-slate-600">${escapeHtml(t.account_name || '-')}${t.to_account_name ? ` ➔ ${escapeHtml(t.to_account_name)}` : ''}</td>
             <td class="py-3 px-5">${typeBadge}</td>
             <td class="py-3 px-5 text-right font-bold ${t.type === 'expense' ? 'text-slate-900' : (t.type === 'income' ? 'text-emerald-600' : 'text-blue-600')}">
               ${formatRupiah(t.amount)}
@@ -431,12 +552,11 @@
             btn.disabled = false;
             loadDashboardData();
           })
-          .withFailureHandler(err => {
-            showToast('Gagal membatalkan: ' + err.message);
+          .withFailureHandler(onServerError('Gagal membatalkan: ', () => {
             btn.innerText = 'Ya, Batalkan Transaksi';
             btn.disabled = false;
-          })
-          .reverseTransaction(activeTargetTxnId, reason);
+          }))
+          .reverseTransaction(sessionToken, activeTargetTxnId, reason);
       } else {
         setTimeout(() => {
           closeReversalModal();

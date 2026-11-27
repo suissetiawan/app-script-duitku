@@ -105,6 +105,7 @@ Yang perlu Anda selesaikan:
    - `SPREADSHEET_ID` = ID Sheet staging
    - `GATEWAY_SHARED_SECRET` = nilai yang sama dengan secret Worker staging
    - `GEMINI_API_KEY`
+   - `DASHBOARD_PASSWORD` = password login dashboard staging (bedakan dengan production)
 2. **Inisialisasi Sheet staging.** Di editor Apps Script staging, jalankan `setupDatabaseSchema`, lalu `checkConfig`. Saat Google meminta izin, klik **Select all** sebelum **Allow**. Kalau izin *"Connect to an external service"* tidak tercentang, bot tidak bisa memanggil Gemini.
 3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch** dan beri nama "Suis Finance (Staging)". **Sebelum** mengisi Request URL, isi dulu Signing Secret ke Worker staging. Tanpa secret ini, Worker menolak verifikasi Slack dengan HTTP 500:
 
@@ -163,6 +164,7 @@ Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di
 | `GEMINI_API_KEY` | ya | API key dari Google AI Studio |
 | `GATEWAY_SHARED_SECRET` | ya | String acak panjang. Harus sama dengan secret Worker di environment yang sama |
 | `SPREADSHEET_ID` | ya | Bagian URL Google Sheet di antara `/d/` dan `/edit` |
+| `DASHBOARD_PASSWORD` | ya (dashboard) | Password login dashboard, minimal 12 karakter. Buat dengan `openssl rand -base64 18` |
 | `APP_ENV` | tidak | `staging` di project staging. Kosongkan di production |
 | `GEMINI_MODEL` | tidak | Model utama. Kalau kosong, dipakai `gemini-3.1-flash-lite` |
 
@@ -394,9 +396,30 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 
 ## 10. Dashboard
 
-Buka URL Web App (`https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec`) di browser yang login dengan akun Google Anda. Pilih bulan di kanan atas, lalu klik **Refresh**.
+### Membuka dashboard
 
-Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
+| Environment | Link pendek |
+| --- | --- |
+| Production | `https://suis-finance-gateway.<subdomain>.workers.dev/dashboard` |
+| Staging | `https://suis-finance-gateway-staging.<subdomain>.workers.dev/dashboard` |
+
+Link pendek ini hanya meneruskan (redirect) ke URL Web App Apps Script yang panjang. Simpan sebagai bookmark atau tambahkan ke layar utama HP.
+
+### Login
+
+Web App harus bisa diakses *Anyone* supaya Worker bisa mengirim transaksi, jadi dashboard dilindungi password tersendiri:
+
+- **Password** diisi di Script Property `DASHBOARD_PASSWORD`, minimal 12 karakter. Kalau kosong atau terlalu pendek, login dinonaktifkan sama sekali.
+- **Sesi** berlaku 30 hari di browser yang sama. Klik **Keluar** di kanan atas untuk mengakhiri sesi.
+- **Pengaman tebakan password:** setelah 5 kali gagal, login dikunci 15 menit.
+- **Mengganti password** akan mengeluarkan **semua** sesi di semua perangkat. Pakai cara ini kalau HP hilang atau password bocor.
+- **Pengecekan di server:** setiap permintaan data, edit, atau pembatalan dicek di server. Halaman tanpa login tidak berisi data apa pun.
+
+Bot chat tidak terpengaruh oleh login dashboard.
+
+### Isi dashboard
+
+Pilih bulan di kanan atas, lalu klik **Refresh**. Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
 
 - Transfer tidak dihitung sebagai pemasukan atau pengeluaran.
 - Transaksi yang dibatalkan (reversed) tidak dihitung.
@@ -438,6 +461,9 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Bot membalas *Apps Script membalas bukan JSON* | URL deployment salah atau akses bukan *Anyone* | Cek `APPS_SCRIPT_WEBAPP_URL` dan pengaturan Web App |
 | Bot membalas *Server terlalu lama merespons* | Gemini lambat atau kena kuota | Kirim ulang beberapa saat lagi |
 | Bot membalas *kuota gratis Gemini habis* | Batas free tier Gemini tercapai | Tunggu reset kuota, atau ganti `GEMINI_MODEL` |
+| Dashboard menampilkan *DASHBOARD_PASSWORD belum diisi* | Script Property kosong atau kurang dari 12 karakter | Isi `DASHBOARD_PASSWORD` di project environment itu |
+| Dashboard menampilkan *Terlalu banyak percobaan gagal* | 5 kali salah password | Tunggu 15 menit |
+| Dashboard terus meminta login | Sesi berakhir (30 hari), password diganti, atau browser memblokir penyimpanan situs | Login lagi. Di mode private/incognito, sesi tidak tersimpan setelah tab ditutup |
 | Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy:prod` (atau `deploy:staging`) |
 | Dashboard kosong padahal sheet berisi data | Kode lama sebelum perbaikan tanggal | Deploy ulang Apps Script |
 

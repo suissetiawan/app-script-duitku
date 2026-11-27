@@ -21,6 +21,10 @@ const CONFIG_KEYS = {
     required: true,
     description: 'ID Google Sheet database (bagian URL di antara /d/ dan /edit).'
   },
+  DASHBOARD_PASSWORD: {
+    required: true,
+    description: 'Password login dashboard (minimal 12 karakter). Mengganti nilainya mengeluarkan semua sesi.'
+  },
   APP_ENV: {
     required: false,
     defaultValue: 'production',
