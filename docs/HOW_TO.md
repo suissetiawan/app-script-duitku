@@ -420,10 +420,33 @@ Bot chat tidak terpengaruh oleh login dashboard.
 
 ### Isi dashboard
 
-Pilih bulan di kanan atas, lalu klik **Refresh**. Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
+Pilih bulan lewat tombol ‹ › atau klik nama bulan untuk membuka pemilih bulan. Ikon ↻ memuat ulang data.
+
+Di HP, tabel transaksi tampil sebagai daftar. Untuk membatalkan transaksi, ketuk ⋯ lalu pilih **Batalkan transaksi**.
+
+Tampilan otomatis mengikuti mode terang atau gelap perangkat. Dashboard memakai data dan aturan perhitungan yang sama dengan bot:
 
 - Transfer tidak dihitung sebagai pemasukan atau pengeluaran.
 - Transaksi yang dibatalkan (reversed) tidak dihitung.
+
+---
+
+### Mengubah tampilan dashboard
+
+Kode tampilan ada di folder `dashboard/`: React, Tailwind, dan komponen [shadcn/ui](https://ui.shadcn.com) versi Base UI. File `apps-script/src/Dashboard.html` adalah **hasil build**, jadi jangan diedit langsung dan file ini tidak disimpan di git.
+
+```bash
+cd dashboard
+npm install                 # sekali saja
+npm run dev                 # buka http://localhost:5173/?demo, memakai data contoh
+npm test                    # tes format uang/tanggal
+npm run build               # menghasilkan apps-script/src/Dashboard.html
+npx shadcn@latest add <nama-komponen>   # menambah komponen shadcn
+```
+
+`?demo` hanya berfungsi di pratinjau lokal. Di Apps Script, login tetap wajib.
+
+`npm run deploy:staging` / `deploy:prod` di `apps-script/` otomatis menjalankan tes dan build dashboard sebelum push, sehingga yang ter-deploy selalu versi terbaru.
 
 ---
 

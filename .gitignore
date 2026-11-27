@@ -34,3 +34,7 @@ Thumbs.db
 
 # Clasp project staging (berisi scriptId)
 .clasp.staging.json
+
+# Dashboard build output (generated from dashboard/ by npm run build)
+dashboard/dist/
+apps-script/src/Dashboard.html

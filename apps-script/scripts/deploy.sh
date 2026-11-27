@@ -21,6 +21,15 @@ fi
 
 echo "Deploy Apps Script [$TARGET] $RELEASE"
 npm test
+
+# Dashboard.html is generated from dashboard/ (React + shadcn/ui); never deploy a stale copy.
+(
+  cd ../dashboard
+  [ -d node_modules ] || npm ci
+  npm test
+  npm run build
+)
+[ -s src/Dashboard.html ] || { echo "Build dashboard gagal: src/Dashboard.html tidak ada." >&2; exit 1; }
 clasp -P "$CLASP_PROJECT" push -f
 clasp -P "$CLASP_PROJECT" deploy -i "$DEPLOYMENT_ID" -d "$RELEASE"
 echo "Selesai: Apps Script [$TARGET] $RELEASE live. Riwayat: npm run versions:${TARGET/production/prod}"

@@ -63,6 +63,7 @@ Riwayat perubahan: [CHANGELOG.md](CHANGELOG.md).
 │   ├── tests/             # Tes unit (npm test); tests/live = Gemini sungguhan
 │   ├── scripts/           # deploy.sh, rollback.sh, clasp-env.sh (per environment)
 │   └── README.md          # Setup clasp & inisialisasi Sheets
+├── dashboard/             # UI dashboard (React + shadcn/ui) → build ke apps-script/src/Dashboard.html
 └── gateway/               # Cloudflare Worker (webhook Slack/Telegram)
     ├── src/
     ├── test/

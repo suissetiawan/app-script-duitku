@@ -124,6 +124,7 @@ Internal `doPost` action:
 - `processEvent`
 
 Dashboard functions exposed through `google.script.run`:
+- `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
 - `dashboardLogin(password)` → `{ token, expires_at }`
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`

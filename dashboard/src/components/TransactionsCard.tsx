@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { ArrowRight, MoreHorizontal, Undo2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { formatRupiah, shortDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import type { Transaction } from '@/lib/types'
+import { ReverseDialog } from './ReverseDialog'
+
+export type TypeFilter = 'all' | 'expense' | 'income' | 'transfer'
+
+const TYPE_LABEL: Record<string, string> = { expense: 'Pengeluaran', income: 'Pemasukan', transfer: 'Transfer' }
+
+function signedAmount(t: Transaction) {
+  if (t.type === 'income') return `+${formatRupiah(t.amount)}`
+  if (t.type === 'expense') return `−${formatRupiah(t.amount)}`
+  return formatRupiah(t.amount)
+}
+
+function amountTone(t: Transaction) {
+  if (t.status === 'reversed') return 'text-muted-foreground line-through'
+  return t.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : ''
+}
+
+function accountText(t: Transaction) {
+  return t.type === 'transfer' && t.to_account_name ? (
+    <span className="inline-flex items-center gap-1">
+      {t.account_name || '–'} <ArrowRight className="size-3" aria-label="ke" /> {t.to_account_name}
+    </span>
+  ) : (t.account_name || '–')
+}
+
+/** Plain-text variant so CSS truncation works inside one line on mobile. */
+function accountPlain(t: Transaction) {
+  return t.type === 'transfer' && t.to_account_name ? `${t.account_name || '–'} → ${t.to_account_name}` : (t.account_name || '–')
+}
+
+function RowMenu({ t, onReverse }: { t: Transaction; onReverse: (t: Transaction) => void }) {
+  if (t.status === 'reversed') return <span className="sr-only">Sudah dibatalkan</span>
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Aksi untuk ${t.description || 'transaksi'}`} />}>
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem variant="destructive" onClick={() => onReverse(t)}>
+          <Undo2 />
+          Batalkan transaksi
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+interface Props {
+  items?: Transaction[]
+  loading: boolean
+  filter: TypeFilter
+  onFilterChange: (f: TypeFilter) => void
+  onReverse: (t: Transaction, reason: string) => Promise<void>
+}
+
+export function TransactionsCard({ items, loading, filter, onFilterChange, onReverse }: Props) {
+  const [target, setTarget] = useState<Transaction | null>(null)
+
+  return (
+    <Card>
+      <CardHeader className="gap-3 sm:flex sm:flex-row sm:items-center sm:justify-between">
+        <CardTitle className="text-sm">Transaksi</CardTitle>
+        <Tabs value={filter} onValueChange={v => onFilterChange(v as TypeFilter)}>
+          <TabsList className="w-full sm:w-fit">
+            <TabsTrigger value="all">Semua</TabsTrigger>
+            <TabsTrigger value="expense">Keluar</TabsTrigger>
+            <TabsTrigger value="income">Masuk</TabsTrigger>
+            <TabsTrigger value="transfer">Transfer</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </CardHeader>
+      <CardContent className="px-0">
+        {loading ? (
+          <div className="space-y-3 px-4">
+            {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-10 w-full" />)}
+          </div>
+        ) : !items?.length ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">Tidak ada transaksi untuk filter ini.</p>
+        ) : (
+          <>
+            {/* Mobile: stacked list */}
+            <ul className="divide-y md:hidden">
+              {items.map(t => (
+                <li key={t.transaction_id} className={cn('flex items-center gap-3 px-4 py-3', t.status === 'reversed' && 'opacity-60')}>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{t.description || TYPE_LABEL[t.type]}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {shortDate(t.date)} · {t.type === 'transfer' ? accountPlain(t) : `${t.category_name || '–'} · ${accountPlain(t)}`}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className={cn('text-sm font-medium tabular-nums', amountTone(t))}>{signedAmount(t)}</p>
+                    {t.status === 'reversed' && <p className="text-xs text-muted-foreground">Dibatalkan</p>}
+                  </div>
+                  <RowMenu t={t} onReverse={setTarget} />
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop: table */}
+            <div className="hidden md:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-y text-left text-xs text-muted-foreground">
+                    <th scope="col" className="px-4 py-2 font-medium">Tanggal</th>
+                    <th scope="col" className="px-4 py-2 font-medium">Deskripsi</th>
+                    <th scope="col" className="px-4 py-2 font-medium">Kategori</th>
+                    <th scope="col" className="px-4 py-2 font-medium">Rekening</th>
+                    <th scope="col" className="px-4 py-2 text-right font-medium">Nominal</th>
+                    <th scope="col" className="w-12 px-4 py-2"><span className="sr-only">Aksi</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {items.map(t => (
+                    <tr key={t.transaction_id} className={cn('hover:bg-muted/40', t.status === 'reversed' && 'opacity-60')}>
+                      <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground tabular-nums">{shortDate(t.date)}</td>
+                      <td className="max-w-64 px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate">{t.description || TYPE_LABEL[t.type]}</span>
+                          {t.status === 'reversed' && <Badge variant="outline">Dibatalkan</Badge>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-muted-foreground">{t.type === 'transfer' ? 'Transfer' : (t.category_name || '–')}</td>
+                      <td className="px-4 py-2.5 text-muted-foreground">{accountText(t)}</td>
+                      <td className={cn('px-4 py-2.5 text-right whitespace-nowrap tabular-nums', amountTone(t))}>{signedAmount(t)}</td>
+                      <td className="px-4 py-1.5 text-right"><RowMenu t={t} onReverse={setTarget} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </CardContent>
+
+      <ReverseDialog
+        transaction={target}
+        onOpenChange={open => { if (!open) setTarget(null) }}
+        onConfirm={async reason => {
+          if (target) await onReverse(target, reason)
+          setTarget(null)
+        }}
+      />
+    </Card>
+  )
+}

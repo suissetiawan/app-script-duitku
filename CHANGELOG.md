@@ -22,7 +22,14 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 - Workers Logs (observability) aktif untuk production dan staging.
 - **Cara AI memilih rekening dan kategori bisa diatur dari Sheet.** Ada kolom baru `aliases` dan `ai_notes` di Accounts serta `ai_notes` di Categories. Kolom `keywords` yang sudah ada kini ikut dikirim ke AI. Menjalankan ulang `setupDatabaseSchema` menambah kolom baru tanpa mengubah data.
 
+- **Dashboard baru** dibangun dengan React dan shadcn/ui di folder `dashboard/`, dibundel menjadi satu file `Dashboard.html`.
+  - Tampilan minimalis dengan mode terang dan gelap otomatis.
+  - Di HP, tabel transaksi berubah menjadi daftar kartu.
+  - Pemilih bulan, menu aksi, dialog konfirmasi pembatalan, dan notifikasi memakai komponen shadcn, bukan bawaan browser.
+- Skrip deploy Apps Script otomatis menjalankan tes dan build dashboard sebelum push.
+
 ### Keamanan
+- Dashboard tidak lagi bisa disematkan di situs lain (`XFrameOptionsMode.DEFAULT`, sebelumnya `ALLOWALL`).
 - Dashboard sebelumnya bisa dibuka dan diubah oleh siapa pun yang tahu URL Web App, karena pengecekan owner selalu mengizinkan. Sekarang semua fungsi data, edit, dan pembatalan wajib memakai token sesi yang dicek di server.
 - Data di tabel dashboard sekarang di-*escape*, sehingga teks dari chat tidak bisa menyisipkan HTML atau script (XSS).
 

@@ -46,15 +46,24 @@ function _verifyOwnerAuthorization(token) {
  * HTTP GET entrypoint for Apps Script Web App
  */
 function doGet(e) {
-  const template = HtmlService.createTemplateFromFile('Dashboard');
-  const config = (typeof Config !== 'undefined') ? Config : require('./Config.js').Config;
-  template.appEnv = config.appEnv();
-  const titlePrefix = template.appEnv === 'staging' ? '[STAGING] ' : '';
-  return template.evaluate()
-    .setTitle(titlePrefix + 'Suis Finance Tracker — Dashboard')
-    .setFaviconUrl('https://img.icons8.com/fluency/48/money-bag.png')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  // Dashboard.html is a static single-file build of dashboard/ (React + shadcn/ui).
+  // It contains no data; everything is fetched through token-checked functions below.
+  const env = _dashConfig().appEnv();
+  return HtmlService.createHtmlOutputFromFile('Dashboard')
+    .setTitle(env === 'staging' ? '[Staging] Suis Finance' : 'Suis Finance')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+function _dashConfig() {
+  return (typeof Config !== 'undefined') ? Config : require('./Config.js').Config;
+}
+
+/**
+ * Public, non-sensitive info for the login screen (environment label only).
+ */
+function getAppInfo() {
+  return { env: _dashConfig().appEnv() };
 }
 
 /**
@@ -247,6 +256,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     setRepositories,
     doGet,
+    getAppInfo,
     getDashboardSummary,
     listTransactions,
     updateTransaction,

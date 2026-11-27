@@ -136,3 +136,15 @@ describe('Dashboard Service Tests', () => {
   });
 });
 
+
+describe('getAppInfo', () => {
+  test('returns only the environment label and needs no session', () => {
+    const prev = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      assert.deepEqual(DashboardService.getAppInfo(), { env: 'staging' });
+    } finally {
+      if (prev === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = prev;
+    }
+  });
+});
