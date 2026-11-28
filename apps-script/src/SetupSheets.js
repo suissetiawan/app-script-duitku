@@ -89,7 +89,11 @@ function setupDatabaseSchema() {
         ['report_day', 'today', 'Periode laporan: today atau yesterday', new Date().toISOString()],
         ['alerts_enabled', 'TRUE', 'Kirim alert saat batas harian kategori terlampaui', new Date().toISOString()],
         ['notify_channel', 'slack', 'Channel notifikasi (slack)', new Date().toISOString()],
-        ['notify_target', '', 'ID channel Slack tujuan laporan & alert', new Date().toISOString()]
+        ['notify_target', '', 'ID channel Slack tujuan laporan & alert', new Date().toISOString()],
+        ['monthly_enabled', 'FALSE', 'Kirim laporan bulanan (bulan sebelumnya)', new Date().toISOString()],
+        ['monthly_day', "'1", 'Tanggal kirim laporan bulanan (1-28)', new Date().toISOString()],
+        ['monthly_time', "'08:00", 'Jam laporan bulanan (HH:00, WIB)', new Date().toISOString()],
+        ['monthly_ai', 'TRUE', 'Sertakan review dan saran AI di laporan bulanan', new Date().toISOString()]
       ]
     },
     {

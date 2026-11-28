@@ -529,3 +529,127 @@ describe('Daily-limit alerts from processEvent', () => {
     } finally { globalThis.fetch = original; }
   });
 });
+
+describe('Slack slash command /duit', async () => {
+  const { isSlackResponseUrl, runSlashCommand } = await import('../src/slashCommands.js');
+  const signingSecret = 'slash-signing-secret';
+  const env = {
+    SLACK_SIGNING_SECRET: signingSecret, OWNER_SLACK_USER_ID: 'U0OWNER',
+    APPS_SCRIPT_WEBAPP_URL: 'https://script.example.com/exec', GATEWAY_SHARED_SECRET: 'gw-secret'
+  };
+  const RESPONSE_URL = 'https://hooks.slack.com/commands/T1/123/abc';
+
+  async function slashRequest(fields, secret = signingSecret) {
+    const body = new URLSearchParams(Object.assign({
+      command: '/duit', text: 'hari', user_id: 'U0OWNER', response_url: RESPONSE_URL, trigger_id: '1.2.3'
+    }, fields)).toString();
+    const ts = Math.floor(Date.now() / 1000);
+    const hex = await computeHmacSha256(`v0:${ts}:${body}`, secret);
+    return new Request('https://gw.example.com/webhooks/slack/commands', {
+      method: 'POST',
+      headers: { 'x-slack-signature': `v0=${hex}`, 'x-slack-request-timestamp': String(ts), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    });
+  }
+
+  function mockFetch(appsScriptBody = { success: true, data: { reply: { text: '💸 *Hari ini* — Rp45.000' } } }) {
+    const calls = { appsScript: [], slack: [] };
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('https://hooks.slack.com/')) { calls.slack.push({ url: String(url), body: JSON.parse(init.body) }); return new Response('ok'); }
+      if (String(url).startsWith('https://script.example.com/')) { calls.appsScript.push(JSON.parse(init.body)); return new Response(JSON.stringify(appsScriptBody)); }
+      throw new Error('unexpected fetch ' + url);
+    };
+    return { calls, restore: () => { globalThis.fetch = original; } };
+  }
+  const ctxCollect = () => { const tasks = []; return { tasks, waitUntil: (p) => tasks.push(p) }; };
+
+  test('owner command: instant ephemeral ack, then a signed Apps Script call and the answer via response_url', async () => {
+    const m = mockFetch();
+    try {
+      const ctx = ctxCollect();
+      const res = await gateway.fetch(await slashRequest({ text: '  hari  ' }), env, ctx);
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { response_type: 'ephemeral', text: '⏳ Sebentar, mengambil data…' });
+      await Promise.all(ctx.tasks);
+      assert.equal(m.calls.appsScript.length, 1);
+      const envelope = m.calls.appsScript[0];
+      assert.deepEqual(envelope.payload, { action: 'slashCommand', command: { text: 'hari' } });
+      const expected = await computeHmacSha256(`${envelope.version}\n${envelope.timestamp}\n${envelope.nonce}\n${JSON.stringify(envelope.payload)}`, 'gw-secret');
+      assert.equal(envelope.signature, expected);
+      assert.deepEqual(m.calls.slack, [{ url: RESPONSE_URL, body: { response_type: 'ephemeral', replace_original: true, text: '💸 *Hari ini* — Rp45.000' } }]);
+    } finally { m.restore(); }
+  });
+
+  test('staging labels both the ack and the answer', async () => {
+    const m = mockFetch();
+    try {
+      const ctx = ctxCollect();
+      const res = await gateway.fetch(await slashRequest({}), { ...env, ENVIRONMENT: 'staging' }, ctx);
+      assert.match((await res.json()).text, /^🧪 \[STAGING\] ⏳/);
+      await Promise.all(ctx.tasks);
+      assert.match(m.calls.slack[0].body.text, /^🧪 \[STAGING\] 💸/);
+    } finally { m.restore(); }
+  });
+
+  test('bad signature → 401; non-owner → polite refusal; neither reaches Apps Script', async () => {
+    const m = mockFetch();
+    try {
+      const ctx = ctxCollect();
+      assert.equal((await gateway.fetch(await slashRequest({}, 'wrong-secret'), env, ctx)).status, 401);
+      const res = await gateway.fetch(await slashRequest({ user_id: 'U0STRANGER' }), env, ctx);
+      assert.match((await res.json()).text, /hanya untuk pemilik/);
+      const noOwner = await gateway.fetch(await slashRequest({}), { ...env, OWNER_SLACK_USER_ID: '' }, ctx);
+      assert.match((await noOwner.json()).text, /hanya untuk pemilik/);
+      assert.equal(ctx.tasks.length, 0);
+      assert.equal(m.calls.appsScript.length, 0);
+    } finally { m.restore(); }
+  });
+
+  test('response_url must be a Slack commands URL (no posting data elsewhere)', async () => {
+    assert.equal(isSlackResponseUrl(RESPONSE_URL), true);
+    assert.equal(isSlackResponseUrl('https://evil.example.com/commands/x'), false);
+    assert.equal(isSlackResponseUrl('http://hooks.slack.com/commands/x'), false);
+    assert.equal(isSlackResponseUrl('https://hooks.slack.com.evil.com/commands/x'), false);
+    assert.equal(isSlackResponseUrl('https://hooks.slack.com/services/x'), false);
+    const ctx = ctxCollect();
+    const res = await gateway.fetch(await slashRequest({ response_url: 'https://evil.example.com/commands/x' }), env, ctx);
+    assert.equal(res.status, 400);
+    assert.equal(ctx.tasks.length, 0);
+  });
+
+  test('missing signing secret fails closed; ssl_check is acknowledged', async () => {
+    assert.equal((await gateway.fetch(await slashRequest({}), { ...env, SLACK_SIGNING_SECRET: '' }, ctxCollect())).status, 500);
+    const ctx = ctxCollect();
+    const res = await gateway.fetch(await slashRequest({ ssl_check: '1' }), env, ctx);
+    assert.equal(res.status, 200);
+    assert.equal(ctx.tasks.length, 0);
+  });
+
+  test('Apps Script errors and timeouts become a short ephemeral message', async () => {
+    const m = mockFetch({ success: false, error: { code: 'COMMAND_FAILED', message: 'Data belum bisa diambil. Coba lagi sebentar.' } });
+    try {
+      await runSlashCommand(env, { text: 'hari', response_url: RESPONSE_URL });
+      assert.equal(m.calls.slack[0].body.text, '⚠️ Data belum bisa diambil. Coba lagi sebentar.');
+    } finally { m.restore(); }
+
+    const original = globalThis.fetch;
+    const posted = [];
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('https://hooks.slack.com/')) { posted.push(JSON.parse(init.body)); return new Response('ok'); }
+      const err = new Error('aborted'); err.name = 'AbortError'; throw err;
+    };
+    try {
+      await runSlashCommand(env, { text: 'hari', response_url: RESPONSE_URL });
+      assert.match(posted[0].text, /terlalu lama/);
+    } finally { globalThis.fetch = original; }
+  });
+
+  test('very long answers are truncated under Slack\'s limit', async () => {
+    const m = mockFetch({ success: true, data: { reply: { text: 'x'.repeat(5000) } } });
+    try {
+      await runSlashCommand(env, { text: 'terakhir', response_url: RESPONSE_URL });
+      assert.ok(m.calls.slack[0].body.text.length <= 3902);
+    } finally { m.restore(); }
+  });
+});

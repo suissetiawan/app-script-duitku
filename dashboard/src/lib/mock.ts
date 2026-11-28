@@ -1,4 +1,4 @@
-import type { Account, AppInfo, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
+import type { Account, AppInfo, MonthlyReview, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
@@ -23,7 +23,8 @@ const categories: Category[] = [
   { category_id: 'cat_salary', category_name: 'Salary', category_type: 'income', keywords: 'gaji', is_active: true }
 ]
 let notifications: NotificationSettings = {
-  report_enabled: true, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: 'C0123ABCD'
+  report_enabled: true, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: 'C0123ABCD',
+  monthly_enabled: true, monthly_day: 1, monthly_time: '08:00', monthly_ai: true
 }
 const budgets: Budget[] = [{ budget_id: 'b1', month: '2026-11', category_id: 'cat_food', planned_amount: 1500000 }]
 
@@ -48,7 +49,15 @@ export const mockApi = {
   getOverview: async (_t: string, filters: { month: string }): Promise<Overview> => {
     const summary = await mockApi.getDashboardSummary()
     const items = filters.month === '2026-11' ? txns.map(x => ({ ...x })) : []
-    return delay({ month: filters.month, summary: { ...summary, month: filters.month }, transactions: { items, total: items.length, truncated: false }, generated_at: new Date().toISOString() }, 600)
+    const today = {
+      date: '2026-11-28', total_expense: 163000, total_income: 0, transaction_count: 3,
+      categories: [
+        { category_id: 'cat_food', category_name: 'Food & Beverage', amount: 118000, daily_limit: 100000, is_over_limit: true },
+        { category_id: 'cat_transport', category_name: 'Transportation', amount: 45000, daily_limit: 0, is_over_limit: false },
+        { category_id: 'cat_coffee', category_name: 'Kopi', amount: 0, daily_limit: 30000, is_over_limit: false }
+      ]
+    }
+    return delay({ month: filters.month, summary: { ...summary, month: filters.month }, transactions: { items, total: items.length, truncated: false }, today, generated_at: new Date().toISOString() }, 600)
   },
   listTransactions: (_t: string, filters: { type?: string }): Promise<TransactionPage> => {
     const items = filters.type ? txns.filter(t => t.type === filters.type) : txns
@@ -77,6 +86,16 @@ export const mockApi = {
     return delay({ settings: notifications, schedule: { scheduled: input.report_enabled, time: input.report_time } })
   },
   sendTestReport: () => delay({ sent: true, date: '2026-11-28' }, 800),
+  sendTestMonthlyReport: () => delay({ sent: true, month: '2026-10', ai_error: null }, 1500),
+  getMonthlyReview: (_t: string, filters: { month: string }): Promise<MonthlyReview> => delay({
+    month: filters.month, is_month_to_date: true, days_counted: 28,
+    review: {
+      summary: 'Pengeluaran sampai tanggal 28 Rp183.000, jauh di bawah pemasukan, jadi tabungan bulan ini sangat baik.',
+      highlights: ['Transportation sudah 120% dari anggaran Rp100.000.', 'Food & Beverage baru 4% dari anggaran.'],
+      suggestions: ['Naikkan anggaran Transportation ke angka yang lebih realistis, atau atur batas harian.', 'Pertahankan pola makan di rumah seperti bulan ini.'],
+      generated_at: new Date().toISOString()
+    }
+  }, 1800),
   saveAccount: (_t: string, input: Partial<Account>) => {
     const i = accounts.findIndex(a => a.account_id === input.account_id)
     const row = { ...(i >= 0 ? accounts[i] : { account_id: `acc_${Date.now()}` }), ...input } as Account

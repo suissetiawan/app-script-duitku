@@ -1,4 +1,4 @@
-import type { Account, AppInfo, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
+import type { Account, AppInfo, MonthlyReview, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
 import { mockApi } from './mock'
 
 /**
@@ -63,8 +63,12 @@ export const api = {
   saveCategory: (token: string, input: Partial<Category>) => call<Category>('saveCategory', token, input),
   budgets: (token: string, month: string) => call<Budget[]>('listBudgetSettings', token, month),
   saveNotifications: (token: string, input: NotificationSettings) =>
-    call<{ settings: NotificationSettings; schedule: { scheduled: boolean; time?: string } }>('saveNotificationSettings', token, input),
+    call<{ settings: NotificationSettings; schedule: { scheduled: boolean; time?: string; monthly?: { scheduled: boolean; day?: number; time?: string } } }>('saveNotificationSettings', token, input),
   sendTestReport: (token: string) => call<{ sent: boolean; date: string }>('sendTestReport', token),
+  sendTestMonthlyReport: (token: string) =>
+    call<{ sent: boolean; month: string; ai_error: string | null }>('sendTestMonthlyReport', token),
+  monthlyReview: (token: string, month: string, fresh = false) =>
+    call<MonthlyReview>('getMonthlyReview', token, { month, fresh }),
   saveBudget: (token: string, month: string, categoryId: string, amount: number) =>
     call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount }),
   overview: (token: string, month: string, fresh = false) =>

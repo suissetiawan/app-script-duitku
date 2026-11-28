@@ -15,6 +15,10 @@ function _dashGetCalcMod() {
   if (typeof FinancialCalculator !== 'undefined') return FinancialCalculator;
   return typeof require !== 'undefined' ? require('./FinancialCalculator.js') : null;
 }
+function _dashGetReports() {
+  if (typeof ReportService !== 'undefined') return ReportService;
+  return require('./ReportService.js').ReportService;
+}
 function _dashGetUtils() {
   if (typeof Utils !== 'undefined') return Utils;
   return typeof require !== 'undefined' ? require('./Utils.js') : null;
@@ -253,8 +257,11 @@ function _dataVersion() {
 function getOverview(token, filters = {}) {
   _verifyOwnerAuthorization(token);
   const utils = _dashGetUtils();
-  const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) ? filters.month : (utils ? utils.Dates.toMonthString(new Date()) : '');
-  const key = `overview:v1:${month}:${_dataVersion()}`;
+  const reports = _dashGetReports();
+  const today = reports.today();
+  const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) ? filters.month : today.slice(0, 7);
+  // Today's date is part of the key so the "today" card rolls over at midnight.
+  const key = `overview:v2:${month}:${today}:${_dataVersion()}`;
 
   if (!filters.fresh) {
     const hit = OverviewCache.get(key);
@@ -264,11 +271,14 @@ function getOverview(token, filters = {}) {
   const repos = _getRepos();
   const fromDate = `${month}-01`;
   const toDate = `${month}-31`;
-  const transactions = repos && repos.Transactions ? repos.Transactions.list({ from_date: fromDate, to_date: toDate }) : [];
+  // One sheet read serves the selected month and today (which may be another month).
+  const allRows = repos && repos.Transactions ? repos.Transactions.list({}) : [];
+  const transactions = allRows.filter(t => t.date >= fromDate && t.date <= toDate);
   const categories = repos && repos.Categories ? repos.Categories.listAll() : [];
   const accounts = repos && repos.Accounts ? repos.Accounts.listAll() : [];
 
   const summary = _buildSummary(repos, { month }, { transactions, categories, accounts });
+  const todaySnapshot = reports.daySnapshot(today, { transactions: allRows, categories });
 
   const catMap = {};
   categories.forEach(c => { catMap[c.category_id] = c.category_name; });
@@ -290,10 +300,32 @@ function getOverview(token, filters = {}) {
     month,
     summary,
     transactions: { items, total: transactions.length, truncated: transactions.length > items.length },
+    today: todaySnapshot,
     generated_at: new Date().toISOString()
   };
   OverviewCache.put(key, result);
   return Object.assign({}, result, { cached: false });
+}
+
+/**
+ * AI review for the dashboard's "Analisis AI" card. Numbers come from ReportService;
+ * Gemini only writes the commentary. Cached per month + data version.
+ */
+function getMonthlyReview(token, filters = {}) {
+  _verifyOwnerAuthorization(token);
+  const reports = _dashGetReports();
+  const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) ? filters.month : reports.today().slice(0, 7);
+  const facts = reports.monthlyFacts(month);
+  try {
+    const review = reports.review(month, { facts, fresh: Boolean(filters.fresh) });
+    return { month, is_month_to_date: facts.is_month_to_date, days_counted: facts.days_counted, review };
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    console.error(`Dashboard review failed: ${msg.slice(0, 200)}`);
+    throw new Error(/429|RESOURCE_EXHAUSTED|quota/i.test(msg)
+      ? 'AI_UNAVAILABLE: Kuota Gemini sedang habis. Coba lagi nanti.'
+      : 'AI_UNAVAILABLE: Gemini sedang tidak bisa dihubungi. Coba lagi sebentar.');
+  }
 }
 
 /**
@@ -373,6 +405,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getAppInfo,
     getDashboardSummary,
     getOverview,
+    getMonthlyReview,
     OverviewCache,
     listTransactions,
     updateTransaction,

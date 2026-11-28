@@ -13,6 +13,7 @@ const {
   formatReportDate, shiftDate, REPORT_TRIGGER_HANDLER
 } = require('../src/NotificationService.js');
 const { ApiHandler } = require('../src/ApiHandler.js');
+const { ReportService } = require('../src/ReportService.js');
 
 const TODAY = '2026-11-28';
 const TXN_HEADERS = ['transaction_id', 'date', 'type', 'category_id', 'amount', 'account_id', 'to_account_id', 'description', 'status'];
@@ -32,7 +33,7 @@ function sheet(headers, rows = []) {
   };
 }
 
-let sheets, repos, sent, props, triggers, fetchCalls, fetchResponse, gatewayUrl, verifyOk;
+let sheets, repos, sent, props, triggers, fetchCalls, fetchResponse, gatewayUrl, verifyOk, geminiCalls, geminiImpl;
 
 function addTxn(id, date, type, category, amount, status = 'confirmed') {
   sheets.Transactions.data.push([id, date, type, category, amount, 'acc_bca', '', id, status]);
@@ -46,6 +47,7 @@ function fakeTriggers() {
     const chain = {
       timeBased: () => chain,
       everyDays: (n) => { t.spec.everyDays = n; return chain; },
+      onMonthDay: (n) => { t.spec.monthDay = n; return chain; },
       atHour: (h) => { t.spec.hour = h; return chain; },
       nearMinute: (m) => { t.spec.minute = m; return chain; },
       inTimezone: (tz) => { t.spec.tz = tz; return chain; },
@@ -89,8 +91,20 @@ beforeEach(() => {
   props = { getProperty: (k) => store[k] || null, setProperty: (k, v) => { store[k] = v; } };
   triggers = fakeTriggers();
 
+  geminiCalls = [];
+  geminiImpl = () => ({ summary: 'Bulan ini cukup terkendali.', highlights: ['Makan naik'], suggestions: ['Batasi jajan kopi'] });
+  ReportService.deps = {
+    repos,
+    calc: FinancialCalculator,
+    utils: Utils,
+    gemini: () => ({ generateReview: (facts) => { geminiCalls.push(facts); return geminiImpl(facts); } }),
+    cache: null,
+    dataVersion: () => '1',
+    today: () => TODAY
+  };
   NotificationService.deps = {
     repos,
+    reports: ReportService,
     config: {
       get: (k) => (k === 'GATEWAY_URL' ? gatewayUrl : null),
       require: (k) => { if (k === 'GATEWAY_SHARED_SECRET') return 'shh'; throw new Error(k); }
@@ -121,7 +135,8 @@ describe('date helpers', () => {
 describe('settings', () => {
   test('defaults when the Settings sheet has no notification keys', () => {
     assert.deepEqual(NotificationService.getSettings(), {
-      report_enabled: false, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: ''
+      report_enabled: false, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: '',
+      monthly_enabled: false, monthly_day: 1, monthly_time: '08:00', monthly_ai: true
     });
   });
 
@@ -130,7 +145,7 @@ describe('settings', () => {
     const res = saveNotificationSettings('good-token', {
       report_enabled: true, report_time: '07:30', report_day: 'yesterday', alerts_enabled: true, notify_channel: 'slack', notify_target: 'C0ALERTS1'
     });
-    assert.deepEqual(res.schedule, { scheduled: true, time: '07:30' });
+    assert.deepEqual(res.schedule, { scheduled: true, time: '07:30', monthly: { scheduled: false } });
     assert.equal(triggers.list.length, 1);
     assert.deepEqual(triggers.list[0].spec, { everyDays: 1, hour: 7, minute: 30, tz: 'Asia/Jakarta' });
     assert.equal(NotificationService.getSettings().report_day, 'yesterday');
@@ -305,5 +320,146 @@ describe('ApiHandler integration', () => {
     assert.equal(res.success, true);
     assert.equal(res.data.status, 'saved');
     assert.deepEqual(res.data.notifications, []);
+  });
+});
+
+describe('monthly report', () => {
+  const enableMonthly = (extra = {}) => enable(Object.assign({ monthly_enabled: 'TRUE', monthly_day: '1', monthly_time: '08:00', monthly_ai: 'TRUE' }, extra));
+
+  test('settings: monthly fields validate, persist, and install a monthly trigger next to the daily one', () => {
+    const base = { report_enabled: true, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: 'C0ALERTS1' };
+    assert.throws(() => NotificationService.validateSettings({ ...base, monthly_day: 29 }), /1 sampai 28/);
+    assert.throws(() => NotificationService.validateSettings({ ...base, monthly_day: 0 }), /1 sampai 28/);
+    assert.throws(() => NotificationService.validateSettings({ ...base, monthly_time: '08:30' }), /jam bulat/);
+    assert.throws(() => NotificationService.validateSettings({ ...base, report_enabled: false, alerts_enabled: false, monthly_enabled: true, notify_target: '' }), /Isi ID channel/);
+
+    const res = saveNotificationSettings('good-token', { ...base, monthly_enabled: true, monthly_day: 3, monthly_time: '09:00', monthly_ai: false });
+    assert.deepEqual(res.schedule.monthly, { scheduled: true, day: 3, time: '09:00' });
+    const monthly = triggers.list.find(t => t.getHandlerFunction() === 'runMonthlyReport');
+    assert.deepEqual(monthly.spec, { monthDay: 3, hour: 9, tz: 'Asia/Jakarta' });
+    assert.equal(triggers.list.length, 2);
+    const stored = NotificationService.getSettings();
+    assert.equal(stored.monthly_day, 3);
+    assert.equal(stored.monthly_ai, false);
+
+    // An older dashboard that does not send monthly fields keeps the stored ones.
+    saveNotificationSettings('good-token', base);
+    assert.equal(NotificationService.getSettings().monthly_enabled, true);
+    assert.equal(triggers.list.length, 2, 'saving again replaces, never duplicates');
+
+    saveNotificationSettings('good-token', { ...base, monthly_enabled: false });
+    assert.equal(triggers.list.filter(t => t.getHandlerFunction() === 'runMonthlyReport').length, 0);
+  });
+
+  test('facts: totals, per-category change vs last month, budgets, over-limit days, daily average', () => {
+    addTxn('a', '2026-10-05', 'expense', 'cat_food', 400000);
+    addTxn('b', '2026-10-06', 'expense', 'cat_transport', 100000);
+    addTxn('c', '2026-11-03', 'expense', 'cat_food', 150000); // over the 100k daily limit
+    addTxn('d', '2026-11-04', 'expense', 'cat_food', 450000);
+    addTxn('e', '2026-11-05', 'expense', 'cat_transport', 150000);
+    addTxn('f', '2026-11-25', 'income', 'cat_salary', 9000000);
+    addTxn('g', '2026-11-26', 'transfer', '', 2000000);
+    addTxn('h', '2026-11-27', 'expense', 'cat_food', 999999, 'reversed');
+    ReportService.deps.today = () => '2026-12-01';
+    const f = ReportService.monthlyFacts('2026-11');
+    assert.equal(f.is_month_to_date, false);
+    assert.equal(f.total_expense, 750000);
+    assert.equal(f.total_income, 9000000);
+    assert.equal(f.net_cash_flow, 8250000);
+    assert.equal(f.savings_rate_pct, 92);
+    assert.equal(f.daily_average_expense, 25000); // 750000 / 30 days
+    assert.equal(f.previous.expense_change_pct, 50); // 500k → 750k
+    const food = f.categories.find(c => c.category_id === 'cat_food');
+    assert.deepEqual([food.amount, food.previous_amount, food.change_pct, food.share_pct], [600000, 400000, 50, 80]);
+    assert.deepEqual(f.budgets[0], { category_id: 'cat_food', category_name: 'Food & Beverage', planned: 1000000, actual: 600000, remaining: 400000, used_pct: 60, is_over: false });
+    assert.deepEqual(f.over_limit_days, [{ category_name: 'Food & Beverage', days: 2 }]);
+    assert.equal(f.top_expenses[0].amount, 450000);
+  });
+
+  test('current month compares month-to-date with the same days of last month', () => {
+    addTxn('a', '2026-10-10', 'expense', 'cat_food', 100000);
+    addTxn('b', '2026-10-30', 'expense', 'cat_food', 900000); // after day 28: excluded from comparison
+    addTxn('c', '2026-11-10', 'expense', 'cat_food', 150000);
+    const f = ReportService.monthlyFacts('2026-11'); // TODAY = 2026-11-28
+    assert.equal(f.is_month_to_date, true);
+    assert.equal(f.days_counted, 28);
+    assert.equal(f.previous.total_expense, 100000);
+    assert.equal(f.previous.expense_change_pct, 50);
+    assert.match(ReportService.formatMonthly(f, null), /November 2026\* — sampai tanggal 28/);
+  });
+
+  test('AI only receives aggregates, never descriptions or accounts, and its text is sanitized', () => {
+    addTxn('rahasia-merchant', '2026-11-03', 'expense', 'cat_food', 150000);
+    geminiImpl = () => ({
+      summary: 'Hemat <!channel> bulan ini @here',
+      highlights: ['a', 'b', 'c', 'd'],
+      suggestions: ['x'.repeat(500)]
+    });
+    const r = ReportService.buildMonthly('2026-11', { withAi: true });
+    const sentToAi = JSON.stringify(geminiCalls[0]);
+    assert.doesNotMatch(sentToAi, /rahasia-merchant|acc_bca|description/);
+    assert.match(sentToAi, /Food & Beverage/);
+    assert.equal(r.review.summary, 'Hemat bulan ini here');
+    assert.equal(r.review.highlights.length, 3);
+    assert.equal(r.review.suggestions[0].length, 260);
+    assert.match(r.text, /🤖 \*Review\*/);
+    assert.match(r.text, /💡 \*Saran\*/);
+  });
+
+  test('a Gemini failure still sends the numbers, with a short note', () => {
+    addTxn('a', '2026-11-03', 'expense', 'cat_food', 150000);
+    geminiImpl = () => { throw new Error('Gemini API error (HTTP 429): RESOURCE_EXHAUSTED'); };
+    const r = ReportService.buildMonthly('2026-11', { withAi: true });
+    assert.match(r.text, /Pengeluaran: \*Rp150\.000\*/);
+    assert.match(r.text, /Review AI tidak tersedia: kuota Gemini habis/);
+  });
+
+  test('empty month and AI off: no Gemini call', () => {
+    ReportService.buildMonthly('2026-11', { withAi: true });
+    addTxn('a', '2026-11-03', 'expense', 'cat_food', 1000);
+    ReportService.buildMonthly('2026-11', { withAi: false });
+    assert.equal(geminiCalls.length, 0);
+  });
+
+  test('review is cached per month and data version', () => {
+    const store = new Map();
+    ReportService.deps.cache = { get: (k) => store.get(k) || null, put: (k, v) => store.set(k, v) };
+    addTxn('a', '2026-11-03', 'expense', 'cat_food', 1000);
+    assert.equal(ReportService.review('2026-11').cached, false);
+    assert.equal(ReportService.review('2026-11').cached, true);
+    ReportService.deps.dataVersion = () => '2';
+    assert.equal(ReportService.review('2026-11').cached, false);
+    assert.equal(geminiCalls.length, 2);
+  });
+
+  test('trigger run reports the previous month once; failures are retried', () => {
+    assert.deepEqual(NotificationService.runMonthlyReport(), { sent: false, reason: 'disabled' });
+    enableMonthly();
+    NotificationService.deps.today = () => '2026-12-01';
+    ReportService.deps.today = () => '2026-12-01';
+    fetchResponse = { status: 502, body: '{"ok":false,"error":"Slack: not_in_channel"}' };
+    assert.throws(() => NotificationService.runMonthlyReport(), /NOTIFY_FAILED/);
+    fetchResponse = { status: 200, body: '{"ok":true}' };
+    const r = NotificationService.runMonthlyReport();
+    assert.equal(r.sent, true);
+    assert.equal(r.month, '2026-11');
+    assert.deepEqual(NotificationService.runMonthlyReport(), { sent: false, reason: 'already_sent', month: '2026-11' });
+    const n = sent[sent.length - 1].payload.notification;
+    assert.equal(n.kind, 'monthly_report');
+    assert.match(n.text, /Laporan bulanan — November 2026/);
+  });
+
+  test('January reports December of the previous year', () => {
+    enableMonthly({ monthly_ai: 'FALSE' });
+    NotificationService.deps.today = () => '2027-01-01';
+    ReportService.deps.today = () => '2027-01-01';
+    assert.equal(NotificationService.runMonthlyReport().month, '2026-12');
+  });
+
+  test('test button requires a session and a target', () => {
+    assert.throws(() => NotificationService.sendTestMonthlyReport('bad'), /UNAUTHORIZED/);
+    assert.throws(() => NotificationService.sendTestMonthlyReport('good-token'), /Isi dan simpan ID channel/);
+    enableMonthly();
+    assert.equal(NotificationService.sendTestMonthlyReport('good-token').month, '2026-10');
   });
 });

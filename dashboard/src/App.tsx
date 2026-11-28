@@ -4,13 +4,15 @@ import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
 import { BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { KpiCards } from '@/components/KpiCards'
+import { ReviewCard } from '@/components/ReviewCard'
+import { TodayCard } from '@/components/TodayCard'
 import { LoginScreen } from '@/components/LoginScreen'
 import { SettingsPage } from '@/components/SettingsPage'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isAppsScript, session } from '@/lib/api'
 import { toMonthKey } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
-import type { AppInfo, Overview, Transaction } from '@/lib/types'
+import type { AppInfo, Overview, TodaySnapshot, Transaction } from '@/lib/types'
 
 export default function App() {
   const [env, setEnv] = useState<AppInfo['env']>('production')
@@ -24,6 +26,8 @@ export default function App() {
   const [filter, setFilter] = useState<TypeFilter>('all')
   const [overview, setOverview] = useState<Overview>()
   const [loading, setLoading] = useState(false)
+  // "Today" does not depend on the selected month, so keep it across month switches.
+  const [today, setToday] = useState<TodaySnapshot>()
   // In-memory only (never localStorage): month → last overview. Lets month/tab
   // switches render instantly while a fresh copy loads in the background.
   const cacheRef = useRef(new Map<string, Overview>())
@@ -41,6 +45,7 @@ export default function App() {
     session.clear()
     setToken(null)
     setOverview(undefined)
+    setToday(undefined)
     cacheRef.current.clear()
     setLoginNotice(notice)
   }, [])
@@ -59,6 +64,7 @@ export default function App() {
     try {
       const data = await api.overview(token, target, fresh)
       cacheRef.current.set(target, data)
+      if (data.today) setToday(data.today)
       if (monthRef.current === target) setOverview(data)
     } catch (err) {
       handleError(err, 'Gagal memuat data')
@@ -125,11 +131,13 @@ export default function App() {
           />
         ) : (
           <>
+            <TodayCard data={today} loading={loading} />
             <KpiCards summary={summary?.summary} loading={loading && !summary} />
             <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
               <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loading && !summary} />
               <BudgetCard data={summary?.budget_progress} loading={loading && !summary} />
             </div>
+            <ReviewCard token={token} month={month} onError={handleError} />
             <TransactionsCard
               items={items}
               loading={loading && !items}

@@ -45,7 +45,14 @@ Error:
 | GET/POST | `/webhooks/whatsapp` | Future WhatsApp verification/events |
 | GET | `/health` | Non-sensitive health check |
 | GET | `/` and `/dashboard` | 302 redirect to the Apps Script dashboard |
-| POST | `/internal/notify` | Apps Script → Worker outbound notification (daily report, test) |
+| POST | `/internal/notify` | Apps Script → Worker outbound notification (daily/monthly report, alerts, tests) |
+| POST | `/webhooks/slack/commands` | Slack slash command `/duit` (read-only summaries) |
+
+### Slack slash command
+- Verifies `X-Slack-Signature` over the raw form body (same as events). A missing signing secret fails closed (500).
+- Only `OWNER_SLACK_USER_ID` gets data; anyone else gets an ephemeral refusal and nothing is sent to Apps Script.
+- `response_url` must be `https://hooks.slack.com/commands/...`, otherwise 400.
+- Answers at once with `{ response_type: "ephemeral", text: "⏳ ..." }`, then (in `waitUntil`) sends a signed envelope `{ action: "slashCommand", command: { text } }` to Apps Script, and posts the reply to `response_url` with `replace_original: true`. Text is capped at 200 characters in and ~3900 characters out. The Apps Script timeout is 25 s.
 
 ### Internal notify
 - Body: the same signed envelope format as Worker → Apps Script (version, timestamp, nonce, payload, signature). It is signed by Apps Script with `GATEWAY_SHARED_SECRET` over UTF-8.
@@ -132,14 +139,17 @@ Important implementation note: Apps Script `doPost(e)` does not expose arbitrary
 
 ## 6. Apps Script action routing
 
-Internal `doPost` action:
+Internal `doPost` actions:
 - `processEvent`
+- `slashCommand`: `{ command: { text } }` → `data.reply.text`. Read-only. Text must be a string of at most 200 characters (`INVALID_COMMAND`). Internal errors return `COMMAND_FAILED` with a generic message.
 
 Dashboard functions exposed through `google.script.run`:
 - `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
 - `dashboardLogin(pin)` → `{ token, expires_at }`
 - `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)
-- `getOverview(token, { month, fresh? })` → `{ month, summary, transactions: { items, total, truncated }, generated_at, cached }` (the overview page's only data call; see below)
+- `getOverview(token, { month, fresh? })` → `{ month, summary, transactions: { items, total, truncated }, today, generated_at, cached }` (the overview page's only data call; see below). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }] }` and is always today (Asia/Jakarta), whatever month is selected.
+- `getMonthlyReview(token, { month, fresh? })` → `{ month, is_month_to_date, days_counted, review: { summary, highlights[], suggestions[], generated_at, cached } }`. Throws `AI_UNAVAILABLE` when Gemini fails.
+- `sendTestMonthlyReport(token)` → `{ sent, month, ai_error }` (last month, regardless of schedule)
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`
 - `getTransaction(token, transactionId)`

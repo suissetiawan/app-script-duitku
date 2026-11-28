@@ -15,7 +15,7 @@ Daftar isi:
 9. [Setup Telegram (opsional)](#9-setup-telegram-opsional)
 10. [Dashboard](#10-dashboard)
 11. [Mengatur rekening dan kategori untuk AI](#11-mengatur-rekening-dan-kategori-untuk-ai)
-12. [Laporan harian dan alert batas](#12-laporan-harian-dan-alert-batas)
+12. [Laporan dan perintah Slack](#12-laporan-dan-perintah-slack)
 13. [Troubleshooting](#13-troubleshooting)
 14. [Mengganti secret](#14-mengganti-secret)
 15. [Biaya](#15-biaya)
@@ -372,7 +372,12 @@ Di <https://api.slack.com/apps> → pilih app:
    - Klik **Save Changes** di kanan bawah.
 3. **OAuth & Permissions → Bot Token Scopes:** `chat:write`, `im:history`, `channels:history` (plus `groups:history` untuk channel privat).
 4. **App Home:** centang *Allow users to send Slash commands and messages from the messages tab*.
-5. Kalau muncul banner *reinstall your app*, klik dan instal ulang.
+5. **Slash Commands → Create New Command** (untuk `/duit`, lihat [bagian 12](#12-laporan-dan-perintah-slack)):
+   - Command: `/duit` di production. Di staging pakai nama lain, misalnya `/duit-staging`, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
+   - Request URL: `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` (staging: Worker staging)
+   - Short Description: `Cek pengeluaran, anggaran, dan review`
+   - Usage Hint: `hari | minggu | bulan | anggaran | terakhir | review`
+6. Kalau muncul banner *reinstall your app*, klik dan instal ulang. Setelah menambah slash command, Slack selalu meminta instal ulang.
 
 ### Memakai channel
 
@@ -426,6 +431,13 @@ Bot chat tidak terpengaruh oleh login dashboard.
 
 ### Isi dashboard
 
+Dari atas ke bawah:
+
+- **Hari ini:** pengeluaran hari ini per kategori, dengan bar batas harian. Kartu ini selalu menampilkan hari ini, apa pun bulan yang dipilih.
+- Ringkasan bulan, pengeluaran per kategori, dan anggaran untuk bulan yang dipilih.
+- **Review AI:** klik **Buat review** untuk ringkasan dan saran AI bulan yang dipilih. Review hanya dibuat saat diminta, lalu disimpan di cache server sampai ada data yang berubah. Ikon ↻ membuat ulang review.
+- Daftar transaksi.
+
 Pilih bulan lewat tombol ‹ › atau klik nama bulan untuk membuka pemilih bulan. Ikon ↻ memuat ulang data langsung dari Sheet.
 
 Dashboard memakai cache supaya cepat:
@@ -453,7 +465,7 @@ Buka tab **Pengaturan**. Di HP, tab ini ada di baris kedua header.
 | Rekening | Tambah atau ubah rekening, jenis, institusi, **alias**, catatan untuk AI, aktif/nonaktif |
 | Kategori | Tambah atau ubah kategori, **keyword**, catatan untuk AI, **batas harian**, aktif/nonaktif. Jenis (pengeluaran/pemasukan) tidak bisa diubah setelah dibuat |
 | Anggaran | Rencana pengeluaran per kategori per bulan, dalam rupiah bulat |
-| Notifikasi | Laporan harian (jam dan periode), alert batas harian, channel Slack tujuan, tombol kirim tes ([bagian 12](#12-laporan-harian-dan-alert-batas)) |
+| Notifikasi | Laporan harian (jam dan periode), laporan bulanan (tanggal, jam, review AI), alert batas harian, channel Slack tujuan, tombol kirim tes ([bagian 12](#12-laporan-dan-perintah-slack)) |
 | Keamanan | Ganti PIN |
 | Tampilan | Terang, Gelap, atau Ikuti sistem |
 | Sistem | Environment dan status Script Properties (terisi, bawaan, atau kosong). Nilai rahasia tidak pernah ditampilkan |
@@ -535,14 +547,17 @@ Jalankan ulang `setupDatabaseSchema` di editor Apps Script. Fungsi ini hanya **m
 
 ---
 
-## 12. Laporan harian dan alert batas
+## 12. Laporan dan perintah Slack
 
-Bot bisa mengirim dua jenis pesan otomatis ke channel Slack yang Anda pilih:
+Bot bisa mengirim tiga jenis pesan otomatis ke channel Slack yang Anda pilih:
 
 | | Kapan | Isi |
 | --- | --- | --- |
 | **Laporan harian** | Setiap hari pada jam pilihan (±15 menit) | Total pengeluaran dan pemasukan, rincian per kategori (ditandai ⚠️ kalau lewat batas), dan posisi pengeluaran bulan ini terhadap anggaran |
+| **Laporan bulanan** | Tanggal dan jam pilihan setiap bulan (dalam jam itu) | Ringkasan **bulan sebelumnya**: total, per kategori dibanding bulan lalu, anggaran, hari lewat batas, 3 pengeluaran terbesar, plus **review dan maksimal 3 saran dari AI** (bisa dimatikan) |
 | **Alert batas harian** | Langsung setelah transaksi tersimpan | Muncul saat total pengeluaran satu kategori pada hari itu **melewati** batasnya. Untuk kategori dan hari yang sama, alert hanya muncul sekali |
+
+Semua angka dihitung oleh sistem. AI hanya menulis ulasan dan saran dari angka itu. Yang dikirim ke Gemini hanya total bulanan, total per kategori (bulan ini dan bulan lalu), anggaran, dan jumlah hari lewat batas. Deskripsi transaksi, nama rekening, dan isi struk tidak pernah dikirim. Kalau Gemini gagal atau kuotanya habis, laporan tetap terkirim tanpa bagian review.
 
 Transfer dan transaksi yang dibatalkan tidak dihitung, sama seperti di dashboard.
 
@@ -559,12 +574,33 @@ Transfer dan transaksi yang dibatalkan tidak dihitung, sama seperti di dashboard
    - pilih **Jam kirim** dan **Isi laporan** (*Hari ini*, atau *Kemarin* untuk laporan pagi);
    - aktifkan **Alert batas harian**;
    - isi **ID channel Slack**;
-   - klik **Simpan**, lalu **Kirim laporan sekarang** untuk mengetes.
+   - aktifkan **Laporan bulanan** kalau mau, pilih **Tanggal kirim** (1–28) dan **Jam kirim**, serta **Review & saran AI**;
+   - klik **Simpan**, lalu **Kirim laporan harian** atau **Kirim laporan bulanan** untuk mengetes.
 6. **Atur batas harian per kategori:** buka **Pengaturan → Kategori**, pilih ✎ pada kategori, lalu isi **Batas harian**. Kosongkan kalau tidak ingin ada batas.
 
 Kalau alert aktif tetapi ID channel belum diisi, alert ditambahkan ke balasan chat.
 
-Kalau pengaturan disimpan tapi laporan tidak pernah datang, cek **Pengaturan → Sistem** (`GATEWAY_URL` harus *Terisi*) dan Apps Script → **Triggers** (harus ada `runDailyReport`).
+Kalau pengaturan disimpan tapi laporan tidak pernah datang, cek **Pengaturan → Sistem** (`GATEWAY_URL` harus *Terisi*) dan Apps Script → **Triggers** (harus ada `runDailyReport`, dan `runMonthlyReport` kalau laporan bulanan aktif).
+
+### Perintah `/duit` di Slack
+
+Cek keuangan tanpa membuka dashboard atau spreadsheet. Jawaban hanya terlihat oleh Anda (*ephemeral*), meskipun diketik di channel bersama. Perintah ini hanya membaca data, tidak pernah mengubahnya, dan hanya menjawab `OWNER_SLACK_USER_ID`.
+
+| Perintah | Isi |
+| --- | --- |
+| `/duit` atau `/duit bantuan` | Daftar perintah |
+| `/duit hari` | Pengeluaran hari ini per kategori, dengan sisa batas harian |
+| `/duit kemarin` | Laporan harian untuk kemarin |
+| `/duit minggu` | Minggu ini, sejak Senin |
+| `/duit bulan` | Bulan ini sampai hari ini, dibanding periode yang sama bulan lalu |
+| `/duit bulan lalu` | Ringkasan lengkap bulan lalu |
+| `/duit anggaran` | Sisa anggaran per kategori, plus perkiraan jatah per hari sampai akhir bulan |
+| `/duit terakhir 5` | Transaksi terakhir (maksimal 10) |
+| `/duit review` | Review dan saran AI untuk bulan ini (`/duit review lalu` untuk bulan lalu) |
+
+Cara memasang ada di [bagian 8](#8-setup-slack), langkah 5. Di staging, nama command-nya misalnya `/duit-staging` dan jawabannya diawali `🧪 [STAGING]`.
+
+Bot menjawab "⏳ Sebentar…" dulu, lalu menggantinya dengan hasil dalam beberapa detik. Kalau Apps Script lebih dari 25 detik, muncul pesan *Server terlalu lama merespons*.
 
 ---
 
@@ -606,9 +642,12 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Dashboard menampilkan *DASHBOARD_PIN belum diisi / tidak valid* | Script Property kosong, bukan 6 digit, atau terlalu mudah | Isi `DASHBOARD_PIN` di project environment itu |
 | Dashboard menampilkan *Terlalu banyak PIN salah* | 5 kali salah (kunci 15 menit) atau 15 kali dalam 6 jam (kunci 6 jam) | Tunggu. Kalau lupa PIN, ganti `DASHBOARD_PIN` di Script Properties |
 | Dashboard terus meminta PIN | Sesi berakhir (30 hari), PIN diganti, atau browser memblokir penyimpanan situs | Masukkan PIN lagi. Di mode private/incognito, sesi tidak tersimpan setelah tab ditutup |
-| *Kirim laporan sekarang* gagal: `GATEWAY_URL belum diisi` | Script Property kosong | Isi `GATEWAY_URL` ([bagian 12](#12-laporan-harian-dan-alert-batas)) |
-| *Kirim laporan sekarang* gagal: `Slack: not_in_channel` | Bot belum ada di channel tujuan | `/invite @Suis Finance Tracker` di channel itu |
-| *Kirim laporan sekarang* gagal: `INVALID_SIGNATURE` | `GATEWAY_SHARED_SECRET` beda antara Apps Script dan Worker, atau `GATEWAY_URL` menunjuk Worker environment lain | Samakan secret dan cek URL |
+| *Kirim laporan harian/bulanan* gagal: `GATEWAY_URL belum diisi` | Script Property kosong | Isi `GATEWAY_URL` ([bagian 12](#12-laporan-dan-perintah-slack)) |
+| *Kirim laporan harian/bulanan* gagal: `Slack: not_in_channel` | Bot belum ada di channel tujuan | `/invite @Suis Finance Tracker` di channel itu |
+| *Kirim laporan harian/bulanan* gagal: `INVALID_SIGNATURE` | `GATEWAY_SHARED_SECRET` beda antara Apps Script dan Worker, atau `GATEWAY_URL` menunjuk Worker environment lain | Samakan secret dan cek URL |
+| `/duit` menjawab *dispatch_failed* atau tidak ada respons | Request URL slash command salah, atau app belum diinstal ulang | Cek URL `.../webhooks/slack/commands` di Slash Commands, lalu instal ulang app |
+| `/duit` menjawab *hanya untuk pemilik* | `OWNER_SLACK_USER_ID` di Worker kosong atau beda | Isi dengan member ID Anda (`U…`) |
+| Laporan bulanan berisi *Review AI tidak tersedia* | Gemini gagal atau kuota habis | Angka tetap benar. Coba `/duit review lalu` nanti |
 | Simpan Notifikasi gagal: *You do not have permission to call ScriptApp* | Izin trigger belum diberikan | Run `checkConfig` di editor Apps Script → **Select all → Allow** |
 | Laporan tidak datang di jam yang diatur | Trigger belum terpasang, atau masih dalam rentang ±15 menit | Simpan ulang pengaturan Notifikasi. Cek Apps Script → Triggers dan Executions |
 | Bot salah memilih rekening atau kategori | Alias atau keyword kurang | Tambahkan sebutan Anda ke `aliases` (Accounts) atau `keywords` / `ai_notes` (Categories). Lihat [bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai) |

@@ -10,6 +10,24 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Ditambahkan
+- **Kartu "Hari ini" di dashboard:** pengeluaran hari ini per kategori, dengan bar batas harian. Kartu ini tetap menampilkan hari ini, apa pun bulan yang dipilih.
+- **Laporan bulanan** ke Slack untuk bulan sebelumnya.
+  - Tanggal (1–28) dan jam kirim diatur di Pengaturan → Notifikasi.
+  - Isinya: total, per kategori dibanding bulan lalu, anggaran, hari lewat batas harian, dan 3 pengeluaran terbesar.
+  - Ada tombol *Kirim laporan bulanan* untuk mengetes.
+- **Review dan saran AI** di laporan bulanan, di dashboard (kartu *Review AI*, dibuat saat diminta), dan lewat `/duit review`.
+  - Angka dihitung sistem; AI hanya menulis ulasan dan maksimal 3 saran.
+  - Ke Gemini hanya dikirim angka agregat, tanpa deskripsi transaksi atau rekening.
+  - Kalau AI gagal, laporan tetap terkirim tanpa review.
+- **Slash command `/duit` di Slack:** `hari`, `kemarin`, `minggu`, `bulan`, `bulan lalu`, `anggaran`, `terakhir`, `review`.
+  - Jawabannya hanya terlihat oleh pemilik (ephemeral), hanya membaca data, dan hanya untuk `OWNER_SLACK_USER_ID`.
+  - Endpoint baru di Worker: `POST /webhooks/slack/commands`.
+- Settings baru: `monthly_enabled`, `monthly_day`, `monthly_time`, `monthly_ai`. Trigger baru: `runMonthlyReport`.
+
+### Diubah
+- Tombol tes laporan harian sekarang berlabel *Kirim laporan harian*.
+
 ## [v1.1.0] - 2026-11-28
 
 ### Ditambahkan

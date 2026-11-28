@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Send } from 'lucide-react'
+import { CalendarDays, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -17,6 +17,11 @@ const PERIODS = [
   { value: 'today', label: 'Hari ini' },
   { value: 'yesterday', label: 'Kemarin' }
 ]
+const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `Tanggal ${i + 1}` }))
+const HOURS = Array.from({ length: 24 }, (_, h) => {
+  const t = `${String(h).padStart(2, '0')}:00`
+  return { value: t, label: `${t} WIB` }
+})
 const CHANNELS = [
   { value: 'slack', label: 'Slack' },
   { value: 'telegram', label: 'Telegram (segera)' }
@@ -30,14 +35,14 @@ interface Props {
   onError: (err: unknown, title: string) => void
 }
 
-function ToggleRow({ title, description, checked, onChange }: { title: string; description: string; checked: boolean; onChange: (v: boolean) => void }) {
+function ToggleRow({ title, description, checked, onChange, disabled }: { title: string; description: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4">
       <span className="flex items-center gap-1">
         <span className="text-sm font-medium">{title}</span>
         <InfoTip label={title}>{description}</InfoTip>
       </span>
-      <Switch checked={checked} onCheckedChange={onChange} aria-label={title} />
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={title} disabled={disabled} />
     </div>
   )
 }
@@ -45,7 +50,7 @@ function ToggleRow({ title, description, checked, onChange }: { title: string; d
 export function NotificationsSettings({ token, value, status, onSaved, onError }: Props) {
   const [draft, setDraft] = useState<NotificationSettings>(value)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'save' | 'test' | null>(null)
+  const [busy, setBusy] = useState<'save' | 'test' | 'monthly' | null>(null)
 
   useEffect(() => { setDraft(value) }, [value])
 
@@ -57,9 +62,9 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
     setError(null)
     try {
       const res = await api.saveNotifications(token, { ...draft, notify_target: draft.notify_target.trim().toUpperCase() })
-      toast.success('Notifikasi disimpan', {
-        description: res.schedule.scheduled ? `Laporan dikirim setiap hari sekitar ${res.schedule.time} WIB.` : 'Laporan harian nonaktif.'
-      })
+      const daily = res.schedule.scheduled ? `Harian sekitar ${res.schedule.time} WIB.` : 'Laporan harian nonaktif.'
+      const monthly = res.schedule.monthly?.scheduled ? ` Bulanan tiap tanggal ${res.schedule.monthly.day}, ${res.schedule.monthly.time} WIB.` : ''
+      toast.success('Notifikasi disimpan', { description: daily + monthly })
       onSaved()
     } catch (err) {
       if (/INVALID_SETTINGS/.test(String((err as Error)?.message))) setError(humanMessage(err))
@@ -83,11 +88,26 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
     }
   }
 
+  async function sendMonthlyTest() {
+    setBusy('monthly')
+    try {
+      const res = await api.sendTestMonthlyReport(token)
+      if (res.ai_error) toast.warning('Laporan bulanan terkirim tanpa review AI', { description: `Gemini: ${res.ai_error}.` })
+      else toast.success('Laporan bulanan terkirim', { description: 'Cek channel Slack tujuan.' })
+    } catch (err) {
+      const msg = String((err as Error)?.message)
+      if (/NOTIFY_FAILED|INVALID_SETTINGS/.test(msg)) toast.error('Laporan bulanan tidak terkirim', { description: humanMessage(err) })
+      else onError(err, 'Laporan bulanan tidak terkirim')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <div className="space-y-4">
       <SectionHeader
         title="Notifikasi"
-        description="Laporan harian dan alert batas pengeluaran per kategori, dikirim ke channel pilihan."
+        description="Laporan harian, laporan bulanan dengan review AI, dan alert batas pengeluaran per kategori, dikirim ke channel pilihan."
       />
 
       {!status.gateway_configured && (
@@ -122,6 +142,40 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
               </Select>
             </Field>
           </div>
+
+          <Separator />
+
+          <ToggleRow
+            title="Laporan bulanan"
+            description="Dikirim tiap bulan untuk bulan sebelumnya: total, per kategori dibanding bulan lalu, anggaran, dan pengeluaran terbesar."
+            checked={draft.monthly_enabled}
+            onChange={v => set({ monthly_enabled: v })}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="monthly-day" label="Tanggal kirim" tip="Tanggal 1–28 supaya ada di setiap bulan.">
+              <Select items={MONTH_DAYS} value={String(draft.monthly_day)} onValueChange={v => set({ monthly_day: Number(v) })} disabled={!draft.monthly_enabled}>
+                <SelectTrigger id="monthly-day" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {MONTH_DAYS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field id="monthly-time" label="Jam kirim" tip="Dikirim di dalam jam ini (bisa meleset sampai sekitar satu jam).">
+              <Select items={HOURS} value={draft.monthly_time} onValueChange={v => set({ monthly_time: String(v) })} disabled={!draft.monthly_enabled}>
+                <SelectTrigger id="monthly-time" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {HOURS.map(h => <SelectItem key={h.value} value={h.value}>{h.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <ToggleRow
+            title="Review & saran AI"
+            description="Gemini menulis ringkasan dan maksimal 3 saran dari angka laporan. Yang dikirim ke AI hanya total per kategori dan anggaran, tanpa deskripsi transaksi atau rekening."
+            checked={draft.monthly_ai}
+            onChange={v => set({ monthly_ai: v })}
+            disabled={!draft.monthly_enabled}
+          />
 
           <Separator />
 
@@ -164,13 +218,18 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">
-              {status.trigger_installed ? `Terjadwal setiap hari sekitar ${value.report_time} WIB.` : 'Laporan harian belum terjadwal.'}
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="space-y-0.5 text-xs text-muted-foreground">
+              <p>{status.trigger_installed ? `Harian: setiap hari sekitar ${value.report_time} WIB.` : 'Laporan harian belum terjadwal.'}</p>
+              <p>{status.monthly_trigger_installed ? `Bulanan: tanggal ${value.monthly_day}, ${value.monthly_time} WIB.` : 'Laporan bulanan belum terjadwal.'}</p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+              <Button variant="outline" onClick={sendMonthlyTest} disabled={busy !== null || dirty || !value.notify_target}>
+                <CalendarDays />
+                {busy === 'monthly' ? 'Menyusun…' : 'Kirim laporan bulanan'}
+              </Button>
               <Button variant="outline" onClick={sendTest} disabled={busy !== null || dirty || !value.notify_target}>
                 <Send />
-                {busy === 'test' ? 'Mengirim…' : 'Kirim laporan sekarang'}
+                {busy === 'test' ? 'Mengirim…' : 'Kirim laporan harian'}
               </Button>
               <Button onClick={save} disabled={busy !== null || !dirty}>
                 {busy === 'save' ? 'Menyimpan…' : dirty ? 'Simpan' : 'Tersimpan'}

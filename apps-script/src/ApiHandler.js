@@ -23,6 +23,10 @@ function _apiGetNotifications() {
   // Only auto-wired inside Apps Script; Node tests inject it explicitly.
   return (typeof NotificationService !== 'undefined') ? NotificationService : null;
 }
+function _apiGetSlashCommands() {
+  if (typeof SlashCommandService !== 'undefined') return SlashCommandService;
+  return require('./SlashCommandService.js').SlashCommandService;
+}
 function _apiGetUtils() {
   if (typeof Utils !== 'undefined') return Utils;
   return typeof require !== 'undefined' ? require('./Utils.js') : null;
@@ -45,6 +49,7 @@ class ApiHandler {
     this.txService = options.transactionService || (txMod ? (typeof txMod === 'function' ? new txMod(this.repos) : txMod) : null);
     this.utils = options.utils || _apiGetUtils();
     this.notifications = options.notifications !== undefined ? options.notifications : _apiGetNotifications();
+    this.slashCommands = options.slashCommands || null;
   }
 
   getSharedSecret() {
@@ -87,6 +92,9 @@ class ApiHandler {
     const action = envelope.payload ? envelope.payload.action : null;
     if (action === 'processEvent') {
       return this.processEvent(envelope.payload.event, correlationId);
+    }
+    if (action === 'slashCommand') {
+      return this.handleSlashCommand(envelope.payload.command, correlationId);
     }
 
     return this._formatResponse(false, null, { code: 'UNKNOWN_ACTION', message: `Unknown action: ${action}` }, correlationId);
@@ -208,6 +216,24 @@ class ApiHandler {
       },
       notifications
     }, null, correlationId);
+  }
+
+  /**
+   * Read-only /duit command. The Worker already verified Slack's signature and the
+   * owner allowlist; this envelope's HMAC proves the request came from the Worker.
+   */
+  handleSlashCommand(command, correlationId) {
+    if (!command || typeof command !== 'object' || typeof command.text !== 'string' || command.text.length > 200) {
+      return this._formatResponse(false, null, { code: 'INVALID_COMMAND', message: 'Perintah tidak valid.' }, correlationId);
+    }
+    const service = this.slashCommands || _apiGetSlashCommands();
+    try {
+      const text = service.handle({ text: command.text });
+      return this._formatResponse(true, { reply: { type: 'slash_command', text } }, null, correlationId);
+    } catch (err) {
+      console.error(`[${correlationId}] Slash command failed: ${err && err.message}`);
+      return this._formatResponse(false, null, { code: 'COMMAND_FAILED', message: 'Data belum bisa diambil. Coba lagi sebentar.' }, correlationId);
+    }
   }
 
   _formatConfirmationMessage(transactions, accountsMap, categoriesMap) {

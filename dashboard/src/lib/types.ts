@@ -47,11 +47,35 @@ export interface DashboardSummary {
   budget_progress: BudgetProgress[]
 }
 
+export interface TodayCategory {
+  category_id: string
+  category_name: string
+  amount: number
+  daily_limit: number
+  is_over_limit: boolean
+}
+
+export interface TodaySnapshot {
+  date: string
+  total_expense: number
+  total_income: number
+  transaction_count: number
+  categories: TodayCategory[]
+}
+
+export interface MonthlyReview {
+  month: string
+  is_month_to_date: boolean
+  days_counted: number
+  review: { summary: string; highlights: string[]; suggestions: string[]; generated_at: string; cached?: boolean }
+}
+
 /** One round trip for the overview page (getOverview on the server). */
 export interface Overview {
   month: string
   summary: DashboardSummary
   transactions: { items: Transaction[]; total: number; truncated: boolean }
+  today?: TodaySnapshot
   generated_at: string
   cached?: boolean
 }
@@ -97,12 +121,18 @@ export interface NotificationSettings {
   alerts_enabled: boolean
   notify_channel: 'slack'
   notify_target: string
+  monthly_enabled: boolean
+  monthly_day: number
+  monthly_time: string
+  monthly_ai: boolean
 }
 
 export interface NotificationStatus {
   trigger_installed: boolean
   gateway_configured: boolean
   last_report_date: string | null
+  monthly_trigger_installed?: boolean
+  last_monthly_report?: string | null
 }
 
 export interface ConfigItem {

@@ -6,6 +6,7 @@
 import { signEnvelope, verifyEnvelope } from './signer.js';
 import { deliverNotification, isStaging, labelForEnv } from './notify.js';
 import { verifySlackSignature, normalizeSlackEvent, sendSlackReply } from './slack.js';
+import { handleSlackCommand } from './slashCommands.js';
 import { verifyTelegramSecret, normalizeTelegramUpdate, sendTelegramReply } from './telegram.js';
 
 // Apps Script must answer before the Worker's waitUntil budget (~30s) runs out,
@@ -177,6 +178,11 @@ const gateway = {
 
       // Fast ACK to Slack (< 3 seconds platform requirement)
       return new Response('OK', { status: 200 });
+    }
+
+    // Slack slash command (/duit): read-only summaries, answered ephemerally
+    if (url.pathname === '/webhooks/slack/commands' && request.method === 'POST') {
+      return handleSlackCommand(request, env, ctx);
     }
 
     // Apps Script → Worker: daily report / test notifications
