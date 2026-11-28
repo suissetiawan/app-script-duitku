@@ -27,6 +27,7 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Nama rekening tidak pernah dikirim ke AI.
 
 ### Diperbaiki
+- Saat Apps Script lebih dari 25 detik, bot dulu menyarankan *"Coba kirim ulang"*. Padahal Apps Script tetap selesai menyimpan, sehingga pesan yang dikirim ulang tercatat dua kali. Sekarang bot memberi tahu bahwa transaksinya mungkin sudah tercatat, dan meminta cek `/numi terakhir` dulu.
 - **Pesan dengan beberapa transaksi** (misalnya *"rujak buah 17rb, makan warteg 18rb dan es teh 5rb pakai blu bca semua"*) hanya menyimpan item pertama, lalu gagal dengan *"Invalid amount type: undefined"*.
   - Penyebabnya, cek duplikat berjalan per item dengan kunci pesan yang sama, sehingga item kedua dan seterusnya dianggap duplikat.
   - Sekarang semua item dari satu pesan disimpan sekaligus: semua divalidasi dulu, lalu semua disimpan, dengan satu cek duplikat per pesan.

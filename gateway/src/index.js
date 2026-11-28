@@ -328,7 +328,9 @@ async function processEventDirect(normalizedEvent, env) {
   } catch (err) {
     if (err.name === 'AbortError') {
       console.error(`Apps Script did not answer within ${GAS_TIMEOUT_MS}ms`);
-      await replyError('Numi butuh waktu lebih lama dari biasanya. Coba kirim ulang sebentar lagi ya.');
+      // Apps Script keeps running after we stop waiting, so the message may still be saved.
+      // Never suggest resending blindly: that creates a duplicate transaction.
+      await replyError('Numi butuh waktu lebih lama dari biasanya ⏳ Transaksinya mungkin tetap tercatat. Cek dulu dengan `/numi terakhir` atau dashboard sebelum kirim ulang ya.');
     } else {
       console.error('Error in processEventDirect:', err);
       await replyError(`⚠️ Terjadi error internal gateway: ${err.message}`);

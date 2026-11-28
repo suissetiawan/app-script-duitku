@@ -344,6 +344,9 @@ describe('Slack reply delivery (processEventDirect)', () => {
       await gateway.processEventDirect(baseEvent, env);
       assert.equal(m.slackPosts.length, 1);
       assert.match(m.slackPosts[0].text, /lebih lama dari biasanya/);
+      // Apps Script may still save it: never tell the user to just resend.
+      assert.match(m.slackPosts[0].text, /mungkin tetap tercatat/);
+      assert.doesNotMatch(m.slackPosts[0].text, /Coba kirim ulang/);
     } finally { globalThis.setTimeout = realSetTimeout; m.restore(); }
   });
 
