@@ -91,7 +91,9 @@ class ApiHandler {
     // 2. Action Routing
     const action = envelope.payload ? envelope.payload.action : null;
     if (action === 'processEvent') {
-      return this.processEvent(envelope.payload.event, correlationId);
+      const startedAt = Date.now();
+      const result = this.processEvent(envelope.payload.event, correlationId);
+      return this._deliverToChat(envelope.payload.event, result, correlationId, startedAt);
     }
     if (action === 'slashCommand') {
       return this.handleSlashCommand(envelope.payload.command, correlationId);
@@ -127,6 +129,7 @@ class ApiHandler {
       }
     }
 
+    const aiStart = Date.now();
     // 1. AI Extraction
     let candidateData;
     try {
@@ -154,6 +157,8 @@ class ApiHandler {
       return this._formatResponse(false, null, { code: 'AI_UNAVAILABLE', message: friendlyMsg }, correlationId);
     }
 
+    const aiMs = Date.now() - aiStart;
+
     // 2. Handle clarification required
     if (candidateData.needs_clarification || !candidateData.transactions || candidateData.transactions.length === 0) {
       const question = candidateData.clarification_question || 'Boleh sebutkan nominal atau rekening yang dipakai? 👀';
@@ -168,6 +173,7 @@ class ApiHandler {
     }
 
     // 3. Commit Transactions to Sheets
+    const saveStart = Date.now();
     const savedTransactions = [];
     const accountsMap = new Map(accounts.map(a => [a.account_id, a.account_name]));
     const categoriesMap = new Map(categories.map(c => [c.category_id, c.category_name]));
@@ -228,8 +234,49 @@ class ApiHandler {
         type: 'transaction_saved',
         text: replyText
       },
-      notifications
+      notifications,
+      timings: { ai_ms: aiMs, save_ms: Date.now() - saveStart }
     }, null, correlationId);
+  }
+
+  /**
+   * Posts the chat reply (and any daily-limit alerts) to the Slack thread ourselves,
+   * through the Worker's signed /internal/notify. The Worker stops waiting after
+   * 25 s but Apps Script keeps running, so this is the only way a slow message
+   * still gets its confirmation instead of a "please resend" that would save it twice.
+   * Returns the result with reply_delivered = true so the Worker does not post again.
+   * Any failure (no GATEWAY_URL, Slack error) falls back to the Worker posting.
+   */
+  _deliverToChat(event, result, correlationId, startedAt) {
+    const notify = this.notifications;
+    const rc = event && event.reply_context;
+    if (!notify || typeof notify.send !== 'function' || !event || event.channel !== 'slack' || !rc || !rc.channel) {
+      return result;
+    }
+    const text = result && result.success && result.data && result.data.reply
+      ? result.data.reply.text
+      : `Waduh, ada kendala: ${(result && result.error && result.error.message) || 'tidak diketahui'}`;
+    const deliverStart = Date.now();
+    try {
+      notify.send({ channel: 'slack', target: rc.channel, thread_ts: rc.thread_ts || null, text, kind: 'chat_reply' });
+    } catch (err) {
+      console.error(`[${correlationId}] Reply via gateway failed, Worker will post: ${err && err.message}`);
+      return result;
+    }
+    // Alerts go to their own channel after the reply. A failed alert never fails the reply.
+    const alerts = (result.data && Array.isArray(result.data.notifications)) ? result.data.notifications : [];
+    alerts.forEach(n => {
+      try { notify.send(n); } catch (err) { console.error(`[${correlationId}] Alert not delivered: ${err && err.message}`); }
+    });
+    if (result.data) {
+      result.data.notifications = [];
+      if (result.data.timings) {
+        result.data.timings.deliver_ms = Date.now() - deliverStart;
+        result.data.timings.total_ms = Date.now() - startedAt;
+      }
+    }
+    result.reply_delivered = true;
+    return result;
   }
 
   /**

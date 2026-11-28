@@ -56,7 +56,8 @@ Error:
 
 ### Internal notify
 - Body: the same signed envelope format as Worker → Apps Script (version, timestamp, nonce, payload, signature). It is signed by Apps Script with `GATEWAY_SHARED_SECRET` over UTF-8.
-- Payload: `{ "action": "notify", "notification": { "channel": "slack", "target": "C0123ABCD", "text": "...", "kind": "daily_report" } }`.
+- Payload: `{ "action": "notify", "notification": { "channel": "slack", "target": "C0123ABCD", "thread_ts"?: "1795708840.000100", "text": "...", "kind": "daily_report" } }`.
+- `kind: "chat_reply"` is the confirmation for a chat message, posted by Apps Script into the message's thread (`thread_ts`, validated as a Slack timestamp; an invalid value posts without a thread).
 - Validation:
   - Rejects with 401 if the signature or timestamp is invalid (±300 s window).
   - Returns 409 if the nonce was already seen. This is best-effort, using the Cache API.
@@ -140,7 +141,7 @@ Important implementation note: Apps Script `doPost(e)` does not expose arbitrary
 ## 6. Apps Script action routing
 
 Internal `doPost` actions:
-- `processEvent`
+- `processEvent`: for Slack events with a `reply_context`, Apps Script posts the reply and the daily-limit alerts itself through `/internal/notify`, then returns `reply_delivered: true` and `data.notifications: []`, so the Worker posts nothing. This is how a slow message still gets its confirmation after the Worker's 25 s timeout. If delivery fails (for example `GATEWAY_URL` is empty), `reply_delivered` is absent and the Worker posts as before. `data.timings` = `{ ai_ms, save_ms, deliver_ms, total_ms }` is logged by the Worker. Telegram uses the Worker path.
 - `slashCommand`: `{ command: { text } }` → `data.reply.text`. Read-only. Text must be a string of at most 200 characters (`INVALID_COMMAND`). Internal errors return `COMMAND_FAILED` with a generic message.
 
 Dashboard functions exposed through `google.script.run`:

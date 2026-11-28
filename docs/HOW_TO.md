@@ -763,6 +763,7 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | *Kirim laporan harian/bulanan* gagal: `GATEWAY_URL belum diisi` | Script Property kosong | Isi `GATEWAY_URL` ([bagian 12](#12-laporan-dan-perintah-slack)) |
 | *Kirim laporan harian/bulanan* gagal: `Slack: not_in_channel` | Bot belum ada di channel tujuan | `/invite @Numi` di channel itu |
 | *Kirim laporan harian/bulanan* gagal: `INVALID_SIGNATURE` | `GATEWAY_SHARED_SECRET` beda antara Apps Script dan Worker, atau `GATEWAY_URL` menunjuk Worker environment lain | Samakan secret dan cek URL |
+| Bot menjawab *"⏳ Numi masih memproses pesanmu…"* | Apps Script lebih dari 25 detik (cold start atau Gemini lambat) | Tunggu, balasannya menyusul di thread yang sama. **Jangan kirim ulang**, karena transaksinya tetap disimpan. Kalau tidak ada balasan dalam 2 menit, cek `GATEWAY_URL` di Script Properties dan log Worker (`timings ai=…`) |
 | `/numi` menjawab *dispatch_failed* atau tidak ada respons | Request URL slash command salah, atau app belum diinstal ulang | Cek URL `.../webhooks/slack/commands` di Slash Commands, lalu instal ulang app |
 | `/numi` menjawab *hanya untuk pemilik* | `OWNER_SLACK_USER_ID` di Worker kosong atau beda | Isi dengan member ID Anda (`U…`) |
 | Laporan bulanan berisi *Review AI tidak tersedia* | Gemini gagal atau kuota habis | Angka tetap benar. Coba `/numi review lalu` nanti |

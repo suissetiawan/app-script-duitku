@@ -343,10 +343,9 @@ describe('Slack reply delivery (processEventDirect)', () => {
     try {
       await gateway.processEventDirect(baseEvent, env);
       assert.equal(m.slackPosts.length, 1);
-      assert.match(m.slackPosts[0].text, /lebih lama dari biasanya/);
-      // Apps Script may still save it: never tell the user to just resend.
-      assert.match(m.slackPosts[0].text, /mungkin tetap tercatat/);
-      assert.doesNotMatch(m.slackPosts[0].text, /Coba kirim ulang/);
+      // Apps Script keeps running and posts the reply itself: say it will follow, never "resend".
+      assert.match(m.slackPosts[0].text, /masih memproses pesanmu, balasannya menyusul/);
+      assert.match(m.slackPosts[0].text, /Jangan kirim ulang/);
     } finally { globalThis.setTimeout = realSetTimeout; m.restore(); }
   });
 
@@ -670,5 +669,46 @@ describe('Slack slash command /numi', async () => {
       await runSlashCommand(env, { text: 'terakhir', response_url: RESPONSE_URL });
       assert.ok(m.calls.slack[0].body.text.length <= 3902);
     } finally { m.restore(); }
+  });
+});
+
+describe('Reply delivered by Apps Script', () => {
+  const env = { APPS_SCRIPT_WEBAPP_URL: 'https://script.example.com/exec', GATEWAY_SHARED_SECRET: 's', SLACK_BOT_TOKEN: 'xoxb-test' };
+  const event = { event_id: 'Ev10', channel: 'slack', reply_context: { channel: 'C0CHAT123', thread_ts: '1795708840.000100' } };
+  function run(body) {
+    const posts = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).includes('slack.com')) { posts.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true })); }
+      return new Response(JSON.stringify(body));
+    };
+    return gateway.processEventDirect(event, env).then(() => posts).finally(() => { globalThis.fetch = original; });
+  }
+
+  test('reply_delivered: the Worker posts nothing (no duplicate reply or alert)', async () => {
+    const posts = await run({ success: true, reply_delivered: true, data: { reply: { text: 'Sip!' }, notifications: [], timings: { ai_ms: 1, save_ms: 2, deliver_ms: 3, total_ms: 6 } } });
+    assert.deepEqual(posts, []);
+  });
+
+  test('without reply_delivered the Worker still posts (fallback when GATEWAY_URL is missing)', async () => {
+    const posts = await run({ success: true, data: { reply: { text: 'Sip!' } } });
+    assert.deepEqual(posts.map(p => [p.channel, p.thread_ts, p.text]), [['C0CHAT123', '1795708840.000100', 'Sip!']]);
+  });
+
+  test('/internal/notify posts chat replies into the thread; a malformed thread_ts is dropped', async () => {
+    const { createRequire } = await import('node:module');
+    const AppsScriptAuth = createRequire(import.meta.url)('../../apps-script/src/AuthSecurity.js');
+    const posts = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => { posts.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true })); };
+    try {
+      const send = (n) => gateway.fetch(new Request('https://gw.example.com/internal/notify', {
+        method: 'POST', body: JSON.stringify(AppsScriptAuth.signEnvelope({ action: 'notify', notification: n }, 'notify-secret'))
+      }), { GATEWAY_SHARED_SECRET: 'notify-secret', SLACK_BOT_TOKEN: 'xoxb-test' }, {});
+      assert.equal((await send({ channel: 'slack', target: 'C0CHAT123', thread_ts: '1795708840.000100', text: 'Sip!', kind: 'chat_reply' })).status, 200);
+      assert.equal((await send({ channel: 'slack', target: 'C0CHAT123', thread_ts: '<!here>', text: 'x', kind: 'chat_reply' })).status, 200);
+      assert.equal(posts[0].thread_ts, '1795708840.000100');
+      assert.equal(posts[1].thread_ts, undefined);
+    } finally { globalThis.fetch = original; }
   });
 });

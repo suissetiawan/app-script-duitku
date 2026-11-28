@@ -5,6 +5,7 @@
 import { sendSlackReply } from './slack.js'
 
 const SLACK_TARGET = /^[CGDU][A-Z0-9]{6,20}$/
+const SLACK_TS = /^\d{6,12}\.\d{1,8}$/
 const MAX_TEXT = 3500
 
 export function isStaging(env) {
@@ -29,8 +30,10 @@ export async function deliverNotification(env, notification) {
     const token = (env.SLACK_BOT_TOKEN || '').trim()
     if (!token) return { ok: false, error: 'SLACK_BOT_TOKEN belum diisi di Worker' }
     if (!SLACK_TARGET.test(String(n.target || ''))) return { ok: false, error: 'ID channel Slack tidak valid' }
+    // Chat replies go into the thread of the user's message; reports/alerts have no thread.
+    const threadTs = n.thread_ts && SLACK_TS.test(String(n.thread_ts)) ? String(n.thread_ts) : null
     try {
-      await sendSlackReply(token, n.target, null, labelForEnv(env, text))
+      await sendSlackReply(token, n.target, threadTs, labelForEnv(env, text))
       return { ok: true }
     } catch (err) {
       // e.g. "Slack postMessage failed: not_in_channel"

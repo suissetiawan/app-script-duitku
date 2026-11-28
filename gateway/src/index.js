@@ -306,6 +306,15 @@ async function processEventDirect(normalizedEvent, env) {
       return;
     }
 
+    const t = (gasResult && gasResult.data && gasResult.data.timings) || null;
+    if (t) console.log(`[processEventDirect] timings ai=${t.ai_ms}ms save=${t.save_ms}ms deliver=${t.deliver_ms}ms total=${t.total_ms}ms`);
+
+    // Apps Script already posted the reply (and alerts) itself via /internal/notify.
+    if (gasResult && gasResult.reply_delivered) {
+      console.log('[processEventDirect] Reply delivered by Apps Script.');
+      return;
+    }
+
     if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
       const replyText = label(gasResult.data.reply.text);
       if (isSlack) {
@@ -330,7 +339,9 @@ async function processEventDirect(normalizedEvent, env) {
       console.error(`Apps Script did not answer within ${GAS_TIMEOUT_MS}ms`);
       // Apps Script keeps running after we stop waiting, so the message may still be saved.
       // Never suggest resending blindly: that creates a duplicate transaction.
-      await replyError('Numi butuh waktu lebih lama dari biasanya ⏳ Transaksinya mungkin tetap tercatat. Cek dulu dengan `/numi terakhir` atau dashboard sebelum kirim ulang ya.');
+      // Apps Script keeps running and posts the reply itself when it is done
+      // (see ApiHandler._deliverToChat), so never ask the user to resend.
+      await replyError('⏳ Numi masih memproses pesanmu, balasannya menyusul di sini ya. Jangan kirim ulang dulu supaya tidak tercatat dua kali.');
     } else {
       console.error('Error in processEventDirect:', err);
       await replyError(`⚠️ Terjadi error internal gateway: ${err.message}`);

@@ -109,3 +109,68 @@ describe('ApiHandler with a multi-item message', () => {
     assert.equal(txns.length, 3);
   });
 });
+
+describe('Apps Script posts the chat reply itself (no timeout duplicates)', () => {
+  const AuthSecurity = require('../src/AuthSecurity.js');
+  const secret = 'gw-secret';
+  const slackEvent = { channel: 'slack', event_id: 'Ev20', text: 'rujak buah 17rb, makan warteg 18rb dan es teh 5rb pakai blu bca semua', reply_context: { channel: 'C0CHAT123', thread_ts: '1795708840.000100' } };
+  function handlerWith(notifications, extract) {
+    const h = new ApiHandler({
+      repositories: {
+        Accounts: { listActive: () => accounts },
+        Categories: { listActive: () => categories },
+        ProcessedEvents: { getEvent: (k) => events.get(k) || null }
+      },
+      gemini: { extractFromText: extract || (() => ({ intent: 'create_transaction', needs_clarification: false, transactions: ITEMS })) },
+      transactionService: service,
+      notifications
+    });
+    h.getSharedSecret = () => secret;
+    return h;
+  }
+  const post = (h, ev) => h.handlePost(JSON.stringify(AuthSecurity.signEnvelope({ action: 'processEvent', event: ev }, secret, 'corr_d')));
+
+  test('reply and alerts go to the Slack thread via the gateway; response says reply_delivered', () => {
+    const sent = [];
+    const notify = {
+      send: (n) => { sent.push(n); return { ok: true }; },
+      checkDailyLimits: () => ['👀 Makan sudah lewat batas harian'],
+      getSettings: () => ({ alerts_enabled: true }),
+      alertNotifications: (a) => a.map(text => ({ channel: 'slack', target: 'C0ALERTS1', text, kind: 'daily_limit_alert' }))
+    };
+    const res = post(handlerWith(notify), slackEvent);
+    assert.equal(res.success, true);
+    assert.equal(res.reply_delivered, true);
+    assert.equal(sent[0].target, 'C0CHAT123');
+    assert.equal(sent[0].thread_ts, '1795708840.000100');
+    assert.equal(sent[0].kind, 'chat_reply');
+    assert.match(sent[0].text, /3 transaksi sudah tercatat/);
+    assert.deepEqual(sent.slice(1).map(n => n.target), ['C0ALERTS1']);
+    assert.deepEqual(res.data.notifications, [], 'Worker must not send the alerts again');
+    assert.ok(Number.isInteger(res.data.timings.ai_ms) && Number.isInteger(res.data.timings.total_ms));
+    assert.equal(txns.length, 3);
+  });
+
+  test('errors are delivered to the thread too', () => {
+    const sent = [];
+    const res = post(handlerWith({ send: (n) => sent.push(n) }, () => { throw new Error('Gemini API error (HTTP 429)'); }), slackEvent);
+    assert.equal(res.success, false);
+    assert.equal(res.reply_delivered, true);
+    assert.match(sent[0].text, /^Waduh, ada kendala: .*kuota AI/);
+  });
+
+  test('gateway delivery failing (e.g. GATEWAY_URL empty) falls back to the Worker posting', () => {
+    const res = post(handlerWith({ send: () => { throw new Error('INVALID_SETTINGS: GATEWAY_URL belum diisi'); }, checkDailyLimits: () => [] }), slackEvent);
+    assert.equal(res.success, true);
+    assert.equal(res.reply_delivered, undefined);
+    assert.match(res.data.reply.text, /3 transaksi sudah tercatat/);
+    assert.equal(txns.length, 3, 'saved exactly once regardless of delivery');
+  });
+
+  test('Telegram and events without reply_context keep the old path', () => {
+    const sent = [];
+    const res = post(handlerWith({ send: (n) => sent.push(n), checkDailyLimits: () => [] }), { channel: 'telegram', event_id: 'T1', text: 'x', reply_context: { chat_id: 1 } });
+    assert.equal(res.reply_delivered, undefined);
+    assert.equal(sent.length, 0);
+  });
+});
