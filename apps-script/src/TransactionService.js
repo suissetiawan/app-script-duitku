@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Transaction Service
+ * Numi - Transaction Service
  * Orchestrates business operations: create, transfer, reverse, idempotency, and audit logging.
  */
 

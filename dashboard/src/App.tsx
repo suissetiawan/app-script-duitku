@@ -37,7 +37,7 @@ export default function App() {
   useEffect(() => {
     api.appInfo().then(info => {
       setEnv(info.env)
-      document.title = info.env === 'staging' ? '[Staging] Suis Finance' : 'Suis Finance'
+      document.title = info.env === 'staging' ? '[Staging] Numi' : 'Numi'
     }).catch(() => { /* title stays default */ })
   }, [])
 
@@ -118,7 +118,7 @@ export default function App() {
         onMonthChange={setMonth}
         onRefresh={() => loadOverview(true)}
         refreshing={loading}
-        onLogout={() => logout('Anda sudah keluar.')}
+        onLogout={() => logout('Sampai jumpa! Kamu sudah keluar 👋')}
       />
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6">
         {view === 'reports' ? (

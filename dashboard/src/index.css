@@ -5,8 +5,17 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    /* Numi brand type: Plus Jakarta Sans for headings/logo, Inter for body and numbers */
+    --font-heading: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-info: var(--info);
+    --color-brand-blue: var(--brand-blue);
+    --color-brand-sage: var(--brand-sage);
+    --color-brand-peach: var(--brand-peach);
+    --color-brand-cream: var(--brand-cream);
+    --color-brand-slate: var(--brand-slate);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,72 +57,85 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    /* Numi brand board — docs/BRAND.md */
+    --brand-blue: #58798C;   /* Primary Blue Gray */
+    --brand-sage: #B8D6C8;   /* Sage Green */
+    --brand-peach: #F2C6A6;  /* Peach */
+    --brand-cream: #F1F4F5;  /* Cream */
+    --brand-slate: #263746;  /* Slate */
+
+    --background: #F1F4F5;           /* Cream dominates */
+    --foreground: #263746;           /* Slate text */
+    --card: #FFFFFF;
+    --card-foreground: #263746;
+    --popover: #FFFFFF;
+    --popover-foreground: #263746;
+    --primary: #58798C;              /* Blue Gray accent */
+    --primary-foreground: #FFFFFF;
+    --secondary: #E4EBEE;
+    --secondary-foreground: #263746;
+    --muted: #E4EBEE;
+    --muted-foreground: #5C6E7C;
+    --accent: #E4EBEE;
+    --accent-foreground: #263746;
+    --destructive: #C9534F;          /* Error #E57373, darkened for readable text */
+    --success: #3F7F55;              /* Success #A8CFA7, darkened for readable text */
+    --warning: #A8621C;              /* Warning #F6B26B, darkened for readable text */
+    --info: #3D7DB8;                 /* Info #7DB4E6, darkened for readable text */
+    --border: #DCE4E8;
+    --input: #CFD9DE;
+    --ring: #58798C;
+    --chart-1: #58798C;
+    --chart-2: #B8D6C8;
+    --chart-3: #F2C6A6;
+    --chart-4: #7DB4E6;
+    --chart-5: #263746;
+    --radius: 0.875rem;              /* rounded, soft */
+    --sidebar: #FFFFFF;
+    --sidebar-foreground: #263746;
+    --sidebar-primary: #58798C;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #E4EBEE;
+    --sidebar-accent-foreground: #263746;
+    --sidebar-border: #DCE4E8;
+    --sidebar-ring: #58798C;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: #1B2833;           /* deeper Slate */
+    --foreground: #F1F4F5;
+    --card: #263746;                 /* Slate */
+    --card-foreground: #F1F4F5;
+    --popover: #263746;
+    --popover-foreground: #F1F4F5;
+    --primary: #9DB8C8;              /* Blue Gray, lightened */
+    --primary-foreground: #1B2833;
+    --secondary: #31465A;
+    --secondary-foreground: #F1F4F5;
+    --muted: #31465A;
+    --muted-foreground: #A9BAC5;
+    --accent: #31465A;
+    --accent-foreground: #F1F4F5;
+    --destructive: #E57373;
+    --success: #A8CFA7;
+    --warning: #F6B26B;
+    --info: #7DB4E6;
+    --border: rgb(241 244 245 / 10%);
+    --input: rgb(241 244 245 / 16%);
+    --ring: #9DB8C8;
+    --chart-1: #9DB8C8;
+    --chart-2: #B8D6C8;
+    --chart-3: #F2C6A6;
+    --chart-4: #7DB4E6;
+    --chart-5: #F1F4F5;
+    --sidebar: #263746;
+    --sidebar-foreground: #F1F4F5;
+    --sidebar-primary: #9DB8C8;
+    --sidebar-primary-foreground: #1B2833;
+    --sidebar-accent: #31465A;
+    --sidebar-accent-foreground: #F1F4F5;
+    --sidebar-border: rgb(241 244 245 / 10%);
+    --sidebar-ring: #9DB8C8;
 }
 
 @layer base {
@@ -125,5 +147,8 @@
     }
   html {
     @apply font-sans;
+    }
+  h1, h2, h3, [data-slot=card-title] {
+    font-family: var(--font-heading);
     }
 }

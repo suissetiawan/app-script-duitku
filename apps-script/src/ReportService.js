@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Period reports (today / week / month) and the AI monthly review
+ * Numi - Period reports (today / week / month) and the AI monthly review
  *
  * Every number is computed here with FinancialCalculator (same rules as the dashboard
  * and the chat bot). Gemini only writes commentary over a small set of aggregated
@@ -122,7 +122,7 @@ const ReportService = {
     return ReportService._d().repos.Transactions.list({ from_date: from, to_date: to });
   },
 
-  // ── Today (dashboard card and /duitku hari) ───────────────────────────────
+  // ── Today (dashboard card and /numi hari) ───────────────────────────────
 
   /**
    * Spending for one day with per-category daily limits.
@@ -159,7 +159,7 @@ const ReportService = {
     };
   },
 
-  // ── Week (/duitku minggu) ────────────────────────────────────────────────
+  // ── Week (/numi minggu) ────────────────────────────────────────────────
 
   /** Totals and per-category spending for any date range (inclusive). */
   periodSummary(from, to) {
@@ -182,7 +182,7 @@ const ReportService = {
     const p = ReportService.periodSummary(from, to);
     const lines = [`📅 *${title}*`];
     if (!p.transaction_count) {
-      lines.push('Belum ada transaksi tercatat.');
+      lines.push('Belum ada transaksi yang tercatat.');
       return lines.join('\n');
     }
     lines.push(`Pengeluaran: *${money(p.total_expense)}* · Pemasukan: ${money(p.total_income)} · ${p.transaction_count} transaksi`);
@@ -381,15 +381,15 @@ const ReportService = {
 
   /** Slack text for a month. `review` may be null (AI off) or { error }. */
   formatMonthly(f, review, opts = {}) {
-    const cmd = opts.command || '/duitku';
+    const cmd = opts.command || '/numi';
     const money = ReportService._money;
     const pct = (n) => (n === null || n === undefined ? '' : n > 0 ? ` (▲${n}%)` : n < 0 ? ` (▼${Math.abs(n)}%)` : ' (=)');
     const title = f.is_month_to_date
-      ? `🗓️ *${f.month_label}* — sampai tanggal ${f.days_counted}`
-      : `🗓️ *Laporan bulanan — ${f.month_label}*`;
+      ? `📊 *${f.month_label}* — sampai tanggal ${f.days_counted}`
+      : `📊 *Rekap bulanan — ${f.month_label}*`;
     const lines = [title];
     if (!f.transaction_count) {
-      lines.push('Belum ada transaksi tercatat.');
+      lines.push('Belum ada transaksi yang tercatat.');
       return lines.join('\n');
     }
     lines.push(`Pengeluaran: *${money(f.total_expense)}*${pct(f.previous.expense_change_pct)} · Pemasukan: ${money(f.total_income)}`);
@@ -406,7 +406,7 @@ const ReportService = {
     if (f.budgets.length) {
       lines.push('', '*Anggaran*');
       f.budgets.forEach(b => {
-        const status = b.is_over ? `⚠️ lewat ${money(-b.remaining)}` : `sisa ${money(b.remaining)}`;
+        const status = b.is_over ? `👀 lewat ${money(-b.remaining)}` : `sisa ${money(b.remaining)}`;
         lines.push(`• ${b.category_name} — ${b.used_pct}% (${money(b.actual)} / ${money(b.planned)}) · ${status}`);
       });
     }

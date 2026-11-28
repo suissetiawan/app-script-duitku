@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { NumiMascot } from '@/components/brand'
 import { Button } from '@/components/ui/button'
 
 /** Keeps a single broken component from blanking the whole dashboard. */
@@ -18,8 +19,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     return (
       <main className="flex min-h-svh items-center justify-center bg-background px-4">
         <div className="max-w-sm space-y-3 text-center">
-          <h1 className="text-base font-semibold">Terjadi kesalahan tampilan</h1>
-          <p className="text-sm text-muted-foreground">Muat ulang halaman. Data Anda tidak terpengaruh.</p>
+          <NumiMascot mood="sad" size={88} className="mx-auto" />
+          <h1 className="text-base font-semibold">Waduh, tampilannya bermasalah</h1>
+          <p className="text-sm text-muted-foreground">Muat ulang halaman ya. Datamu aman kok.</p>
           <Button onClick={() => location.reload()}>Muat ulang</Button>
         </div>
       </main>

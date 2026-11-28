@@ -93,7 +93,7 @@ describe('ApiHandler with a multi-item message', () => {
     assert.equal(res.success, true, JSON.stringify(res.error));
     assert.equal(res.data.transactions.length, 3);
     const text = res.data.reply.text;
-    assert.match(text, /Tersimpan 3 transaksi/);
+    assert.match(text, /Sip! 3 transaksi sudah tercatat ✨/);
     assert.match(text, /1\. Rujak buah — Rp17\.000 \(Makan\)/);
     assert.match(text, /2\. Makan warteg — Rp18\.000 \(Makan\)/);
     assert.match(text, /3\. Es teh — Rp5\.000 \(Minuman\)/);

@@ -11,9 +11,13 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 ## [Unreleased]
 
 ### Diubah
-- **Slash command berganti nama dari `/duit` menjadi `/duitku`** (staging: `/duitku-staging`).
-  - Teks bantuan dan footer review memakai nama command yang Anda ketik, dengan gaya bahasa yang lebih santai.
-  - Command lama `/duit` di Slack app perlu diganti namanya; lihat HOW_TO bagian 12.
+- **Rebrand menjadi Numi**, *Your friendly money companion* ([docs/BRAND.md](docs/BRAND.md)).
+  - Slash command berganti dari `/duitku` menjadi **`/numi`** (staging: `/numi-staging`). Ada kosakata baru `insight` (sama dengan `review`) dan `tambah`.
+  - Bot, laporan, alert, dan bantuan memakai tone Numi: *"Sip! Transaksinya sudah tercatat ✨"*, menyapa dengan "kamu", dan memakai 👀 untuk hal yang perlu diperhatikan. Prompt Gemini (pertanyaan klarifikasi dan review) ikut tone yang sama.
+  - Dashboard memakai palet brand board (Blue Gray, Sage, Peach, Cream, Slate, plus warna semantik), font Plus Jakarta Sans dan Inter, logo `numi.`, dan maskot dompet di login, layar error, dan daftar kosong.
+  - Aset baru di `docs/brand/`: brand board, maskot SVG, dan ikon app 1024 px untuk Slack.
+  - Nama infrastruktur (`suis-finance-gateway`, project Apps Script) tidak diganti, supaya URL dan deploy tetap jalan.
+- Teks bantuan dan footer review memakai nama command yang diketik pemilik (`/numi`, `/numi-staging`).
 
 ### Ditambahkan
 - **Pengeluaran per rekening** di Ringkasan dan di semua periode Laporan.

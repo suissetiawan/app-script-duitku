@@ -1,10 +1,10 @@
-# AGENTS.md — Suis Finance Tracker
+# AGENTS.md — Numi
 
 This file defines mandatory instructions for Claude Code, Codex, Antigravity, and other coding agents.
 
 ## 1. Project mission
 
-Build Suis Finance Tracker according to the documents in `docs/`. The product is a personal finance system with Slack and Telegram chat input, future WhatsApp adapter, Google Apps Script business backend, Cloudflare Workers + Queues gateway, Gemini extraction, Google Sheets persistence, and a web dashboard.
+Build Numi according to the documents in `docs/`. The product is a personal finance system with Slack and Telegram chat input, future WhatsApp adapter, Google Apps Script business backend, Cloudflare Workers + Queues gateway, Gemini extraction, Google Sheets persistence, and a web dashboard.
 
 Before implementation, read:
 1. `docs/PRD.md`
@@ -15,6 +15,7 @@ Before implementation, read:
 6. `docs/IMPLEMENTATION_PLAN.md`
 7. `docs/TEST_PLAN.md`
 8. `docs/DESIGN_RULES.md` (for any dashboard/UI work)
+9. `docs/BRAND.md` (Numi brand: name, tone of voice, palette, mascot)
 
 If documents conflict, stop and report the conflict. Do not silently invent a new product decision.
 
@@ -72,6 +73,7 @@ If documents conflict, stop and report the conflict. Do not silently invent a ne
 - Avoid unnecessary dependencies in Apps Script.
 - Keep Worker code typed and testable; prefer TypeScript.
 - Keep frontend responsive and accessible.
+- Product name is **Numi** (lowercase wordmark `numi.`). All user-facing copy, including bot replies, Slack command help, notifications and dashboard text, follows the tone of voice in `docs/BRAND.md`: friendly, uses "kamu", and never blames the user. Do not rename infrastructure identifiers such as `suis-finance-gateway`.
 - Dashboard UI must follow `docs/DESIGN_RULES.md`: minimal text, no explanatory subtitles or helper text under fields, and explanations behind an ⓘ tooltip.
 
 ## 6. AI integration rules

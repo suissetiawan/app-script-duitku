@@ -114,7 +114,7 @@ export function AccountsSettings({ token, accounts, onSaved, onError }: Props) {
               <Field id="acc-inst" label="Institusi" hint="Opsional, misalnya BCA, Jago, GoTo.">
                 <Input id="acc-inst" maxLength={60} value={draft.institution ?? ''} onChange={e => set({ institution: e.target.value })} />
               </Field>
-              <Field id="acc-aliases" label="Alias" hint="Sebutan Anda di chat, pisahkan dengan koma. Harus unik antar rekening aktif.">
+              <Field id="acc-aliases" label="Alias" hint="Sebutanmu di chat, pisahkan dengan koma. Harus unik antar rekening aktif.">
                 <Input id="acc-aliases" maxLength={400} value={draft.aliases ?? ''} onChange={e => set({ aliases: e.target.value })} placeholder="jago, kantong belanja, qris jago" />
               </Field>
               <Field id="acc-notes" label="Catatan untuk AI" hint="Opsional, maks. 300 karakter.">

@@ -1,7 +1,7 @@
 {
   "name": "suis-finance-apps-script",
   "version": "1.0.0",
-  "description": "Suis Finance Tracker - Google Apps Script Backend",
+  "description": "Numi - Google Apps Script Backend",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "test:live": "set -a && . ../.env && set +a && node --test tests/live/*.test.js",

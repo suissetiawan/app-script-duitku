@@ -1,7 +1,7 @@
 {
   "name": "suis-finance-gateway",
   "version": "1.0.0",
-  "description": "Suis Finance Tracker - Cloudflare Worker Gateway",
+  "description": "Numi - Cloudflare Worker Gateway",
   "main": "src/index.js",
   "type": "module",
   "scripts": {

@@ -12,7 +12,7 @@ export function KpiCards({ summary, loading }: { summary?: Summary; loading: boo
     {
       label: 'Arus kas bersih',
       value: formatRupiah(net),
-      tone: net > 0 ? 'text-emerald-700 dark:text-emerald-400' : net < 0 ? 'text-destructive' : ''
+      tone: net > 0 ? 'text-success' : net < 0 ? 'text-destructive' : ''
     },
     { label: 'Rasio tabungan', value: percent(summary?.savings_rate ?? 0), tone: '' }
   ]

@@ -4,7 +4,7 @@ import type { ConfigItem } from '@/lib/types'
 import { InfoTip, SectionHeader } from './shared'
 
 const STATUS: Record<ConfigItem['status'], { label: string; className: string }> = {
-  OK: { label: 'Terisi', className: 'border-emerald-600/30 text-emerald-700 dark:text-emerald-400' },
+  OK: { label: 'Terisi', className: 'border-success/40 text-success' },
   DEFAULT: { label: 'Bawaan', className: '' },
   MISSING: { label: 'Kosong', className: 'border-destructive/40 text-destructive' }
 }

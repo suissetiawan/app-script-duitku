@@ -1,6 +1,10 @@
-# Suis Finance Tracker
+# numi.
 
-Pencatat keuangan pribadi lewat chat. Kirim pesan seperti `Makan siang 45rb pakai BCA debit` ke bot Slack atau Telegram. Gemini mengekstrak datanya, Apps Script memvalidasi dan menyimpannya ke Google Sheets, lalu bot membalas konfirmasi.
+<img src="docs/brand/numi-mascot.svg" alt="Maskot Numi" width="120" align="right" />
+
+**Your friendly money companion.** Make money feel simple.
+
+Numi adalah teman keuangan pribadi lewat chat. Kirim pesan seperti `Makan siang 45rb pakai BCA debit` ke bot Slack atau Telegram. Gemini mengekstrak datanya, Apps Script memvalidasi dan menyimpannya ke Google Sheets, lalu bot membalas konfirmasi.
 
 ```text
 Slack / Telegram
@@ -14,6 +18,8 @@ Google Apps Script (apps-script/)  ekstraksi Gemini → validasi → simpan ke S
       ▼
 Worker mengirim balasan ke chat
 ```
+
+Cek ringkasan tanpa membuka dashboard dengan `/numi` di Slack, misalnya `/numi hari`, `/numi budget`, atau `/numi review`. Brand, tone, dan warna ada di [docs/BRAND.md](docs/BRAND.md).
 
 ## Panduan
 

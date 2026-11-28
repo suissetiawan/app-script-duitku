@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Central configuration (Script Properties)
+ * Numi - Central configuration (Script Properties)
  *
  * Every setting Apps Script reads is listed here. Values live in
  * Apps Script > Project Settings > Script Properties, never in source.

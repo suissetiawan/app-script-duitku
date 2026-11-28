@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Dashboard settings (accounts, categories, budgets, config status)
+ * Numi - Dashboard settings (accounts, categories, budgets, config status)
  *
  * Owner-editable master data that the AI and validators use. Every function requires
  * a dashboard session token. Rows are never deleted: deactivate instead, because old

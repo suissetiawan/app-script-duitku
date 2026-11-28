@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Financial Calculator
+ * Numi - Financial Calculator
  * Pure domain calculation engine for income, expense, transfers, reversals, and budgets.
  */
 

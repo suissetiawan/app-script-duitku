@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { LockKeyhole } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { NumiLogo, NumiMascot } from '@/components/brand'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, humanMessage } from '@/lib/api'
@@ -36,14 +36,12 @@ export function LoginScreen({ env, notice, onLoggedIn }: Props) {
     <main className="flex min-h-svh items-center justify-center bg-muted/40 px-4 py-10">
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center text-center">
-          <div className="mx-auto mb-2 flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <LockKeyhole className="size-4" aria-hidden />
-          </div>
-          <CardTitle className="flex items-center justify-center gap-2 text-base">
-            Suis Finance
+          <NumiMascot size={88} className="mx-auto" />
+          <CardTitle className="flex items-center justify-center gap-2">
+            <NumiLogo className="text-3xl" />
             {env === 'staging' && <Badge variant="outline">Staging</Badge>}
           </CardTitle>
-          <CardDescription>Masukkan PIN 6 digit.</CardDescription>
+          <CardDescription>Your friendly money companion.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={e => { e.preventDefault(); submit() }} className="grid gap-4">

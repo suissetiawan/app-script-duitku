@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker Gateway - Slack slash command (/duitku)
+ * Numi Gateway - Slack slash command (/numi)
  *
  * Slack expects an answer within 3 seconds, and Apps Script often needs longer, so:
  * 1. verify Slack's signature and the owner allowlist,
@@ -56,7 +56,7 @@ export async function runSlashCommand(env, command) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), COMMAND_TIMEOUT_MS);
   try {
-    const envelope = await signEnvelope({ action: 'slashCommand', command: { text: command.text, name: command.name || '/duitku' } }, secret, `slash_${command.trigger_id || Date.now()}`);
+    const envelope = await signEnvelope({ action: 'slashCommand', command: { text: command.text, name: command.name || '/numi' } }, secret, `slash_${command.trigger_id || Date.now()}`);
     const startedAt = Date.now();
     const res = await fetch(webappUrl, {
       method: 'POST',
@@ -80,8 +80,8 @@ export async function runSlashCommand(env, command) {
     const timedOut = err.name === 'AbortError';
     console.error('[slash] failed:', timedOut ? 'timeout' : err.message);
     await postToResponseUrl(command.response_url, label(timedOut
-      ? '⚠️ Server terlalu lama merespons. Coba lagi sebentar.'
-      : '⚠️ Terjadi error di gateway. Coba lagi sebentar.'));
+      ? 'Numi butuh waktu lebih lama dari biasanya. Coba lagi sebentar ya.'
+      : 'Waduh, ada kendala di gateway. Coba lagi sebentar ya.'));
   } finally {
     clearTimeout(timer);
   }
@@ -109,7 +109,7 @@ export async function handleSlackCommand(request, env, ctx) {
   const userId = form.get('user_id') || '';
   if (!owner || userId !== owner) {
     console.warn(`[slash] ignored command from non-owner ${userId}`);
-    return ephemeral(labelForEnv(env, 'Perintah ini hanya untuk pemilik akun.'));
+    return ephemeral(labelForEnv(env, 'Maaf, perintah ini hanya untuk pemilik akun.'));
   }
 
   const responseUrl = form.get('response_url') || '';
@@ -119,9 +119,9 @@ export async function handleSlackCommand(request, env, ctx) {
   }
 
   const text = (form.get('text') || '').trim().slice(0, MAX_TEXT);
-  // The configured name (/duitku, /duitku-staging, …) so help text matches what the owner typed.
+  // The configured name (/numi, /numi-staging, …) so help text matches what the owner typed.
   const rawName = form.get('command') || '';
-  const name = /^\/[a-z0-9_-]{1,32}$/i.test(rawName) ? rawName : '/duitku';
+  const name = /^\/[a-z0-9_-]{1,32}$/i.test(rawName) ? rawName : '/numi';
   ctx.waitUntil(runSlashCommand(env, { text, name, response_url: responseUrl, trigger_id: form.get('trigger_id') || '' }));
-  return ephemeral(labelForEnv(env, '⏳ Sebentar, mengambil data…'));
+  return ephemeral(labelForEnv(env, '⏳ Sebentar, Numi cek dulu…'));
 }

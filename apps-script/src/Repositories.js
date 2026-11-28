@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Google Sheets Repositories
+ * Numi - Google Sheets Repositories
  * Dynamic header mapping, batch operations, stable ID lookups, and mock adapter support for unit tests.
  */
 

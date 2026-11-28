@@ -108,7 +108,7 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
       <SectionHeader title="Notifikasi" />
 
       {!status.gateway_configured && (
-        <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+        <p role="status" className="rounded-lg border border-warning/60 bg-warning/10 px-3 py-2 text-sm text-warning">
           <span className="font-mono text-xs">GATEWAY_URL</span> belum diisi, laporan belum bisa dikirim.
         </p>
       )}

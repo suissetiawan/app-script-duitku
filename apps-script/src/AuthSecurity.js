@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Gateway Authentication & HMAC Security
+ * Numi - Gateway Authentication & HMAC Security
  * Verifies timestamp, nonce replay, and canonical HMAC-SHA256 signature.
  */
 

@@ -1,26 +1,26 @@
 /**
- * Suis Finance Tracker - Slack slash command (/duitku) router
+ * Numi - Slack slash command (/numi) router
  *
  * Read-only: no command creates, edits or deletes data. The Worker verifies the
  * Slack signature and the owner allowlist before signing the request to Apps
  * Script, and posts the answer back as an ephemeral message (only the owner sees it).
  */
 
-const DEFAULT_SLASH_COMMAND = '/duitku';
+const DEFAULT_SLASH_COMMAND = '/numi';
 
-/** Help text using the command name the owner actually typed (/duitku, /duitku-staging, …). */
+/** Help text using the command name the owner actually typed (/numi, /numi-staging, …). */
 function slashHelp(cmd) {
   const c = cmd || DEFAULT_SLASH_COMMAND;
   return [
-    `👋 *Hai! Ini yang bisa \`${c}\` bantu:*`,
-    `• \`${c} hari\` — hari ini udah habis berapa? 💸`,
+    `👋 *Hai! Ini yang bisa Numi bantu lewat \`${c}\`:*`,
+    `• \`${c} hari\` — hari ini udah habis berapa? 💰`,
     `• \`${c} kemarin\` — rekap kemarin`,
     `• \`${c} minggu\` — minggu ini (sejak Senin)`,
     `• \`${c} bulan\` — bulan ini vs bulan lalu 📊`,
     `• \`${c} bulan lalu\` — rekap lengkap bulan lalu`,
-    `• \`${c} anggaran\` — sisa jatah per kategori 🎯`,
+    `• \`${c} budget\` — sisa jatah per kategori 🎯`,
     `• \`${c} terakhir 5\` — transaksi terakhir (maks 10)`,
-    `• \`${c} review\` — review & saran AI bulan ini 🤖`,
+    `• \`${c} review\` atau \`${c} insight\` — review & saran bulan ini 🌱`,
     `• \`${c} review lalu\` — review bulan lalu`,
     `• \`${c} review baru\` — bikin ulang review (pakai kuota AI)`,
     '',
@@ -93,7 +93,9 @@ const SlashCommandService = {
         return SlashCommandService.budgetText(month);
       case 'terakhir': case 'last': case 'riwayat':
         return SlashCommandService.recentText(parseInt(rest[0], 10));
-      case 'review': case 'analisis': case 'saran':
+      case 'tambah': case 'catat': case 'add':
+        return 'Buat nyatet, cukup chat biasa ke Numi ya ✨\nContoh: _makan siang 45rb pakai BCA_ atau _rujak 17rb, es teh 5rb pakai blu_.';
+      case 'review': case 'analisis': case 'saran': case 'insight':
         return d.reports.buildMonthly(last ? SlashCommandService._prevMonth(month) : month, { withAi: true, fresh, source: 'slack', command: name }).text;
       default:
         return `🤔 Hmm, \`${cmd.slice(0, 20)}\` belum aku kenal.\n\n${slashHelp(name)}`;
@@ -104,7 +106,7 @@ const SlashCommandService = {
     const d = SlashCommandService._d();
     const money = (n) => d.utils.Money.formatIdr(n);
     const snap = d.reports.daySnapshot(today);
-    const lines = [`💸 *Hari ini* — ${money(snap.total_expense)} keluar · ${snap.transaction_count} transaksi`];
+    const lines = [`💰 *Hari ini* — ${money(snap.total_expense)} keluar · ${snap.transaction_count} transaksi`];
     const spent = snap.categories.filter(c => c.amount > 0 || c.daily_limit > 0);
     if (!spent.length) {
       lines.push('Belum ada pengeluaran hari ini.');
@@ -112,7 +114,7 @@ const SlashCommandService = {
       spent.forEach(c => {
         if (c.daily_limit > 0) {
           const left = c.daily_limit - c.amount;
-          const tail = c.is_over_limit ? `⚠️ lewat ${money(-left)}` : `sisa ${money(left)}`;
+          const tail = c.is_over_limit ? `👀 lewat ${money(-left)}` : `sisa ${money(left)}`;
           lines.push(`• ${c.category_name} — ${money(c.amount)} / ${money(c.daily_limit)} · ${tail}`);
         } else {
           lines.push(`• ${c.category_name} — ${money(c.amount)}`);
@@ -135,7 +137,7 @@ const SlashCommandService = {
     const daysLeft = Math.max(1, f.days_in_month - f.days_counted + (f.is_month_to_date ? 1 : 0));
     f.budgets.forEach(b => {
       const tail = b.is_over
-        ? `⚠️ lewat ${money(-b.remaining)}`
+        ? `👀 lewat ${money(-b.remaining)}`
         : `sisa ${money(b.remaining)}${f.is_month_to_date ? ` (±${money(Math.floor(b.remaining / daysLeft))}/hari)` : ''}`;
       lines.push(`• ${b.category_name} — ${b.used_pct}% · ${money(b.actual)} / ${money(b.planned)} · ${tail}`);
     });

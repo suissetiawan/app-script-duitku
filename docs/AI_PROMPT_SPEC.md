@@ -1,4 +1,4 @@
-# Suis Finance Tracker — Gemini Prompt and Output Specification
+# Numi — Gemini Prompt and Output Specification
 
 **Version:** 1.0
 
@@ -53,7 +53,7 @@ For receipt input, `input_type` is `receipt_image` and image bytes are supplied 
 
 Use this instruction as the base system prompt:
 
-> You extract personal finance transaction candidates for Suis Finance Tracker.
+> You extract personal finance transaction candidates for Numi.
 >
 > Return only data that is explicitly stated or reliably visible in the supplied message or receipt. Never invent missing values. Use the provided timezone, currency, account list, and category list.
 >
@@ -223,9 +223,18 @@ Do not ask for fields already confidently extracted.
 - Avoid including full transaction history in prompts.
 - Use synthetic data while evaluating free-tier AI terms.
 
+## 9a. Numi tone in AI text
+
+AI-written text that the user reads, namely the clarification questions and the monthly review, speaks as **Numi** ([BRAND.md §2](BRAND.md#2-brand-personality)):
+
+- uses "kamu", never "Anda";
+- one short, friendly question per clarification;
+- celebrates progress without exaggeration and never blames the user (no "boros", "gagal", or "tidak terkendali");
+- at most one emoji in the review summary, and none in highlights or suggestions.
+
 ## 10. Monthly review (report commentary)
 
-Used by the monthly report, `/duitku review`, and the dashboard's **Review AI** card (`GeminiClient.generateReview`, `ReportService.review`).
+Used by the monthly report, `/numi review`, and the dashboard's **Review AI** card (`GeminiClient.generateReview`, `ReportService.review`).
 
 - **Numbers are computed by the backend** (`ReportService.monthlyFacts`, using `FinancialCalculator`). The model only writes commentary over them. It must not compute totals, balances, budgets or new percentages (AGENTS.md §6).
 - **Input** is aggregates only: month totals, savings rate, daily average, the same period last month, per-category totals with change and share (top 12), budgets (planned/used/remaining), and days over a daily limit per category. **Never sent:** transaction descriptions, merchants, account names or numbers, receipt contents.
@@ -237,7 +246,7 @@ Used by the monthly report, `/duitku review`, and the dashboard's **Review AI** 
   - An empty result is treated as a failure.
 - **Saved and reused:**
   - The result is stored in the `AiReviews` sheet (`YYYY-MM:mtd` while the month runs, `YYYY-MM:full` after it ends).
-  - Every later request (dashboard, `/duitku review`, the monthly report) reuses it without calling Gemini.
-  - A new Gemini call happens only when the owner regenerates: dashboard ↻, `/duitku review baru`, or `fresh: true`.
+  - Every later request (dashboard, `/numi review`, the monthly report) reuses it without calling Gemini.
+  - A new Gemini call happens only when the owner regenerates: dashboard ↻, `/numi review baru`, or `fresh: true`.
   - A month-to-date review can therefore be older than the latest numbers. The UI and Slack show when it was made.
 - **Failure:** the deterministic report is still sent, with a one-line note. The dashboard shows a friendly error and never the raw Gemini error.

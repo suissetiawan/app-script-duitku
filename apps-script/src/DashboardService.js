@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Dashboard Web Service
+ * Numi - Dashboard Web Service
  * Serves HTML Service and handles server calls via google.script.run
  */
 
@@ -54,7 +54,7 @@ function doGet(e) {
   // It contains no data; everything is fetched through token-checked functions below.
   const env = _dashConfig().appEnv();
   return HtmlService.createHtmlOutputFromFile('Dashboard')
-    .setTitle(env === 'staging' ? '[Staging] Suis Finance' : 'Suis Finance')
+    .setTitle(env === 'staging' ? '[Staging] Numi' : 'Numi')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
@@ -344,7 +344,7 @@ function getMonthlyReview(token, filters = {}) {
 }
 
 /**
- * "Laporan" page: the same reports as the Slack /duitku command, as data.
+ * "Laporan" page: the same reports as the Slack /numi command, as data.
  * period: 'today' | 'yesterday' | 'week' | 'month' (with filters.month = 'YYYY-MM').
  */
 function getReport(token, filters = {}) {

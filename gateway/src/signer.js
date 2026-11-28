@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker Gateway - Envelope Signer
+ * Numi Gateway - Envelope Signer
  * Uses Web Crypto API (compatible with Cloudflare Workers & Node 18+)
  */
 

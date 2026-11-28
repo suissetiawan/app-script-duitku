@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Database Initializer
+ * Numi - Database Initializer
  * Creates all tabs, headers, and seed data as specified in DATABASE_SCHEMA.md.
  */
 
@@ -174,7 +174,7 @@ function setupDatabaseSchema() {
 
   Logger.log('Database schema successfully initialized!');
   try {
-    ss.toast('Database schema Suis Finance Tracker berhasil diinisialisasi!', 'Sukses', 5);
+    ss.toast('Database schema Numi berhasil diinisialisasi!', 'Sukses', 5);
   } catch (e) {
     // ignore if headless
   }

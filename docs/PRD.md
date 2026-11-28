@@ -1,4 +1,4 @@
-# Suis Finance Tracker — Product Requirements Document
+# Numi — Product Requirements Document
 
 **Version:** 1.0  
 **Status:** Development baseline  
@@ -7,7 +7,7 @@
 
 ## 1. Product summary
 
-Suis Finance Tracker is a personal finance system where the owner records transactions through chat. Slack is the first channel, Telegram is the second, and WhatsApp is a future adapter. A shared backend interprets text and receipt images with Gemini, validates extracted data, saves valid transactions automatically to Google Sheets, and presents financial activity in a private web dashboard.
+Numi is a personal finance system where the owner records transactions through chat. Slack is the first channel, Telegram is the second, and WhatsApp is a future adapter. A shared backend interprets text and receipt images with Gemini, validates extracted data, saves valid transactions automatically to Google Sheets, and presents financial activity in a private web dashboard.
 
 ## 2. Goals
 

@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker Gateway - Slack Channel Adapter
+ * Numi Gateway - Slack Channel Adapter
  * Handles Slack signature verification, event normalization, and outbound Block Kit replies.
  */
 

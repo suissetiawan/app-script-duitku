@@ -1,4 +1,4 @@
-# Suis Finance Tracker — Implementation Plan
+# Numi — Implementation Plan
 
 **Version:** 1.0  
 **Delivery approach:** vertical slices; Slack first, Telegram second, dashboard after core engine.

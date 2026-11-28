@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Dashboard login with a 6-digit PIN (single owner)
+ * Numi - Dashboard login with a 6-digit PIN (single owner)
  *
  * The Web App must stay "Anyone" so the Cloudflare Worker can POST chat events,
  * which also makes the dashboard URL public. Every dashboard data call therefore

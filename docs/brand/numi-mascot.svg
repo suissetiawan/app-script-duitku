@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="240" height="240">
+  <title>Numi mascot</title>
+  <ellipse cx="60" cy="112" rx="30" ry="4" fill="#263746" opacity="0.12"/>
+  <g transform="rotate(-8 60 30)">
+    <rect x="30" y="14" width="58" height="30" rx="4" fill="#A8CFA7" stroke="#263746" stroke-width="4"/>
+    <rect x="37" y="20" width="44" height="18" rx="3" fill="none" stroke="#7DB38A" stroke-width="2"/>
+    <circle cx="59" cy="29" r="4.5" fill="#7DB38A"/>
+  </g>
+  <ellipse cx="14" cy="70" rx="9" ry="11" fill="#263746"/>
+  <ellipse cx="106" cy="70" rx="9" ry="11" fill="#263746"/>
+  <rect x="40" y="94" width="13" height="15" rx="6" fill="#263746"/>
+  <rect x="67" y="94" width="13" height="15" rx="6" fill="#263746"/>
+  <rect x="14" y="32" width="92" height="68" rx="18" fill="#8FA9B8" stroke="#263746" stroke-width="5"/>
+  <rect x="22" y="40" width="76" height="52" rx="12" fill="#B9CAD3"/>
+  <ellipse cx="38" cy="74" rx="6.5" ry="3.5" fill="#F2C6A6"/>
+  <ellipse cx="82" cy="74" rx="6.5" ry="3.5" fill="#F2C6A6"/>
+  <ellipse cx="48" cy="63" rx="4.5" ry="5.5" fill="#263746"/>
+  <ellipse cx="72" cy="63" rx="4.5" ry="5.5" fill="#263746"/>
+  <path d="M52 73 Q60 85 68 73 Q60 76 52 73 Z" fill="#263746"/>
+  <ellipse cx="60" cy="78.5" rx="3" ry="1.8" fill="#E9967A"/>
+  <g stroke="#EDA47C" stroke-width="4" stroke-linecap="round"><path d="M100 18 L106 10"/><path d="M106 26 L115 23"/></g>
+</svg>

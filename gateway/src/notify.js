@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker Gateway - Outbound notifications (daily report, alerts)
+ * Numi Gateway - Outbound notifications (daily report, alerts)
  * One dispatcher for every channel, so adding Telegram later only touches this file.
  */
 import { sendSlackReply } from './slack.js'

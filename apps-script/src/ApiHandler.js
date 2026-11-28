@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Inbound API Handler & doPost Webhook Router
+ * Numi - Inbound API Handler & doPost Webhook Router
  * Receives signed gateway payloads, coordinates AI extraction, validates, commits to Sheets, and generates channel replies.
  */
 
@@ -121,7 +121,7 @@ class ApiHandler {
           message: 'Event already processed',
           reply: {
             type: 'duplicate_event',
-            text: 'Transaksi untuk pesan ini sudah tersimpan sebelumnya.'
+            text: 'Pesan ini sudah aku catat sebelumnya kok 👀'
           }
         }, null, correlationId);
       }
@@ -149,14 +149,14 @@ class ApiHandler {
     } catch (aiErr) {
       let friendlyMsg = aiErr.message;
       if (aiErr.message && (aiErr.message.includes('429') || aiErr.message.includes('RESOURCE_EXHAUSTED') || aiErr.message.includes('Quota exceeded'))) {
-        friendlyMsg = 'Layanan AI sedang sibuk atau kuota gratis Gemini habis. Mohon tunggu beberapa saat.';
+        friendlyMsg = 'Numi lagi kehabisan kuota AI nih. Coba kirim lagi beberapa saat lagi ya.';
       }
       return this._formatResponse(false, null, { code: 'AI_UNAVAILABLE', message: friendlyMsg }, correlationId);
     }
 
     // 2. Handle clarification required
     if (candidateData.needs_clarification || !candidateData.transactions || candidateData.transactions.length === 0) {
-      const question = candidateData.clarification_question || 'Bisa tolong sebutkan nominal atau rekening pembayaran untuk transaksi ini?';
+      const question = candidateData.clarification_question || 'Boleh sebutkan nominal atau rekening yang dipakai? 👀';
       return this._formatResponse(true, {
         status: 'needs_clarification',
         question: question,
@@ -188,7 +188,7 @@ class ApiHandler {
           return this._formatResponse(true, {
             status: 'duplicate',
             message: 'Event already processed',
-            reply: { type: 'duplicate_event', text: 'Transaksi untuk pesan ini sudah tersimpan sebelumnya.' }
+            reply: { type: 'duplicate_event', text: 'Pesan ini sudah aku catat sebelumnya kok 👀' }
           }, null, correlationId);
         }
         (res.transactions || []).forEach(t => savedTransactions.push(t));
@@ -233,7 +233,7 @@ class ApiHandler {
   }
 
   /**
-   * Read-only /duitku command. The Worker already verified Slack's signature and the
+   * Read-only /numi command. The Worker already verified Slack's signature and the
    * owner allowlist; this envelope's HMAC proves the request came from the Worker.
    */
   handleSlashCommand(command, correlationId) {
@@ -262,11 +262,11 @@ class ApiHandler {
 
       if (t.type === 'transfer') {
         const toAccName = accountsMap.get(t.to_account_id) || t.to_account_id || 'Tujuan';
-        return `✅ *Tersimpan:* Transfer ${amountStr} dari ${accName} ke ${toAccName}.`;
+        return `Sip! Transfer sudah tercatat ✨\n${amountStr} dari ${accName} ke ${toAccName}`;
       } else if (t.type === 'income') {
-        return `✅ *Tersimpan:* ${t.description} — ${amountStr} masuk ke ${accName} (${catName}).`;
+        return `Asik, pemasukan tercatat ✨\n*${t.description}* — ${amountStr}\n${catName ? `Kategori: ${catName} · ` : ''}Masuk ke: ${accName}`;
       } else {
-        return `✅ *Tersimpan:* ${t.description} — ${amountStr} pakai ${accName} (${catName}).`;
+        return `Sip! Transaksinya sudah tercatat ✨\n*${t.description}* — ${amountStr}\n${catName ? `Kategori: ${catName} · ` : ''}Rekening: ${accName}`;
       }
     } else {
       let total = 0;
@@ -277,7 +277,7 @@ class ApiHandler {
         return `${idx + 1}. ${t.description} — ${amountStr}${catName ? ` (${catName})` : ''}`;
       });
       const totalStr = utils ? utils.Money.formatIdr(total) : `Rp${total}`;
-      return `✅ *Tersimpan ${transactions.length} transaksi:*\n${lines.join('\n')}\n*Total:* ${totalStr}`;
+      return `Sip! ${transactions.length} transaksi sudah tercatat ✨\n${lines.join('\n')}\n*Total:* ${totalStr}`;
     }
   }
 

@@ -70,23 +70,30 @@ afterEach(() => {
 
 const run = (text) => SlashCommandService.handle({ text });
 
-describe('/duitku', () => {
+describe('/numi', () => {
   test('empty, help and unknown commands show the help', () => {
     assert.equal(run(''), SLASH_HELP);
     assert.equal(run('bantuan'), SLASH_HELP);
-    assert.match(SLASH_HELP, /`\/duitku hari`/);
+    assert.match(SLASH_HELP, /`\/numi hari`/);
     const unknown = run('hapus semua');
     assert.match(unknown, /`hapus` belum aku kenal/);
-    assert.match(unknown, /\/duitku hari/);
+    assert.match(unknown, /\/numi hari/);
+  });
+
+  test('brand vocabulary: insight = review, tambah explains chat recording, budget = anggaran', () => {
+    add('a', '2026-11-10', 'expense', 'cat_food', 50000);
+    assert.match(run('insight'), /💡 \*Saran\*/);
+    assert.match(run('tambah'), /cukup chat biasa ke Numi/);
+    assert.equal(run('budget'), run('anggaran'));
   });
 
   test('help and review footer use the command name the owner typed', () => {
-    const help = SlashCommandService.handle({ text: '', name: '/duitku-staging' });
-    assert.equal(help, slashHelp('/duitku-staging'));
-    assert.match(help, /`\/duitku-staging anggaran`/);
-    assert.doesNotMatch(help, /`\/duitku hari`/);
-    // A malformed name falls back to /duitku instead of being echoed.
-    assert.match(SlashCommandService.handle({ text: '', name: '<!channel>' }), /`\/duitku hari`/);
+    const help = SlashCommandService.handle({ text: '', name: '/numi-staging' });
+    assert.equal(help, slashHelp('/numi-staging'));
+    assert.match(help, /`\/numi-staging budget`/);
+    assert.doesNotMatch(help, /`\/numi hari`/);
+    // A malformed name falls back to /numi instead of being echoed.
+    assert.match(SlashCommandService.handle({ text: '', name: '<!channel>' }), /`\/numi hari`/);
   });
 
   test('hari: today per category with daily-limit headroom; reversed, transfers and other days excluded', () => {
@@ -99,7 +106,7 @@ describe('/duitku', () => {
     const text = run('Hari ini');
     assert.match(text, /Hari ini\* — Rp135\.000 keluar · 4 transaksi/);
     assert.match(text, /• Makan — Rp70\.000 \/ Rp100\.000 · sisa Rp30\.000/);
-    assert.match(text, /• Kopi — Rp45\.000 \/ Rp30\.000 · ⚠️ lewat Rp15\.000/);
+    assert.match(text, /• Kopi — Rp45\.000 \/ Rp30\.000 · 👀 lewat Rp15\.000/);
     assert.match(text, /• Transport — Rp20\.000$/m);
     assert.doesNotMatch(text, /999/);
   });
@@ -115,12 +122,12 @@ describe('/duitku', () => {
     add('b', '2026-11-23', 'expense', 'cat_food', 10000); // Monday of this week
     add('c', '2026-11-22', 'expense', 'cat_food', 7000);  // Sunday: previous week
     add('d', '2026-10-15', 'expense', 'cat_transport', 80000);
-    assert.match(run('kemarin'), /Laporan harian — Jumat, 27 Nov 2026[\s\S]*Rp50\.000/);
+    assert.match(run('kemarin'), /ringkasan uangmu — \*Jumat, 27 Nov 2026\*[\s\S]*Rp50\.000/);
     const week = run('minggu');
     assert.match(week, /sejak Senin 23\/11/);
     assert.match(week, /Pengeluaran: \*Rp60\.000\*/);
     assert.match(run('bulan'), /November 2026\* — sampai tanggal 28[\s\S]*Rp67\.000/);
-    assert.match(run('bulan lalu'), /Laporan bulanan — Oktober 2026[\s\S]*Transport — Rp80\.000/);
+    assert.match(run('bulan lalu'), /Rekap bulanan — Oktober 2026[\s\S]*Transport — Rp80\.000/);
     assert.equal(geminiCalls.length, 0, 'summaries never call the AI');
   });
 

@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker Gateway - Cloudflare Worker & Queue Consumer
+ * Numi Gateway - Cloudflare Worker & Queue Consumer
  * Handles public webhooks, signature validation, queueing, and Apps Script execution.
  */
 
@@ -180,7 +180,7 @@ const gateway = {
       return new Response('OK', { status: 200 });
     }
 
-    // Slack slash command (/duitku): read-only summaries, answered ephemerally
+    // Slack slash command (/numi): read-only summaries, answered ephemerally
     if (url.pathname === '/webhooks/slack/commands' && request.method === 'POST') {
       return handleSlackCommand(request, env, ctx);
     }
@@ -323,12 +323,12 @@ async function processEventDirect(normalizedEvent, env) {
     } else {
       const errInfo = (gasResult && gasResult.error) || {};
       console.error('Apps Script returned error:', errInfo.code, errInfo.message);
-      await replyError(`⚠️ Terjadi kendala: ${errInfo.message || 'Unknown error'}`);
+      await replyError(`Waduh, ada kendala: ${errInfo.message || 'tidak diketahui'}`);
     }
   } catch (err) {
     if (err.name === 'AbortError') {
       console.error(`Apps Script did not answer within ${GAS_TIMEOUT_MS}ms`);
-      await replyError('⚠️ Server terlalu lama merespons (kemungkinan Gemini lambat). Coba kirim ulang sebentar lagi.');
+      await replyError('Numi butuh waktu lebih lama dari biasanya. Coba kirim ulang sebentar lagi ya.');
     } else {
       console.error('Error in processEventDirect:', err);
       await replyError(`⚠️ Terjadi error internal gateway: ${err.message}`);

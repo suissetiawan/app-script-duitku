@@ -1,6 +1,6 @@
-# Panduan Operasional Suis Finance Tracker
+# Panduan Operasional Numi
 
-Panduan ini menjelaskan cara menyiapkan, mengonfigurasi, men-deploy, dan memperbaiki Suis Finance Tracker. Semua perintah dijalankan dari terminal di folder project.
+Panduan ini menjelaskan cara menyiapkan, mengonfigurasi, men-deploy, dan memperbaiki Numi. Semua perintah dijalankan dari terminal di folder project.
 
 Daftar isi:
 
@@ -55,7 +55,7 @@ Ada dua salinan lengkap aplikasi. Keduanya tidak berbagi data maupun secret:
 
 | | Staging (uji coba) | Production (data asli) |
 | --- | --- | --- |
-| Google Sheet | "Suis Finance Tracker (Staging)", isi data uji | Sheet asli |
+| Google Sheet | "Numi (Staging)", isi data uji | Sheet asli |
 | Apps Script | Project staging (`apps-script/.clasp.staging.json`) | Project production (`apps-script/.clasp.json`) |
 | Web App | ID di `APPS_SCRIPT_STAGING_DEPLOYMENT_ID` | ID di `APPS_SCRIPT_DEPLOYMENT_ID` |
 | Worker | `suis-finance-gateway-staging` | `suis-finance-gateway` |
@@ -96,7 +96,7 @@ Kalau yang berubah hanya satu bagian (misalnya hanya `gateway/`), cukup deploy b
 
 Sudah dibuat:
 
-- Google Sheet "Suis Finance Tracker (Staging)" beserta project Apps Script-nya.
+- Google Sheet "Numi (Staging)" beserta project Apps Script-nya.
 - Web App staging, dengan ID tersimpan di `.env`.
 - Worker `suis-finance-gateway-staging`, dengan secret `APPS_SCRIPT_WEBAPP_URL` dan `GATEWAY_SHARED_SECRET` sudah terisi.
 
@@ -109,7 +109,7 @@ Yang perlu Anda selesaikan:
    - `GEMINI_API_KEY`
    - `DASHBOARD_PIN` = PIN 6 digit untuk dashboard staging (bedakan dengan production)
 2. **Inisialisasi Sheet staging.** Di editor Apps Script staging, jalankan `setupDatabaseSchema`, lalu `checkConfig`. Saat Google meminta izin, klik **Select all** sebelum **Allow**. Kalau izin *"Connect to an external service"* tidak tercentang, bot tidak bisa memanggil Gemini.
-3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch** dan beri nama "Suis Finance (Staging)". **Sebelum** mengisi Request URL, isi dulu Signing Secret ke Worker staging. Tanpa secret ini, Worker menolak verifikasi Slack dengan HTTP 500:
+3. **Slack app staging.** Di <https://api.slack.com/apps>, pilih **Create New App → From scratch** dan beri nama "Numi (Staging)". **Sebelum** mengisi Request URL, isi dulu Signing Secret ke Worker staging. Tanpa secret ini, Worker menolak verifikasi Slack dengan HTTP 500:
 
    ```bash
    cd gateway
@@ -312,8 +312,8 @@ Beberapa versi butuh langkah sekali jalan di setiap environment. Lakukan setelah
 | Versi | Langkah |
 | --- | --- |
 | v1.1.0 | Isi Script Properties `DASHBOARD_PIN` dan `GATEWAY_URL`. Jalankan `checkConfig` lalu **Select all → Allow**. Jalankan `setupDatabaseSchema` |
-| v1.2.0 | Jalankan `setupDatabaseSchema` untuk membuat tab `AiReviews`. Pasang slash command di Slack app ([tutorial](#tutorial-memasang-duitku-sekali-per-environment)) |
-| v1.3.0 | Ganti nama slash command di Slack app: `/duit` → `/duitku` (staging: `/duitku-staging`), lalu instal ulang app |
+| v1.2.0 | Jalankan `setupDatabaseSchema` untuk membuat tab `AiReviews`. Pasang slash command di Slack app ([tutorial](#tutorial-memasang-numi-sekali-per-environment)) |
+| v1.3.0 | Rebrand ke **Numi**. Di Slack app: ganti nama slash command `/duit` atau `/duitku` → `/numi` (staging: `/numi-staging`), ganti **Display Name** jadi `Numi` dan ikon app ([bagian 8](#8-setup-slack)), lalu instal ulang app |
 
 ### Melihat versi yang sedang live
 
@@ -382,16 +382,23 @@ Di <https://api.slack.com/apps> → pilih app:
    - Klik **Save Changes** di kanan bawah.
 3. **OAuth & Permissions → Bot Token Scopes:** `chat:write`, `im:history`, `channels:history` (plus `groups:history` untuk channel privat).
 4. **App Home:** centang *Allow users to send Slash commands and messages from the messages tab*.
-5. **Slash Commands → Create New Command** (untuk `/duitku`, lihat [bagian 12](#12-laporan-dan-perintah-slack)):
-   - Command: `/duitku` di production. Di staging pakai nama lain, misalnya `/duitku-staging`, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
+5. **Slash Commands → Create New Command** (untuk `/numi`, lihat [bagian 12](#12-laporan-dan-perintah-slack)):
+   - Command: `/numi` di production. Di staging pakai nama lain, misalnya `/numi-staging`, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
    - Request URL: `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` (staging: Worker staging)
    - Short Description: `Cek pengeluaran, anggaran, dan review`
    - Usage Hint: `hari | minggu | bulan | anggaran | terakhir | review`
-6. Kalau muncul banner *reinstall your app*, klik dan instal ulang. Setelah menambah slash command, Slack selalu meminta instal ulang.
+6. **Basic Information → Display Information:**
+   - App name: `Numi`. Di staging: `Numi Staging`.
+   - Short description: `Your friendly money companion.`
+   - App icon: unggah [docs/brand/numi-app-icon.png](brand/numi-app-icon.png).
+   - Background color: `#F1F4F5`.
+   - Klik **Save Changes**.
+   - Di **App Home**, ubah juga Display Name bot menjadi `Numi` (staging: `Numi Staging`) dan default username menjadi `numi`.
+7. Kalau muncul banner *reinstall your app*, klik dan instal ulang. Setelah menambah slash command atau mengganti nama bot, Slack selalu meminta instal ulang.
 
 ### Memakai channel
 
-1. Di channel tujuan, ketik `/invite @Suis Finance Tracker`.
+1. Di channel tujuan, ketik `/invite @Numi`.
 2. Kirim transaksi seperti biasa. Bot membalas di **thread** pesan tersebut.
 3. Yang diproses hanya pesan dari `OWNER_SLACK_USER_ID`, jadi channel aman dipakai bersama orang lain.
 
@@ -409,7 +416,7 @@ Bot hanya membuat transaksi dari pesan baru. Pesan yang diedit atau dihapus diab
 
 Beberapa transaksi dalam satu pesan disimpan **sekaligus**: semuanya tersimpan, atau tidak ada yang tersimpan kalau satu item kurang jelas. Bot lalu menanyakan bagian yang kurang, dan Anda bisa mengirim ulang pesan yang sudah diperbaiki sebagai pesan baru.
 
-Untuk **melihat** data tanpa mencatat apa pun, pakai `/duitku` ([bagian 12](#perintah-duitku-di-slack)).
+Untuk **melihat** data tanpa mencatat apa pun, pakai `/numi` ([bagian 12](#perintah-numi-di-slack)).
 
 ---
 
@@ -463,19 +470,19 @@ Dashboard punya tiga tab: **Ringkasan**, **Laporan**, dan **Pengaturan**.
 - Ringkasan bulan, pengeluaran **per kategori**, **per rekening**, dan anggaran untuk bulan yang dipilih. Per rekening menghitung rekening yang dipakai membayar: belanja kartu kredit masuk ke kartu itu, sedangkan transfer (termasuk bayar tagihan kartu) tidak dihitung.
 - Daftar transaksi.
 
-**Laporan** berisi laporan yang sama dengan perintah `/duitku` di Slack, dengan angka yang sama:
+**Laporan** berisi laporan yang sama dengan perintah `/numi` di Slack, dengan angka yang sama:
 
 | Pilihan | Isi | Sama dengan |
 | --- | --- | --- |
-| Hari ini | Total dan per kategori, dengan batas harian | `/duitku hari` |
-| Kemarin | Sama, untuk kemarin | `/duitku kemarin` |
-| Minggu ini | Sejak Senin sampai hari ini | `/duitku minggu` |
-| Bulanan | Pilih bulan mana pun dengan ‹ ›. Berisi total dibanding bulan lalu, pemasukan, selisih, tabungan, rata-rata per hari, per kategori (▲▼ dibanding bulan lalu), per rekening, anggaran, pengeluaran terbesar, dan **Review AI** | `/duitku bulan`, `/duitku bulan lalu`, `/duitku review` |
+| Hari ini | Total dan per kategori, dengan batas harian | `/numi hari` |
+| Kemarin | Sama, untuk kemarin | `/numi kemarin` |
+| Minggu ini | Sejak Senin sampai hari ini | `/numi minggu` |
+| Bulanan | Pilih bulan mana pun dengan ‹ ›. Berisi total dibanding bulan lalu, pemasukan, selisih, tabungan, rata-rata per hari, per kategori (▲▼ dibanding bulan lalu), per rekening, anggaran, pengeluaran terbesar, dan **Review AI** | `/numi bulan`, `/numi bulan lalu`, `/numi review` |
 
 **Review AI** (di Laporan → Bulanan):
 
 - Klik **Buat review** untuk ringkasan dan saran AI bulan yang dipilih.
-- Hasilnya disimpan di tab `AiReviews` dan dipakai ulang di dashboard, `/duitku review`, dan laporan bulanan, jadi kuota Gemini tidak terpakai lagi.
+- Hasilnya disimpan di tab `AiReviews` dan dipakai ulang di dashboard, `/numi review`, dan laporan bulanan, jadi kuota Gemini tidak terpakai lagi.
 - Bulan yang sudah punya review langsung menampilkannya, dengan tanggal pembuatan.
 - Ikon ↻ membuat ulang review dengan data terbaru.
 
@@ -619,7 +626,7 @@ Transfer dan transaksi yang dibatalkan tidak dihitung, sama seperti di dashboard
    - production: `https://suis-finance-gateway.<subdomain>.workers.dev`
    - staging: `https://suis-finance-gateway-staging.<subdomain>.workers.dev`
 2. **Beri izin baru ke Apps Script.** Fitur ini memakai trigger terjadwal. Setelah deploy, buka editor Apps Script, Run `checkConfig`, lalu klik **Select all → Allow**.
-3. **Undang bot ke channel tujuan:** `/invite @Suis Finance Tracker`. Untuk kirim ke DM Anda sendiri, pakai user ID (`U…`).
+3. **Undang bot ke channel tujuan:** `/invite @Numi`. Untuk kirim ke DM Anda sendiri, pakai user ID (`U…`).
 4. **Ambil ID channel:** di Slack, klik nama channel. ID-nya ada di bagian paling bawah, berawalan `C`.
 5. **Atur di dashboard:** buka **Pengaturan → Notifikasi**, lalu:
    - aktifkan **Laporan harian**;
@@ -634,37 +641,37 @@ Kalau alert aktif tetapi ID channel belum diisi, alert ditambahkan ke balasan ch
 
 Kalau pengaturan disimpan tapi laporan tidak pernah datang, cek **Pengaturan → Sistem** (`GATEWAY_URL` harus *Terisi*) dan Apps Script → **Triggers** (harus ada `runDailyReport`, dan `runMonthlyReport` kalau laporan bulanan aktif).
 
-### Perintah `/duitku` di Slack
+### Perintah `/numi` di Slack
 
 Cek keuangan tanpa membuka dashboard atau spreadsheet. Jawaban hanya terlihat oleh Anda (*ephemeral*), meskipun diketik di channel bersama. Perintah ini hanya membaca data, tidak pernah mengubahnya, dan hanya menjawab `OWNER_SLACK_USER_ID`.
 
 | Perintah | Isi |
 | --- | --- |
-| `/duitku` atau `/duitku bantuan` | Daftar perintah |
-| `/duitku hari` | Pengeluaran hari ini per kategori, dengan sisa batas harian |
-| `/duitku kemarin` | Laporan harian untuk kemarin |
-| `/duitku minggu` | Minggu ini, sejak Senin |
-| `/duitku bulan` | Bulan ini sampai hari ini, dibanding periode yang sama bulan lalu |
-| `/duitku bulan lalu` | Ringkasan lengkap bulan lalu |
-| `/duitku anggaran` | Sisa anggaran per kategori, plus perkiraan jatah per hari sampai akhir bulan |
-| `/duitku terakhir 5` | Transaksi terakhir (maksimal 10) |
-| `/duitku review` | Review dan saran AI bulan ini (`/duitku review lalu` untuk bulan lalu). Memakai review tersimpan kalau ada |
-| `/duitku review baru` | Membuat ulang review dengan data terbaru (memakai kuota Gemini) |
+| `/numi` atau `/numi bantuan` | Daftar perintah |
+| `/numi hari` | Pengeluaran hari ini per kategori, dengan sisa batas harian |
+| `/numi kemarin` | Laporan harian untuk kemarin |
+| `/numi minggu` | Minggu ini, sejak Senin |
+| `/numi bulan` | Bulan ini sampai hari ini, dibanding periode yang sama bulan lalu |
+| `/numi bulan lalu` | Ringkasan lengkap bulan lalu |
+| `/numi anggaran` | Sisa anggaran per kategori, plus perkiraan jatah per hari sampai akhir bulan |
+| `/numi terakhir 5` | Transaksi terakhir (maksimal 10) |
+| `/numi review` | Review dan saran AI bulan ini (`/numi review lalu` untuk bulan lalu). Memakai review tersimpan kalau ada |
+| `/numi review baru` | Membuat ulang review dengan data terbaru (memakai kuota Gemini) |
 
-Kalau Slack menjawab *"/duitku is not a valid command"*, command-nya belum dipasang. Ikuti tutorial di bawah.
+Kalau Slack menjawab *"/numi is not a valid command"*, command-nya belum dipasang. Ikuti tutorial di bawah.
 
-### Tutorial: memasang `/duitku` (sekali per environment)
+### Tutorial: memasang `/numi` (sekali per environment)
 
 Slash command didaftarkan di **pengaturan app Slack**, bukan di kode. Lakukan sekali untuk app production dan sekali untuk app staging.
 
 | | Production | Staging |
 | --- | --- | --- |
-| Nama command | `/duitku` | `/duitku-staging` |
+| Nama command | `/numi` | `/numi-staging` |
 | Request URL | `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` | `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/commands` |
 
 Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
 
-**Sudah terlanjur membuat `/duit` atau `/duit-staging`?** Tidak perlu membuat baru. Di **Slash Commands**, klik ikon ✎ pada command lama, ganti **Command** menjadi nama di tabel, klik **Save**, lalu instal ulang app (langkah 5). Request URL tetap sama.
+**Sudah terlanjur membuat command dengan nama lama** (`/duit`, `/duitku`, atau versi `-staging`-nya)? Tidak perlu membuat baru. Di **Slash Commands**, klik ikon ✎ pada command lama, ganti **Command** menjadi nama di tabel, klik **Save**, lalu instal ulang app (langkah 5). Request URL tetap sama.
 
 1. **Buka pengaturan app.** Masuk ke <https://api.slack.com/apps> lalu klik app yang sesuai (production atau staging).
 2. **Buat command.** Di menu kiri, pilih **Features → Slash Commands**, lalu klik **Create New Command**.
@@ -677,8 +684,8 @@ Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh me
 4. **Simpan:** klik **Save** di kanan bawah.
 5. **Instal ulang app.** Slack menampilkan banner kuning *"You've changed the permission scopes… please reinstall your app"*. Klik **reinstall your app**, lalu **Allow**. Kalau banner tidak muncul, buka **Settings → Install App → Reinstall to Workspace**.
 6. **Tes di Slack.** Ketik `/` lalu nama command. Command-nya muncul di daftar saran beserta *Usage Hint*. Coba:
-   - `/duitku` untuk melihat daftar perintah;
-   - `/duitku hari` untuk pengeluaran hari ini.
+   - `/numi` untuk melihat daftar perintah;
+   - `/numi hari` untuk pengeluaran hari ini.
 
    Jawaban diawali "⏳ Sebentar…", lalu diganti hasilnya dalam beberapa detik. Di staging, jawaban diawali `🧪 [STAGING]`.
 
@@ -686,7 +693,7 @@ Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh me
 
 | Gejala | Penyebab | Solusi |
 | --- | --- | --- |
-| *"/duitku is not a valid command"* dan command tidak muncul di saran | Command belum dibuat atau app belum diinstal ulang | Ulangi langkah 2–5 di app yang benar |
+| *"/numi is not a valid command"* dan command tidak muncul di saran | Command belum dibuat atau app belum diinstal ulang | Ulangi langkah 2–5 di app yang benar |
 | *"dispatch_failed"* | Request URL salah atau Worker belum di-deploy | Cek URL di langkah 3, lalu cek `curl <worker-url>/health` |
 | *"Perintah ini hanya untuk pemilik akun"* | `OWNER_SLACK_USER_ID` di Worker kosong atau bukan ID Anda | `npx wrangler secret put OWNER_SLACK_USER_ID` (tambah `--env staging` untuk staging) dengan member ID Anda (`U…`, dari profil Slack → ⋯ → *Copy member ID*) |
 | "⏳ Sebentar…" tidak pernah berganti | Apps Script lambat atau error | Lihat log Worker di Observability, cari `[slash]` |
@@ -721,7 +728,7 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | `OWNER_SLACK_USER_ID is not configured` | Secret owner kosong | Isi `OWNER_SLACK_USER_ID` |
 | `Ignored message from unauthorized Slack user: U… (expected U…)` | User ID owner salah | Isi dengan ID pertama yang tampil di log |
 | `[Slack] Reply failed: missing_scope` | Scope kurang | Tambah `chat:write`, lalu instal ulang app |
-| `[Slack] Reply failed: not_in_channel` | Bot belum ada di channel | `/invite @Suis Finance Tracker` |
+| `[Slack] Reply failed: not_in_channel` | Bot belum ada di channel | `/invite @Numi` |
 | Bot membalas *Script Property … belum diisi* | Script Property kosong | Isi property itu lalu jalankan `checkConfig` |
 | Bot membalas *INVALID_SIGNATURE* | `GATEWAY_SHARED_SECRET` berbeda di kedua sisi | Samakan nilainya (bagian 14) |
 | Slack gagal memverifikasi Request URL (Worker membalas 500) | `SLACK_SIGNING_SECRET` belum diisi di Worker tersebut | Isi secret-nya (`--env staging` untuk staging), lalu klik **Retry** di Slack |
@@ -734,11 +741,11 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Dashboard menampilkan *Terlalu banyak PIN salah* | 5 kali salah (kunci 15 menit) atau 15 kali dalam 6 jam (kunci 6 jam) | Tunggu. Kalau lupa PIN, ganti `DASHBOARD_PIN` di Script Properties |
 | Dashboard terus meminta PIN | Sesi berakhir (30 hari), PIN diganti, atau browser memblokir penyimpanan situs | Masukkan PIN lagi. Di mode private/incognito, sesi tidak tersimpan setelah tab ditutup |
 | *Kirim laporan harian/bulanan* gagal: `GATEWAY_URL belum diisi` | Script Property kosong | Isi `GATEWAY_URL` ([bagian 12](#12-laporan-dan-perintah-slack)) |
-| *Kirim laporan harian/bulanan* gagal: `Slack: not_in_channel` | Bot belum ada di channel tujuan | `/invite @Suis Finance Tracker` di channel itu |
+| *Kirim laporan harian/bulanan* gagal: `Slack: not_in_channel` | Bot belum ada di channel tujuan | `/invite @Numi` di channel itu |
 | *Kirim laporan harian/bulanan* gagal: `INVALID_SIGNATURE` | `GATEWAY_SHARED_SECRET` beda antara Apps Script dan Worker, atau `GATEWAY_URL` menunjuk Worker environment lain | Samakan secret dan cek URL |
-| `/duitku` menjawab *dispatch_failed* atau tidak ada respons | Request URL slash command salah, atau app belum diinstal ulang | Cek URL `.../webhooks/slack/commands` di Slash Commands, lalu instal ulang app |
-| `/duitku` menjawab *hanya untuk pemilik* | `OWNER_SLACK_USER_ID` di Worker kosong atau beda | Isi dengan member ID Anda (`U…`) |
-| Laporan bulanan berisi *Review AI tidak tersedia* | Gemini gagal atau kuota habis | Angka tetap benar. Coba `/duitku review lalu` nanti |
+| `/numi` menjawab *dispatch_failed* atau tidak ada respons | Request URL slash command salah, atau app belum diinstal ulang | Cek URL `.../webhooks/slack/commands` di Slash Commands, lalu instal ulang app |
+| `/numi` menjawab *hanya untuk pemilik* | `OWNER_SLACK_USER_ID` di Worker kosong atau beda | Isi dengan member ID Anda (`U…`) |
+| Laporan bulanan berisi *Review AI tidak tersedia* | Gemini gagal atau kuota habis | Angka tetap benar. Coba `/numi review lalu` nanti |
 | Simpan Notifikasi gagal: *You do not have permission to call ScriptApp* | Izin trigger belum diberikan | Run `checkConfig` di editor Apps Script → **Select all → Allow** |
 | Laporan tidak datang di jam yang diatur | Trigger belum terpasang, atau masih dalam rentang ±15 menit | Simpan ulang pengaturan Notifikasi. Cek Apps Script → Triggers dan Executions |
 | Bot salah memilih rekening atau kategori | Alias atau keyword kurang | Tambahkan sebutan Anda ke `aliases` (Accounts) atau `keywords` / `ai_notes` (Categories). Lihat [bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai) |

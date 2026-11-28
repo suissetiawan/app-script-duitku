@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Validators
+ * Numi - Validators
  * Deterministic business validation for transactions, transfers, categories, and accounts.
  */
 

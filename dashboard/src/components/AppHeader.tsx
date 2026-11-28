@@ -6,6 +6,7 @@ import {
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { NumiLogo } from '@/components/brand'
 import { cn } from '@/lib/utils'
 import type { ThemePref } from '@/lib/theme'
 import { MonthPicker } from './MonthPicker'
@@ -31,9 +32,9 @@ export function AppHeader(p: Props) {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-4">
           <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-semibold tracking-tight">Suis Finance</span>
+            <NumiLogo className="text-xl" />
             {p.env === 'staging' && (
-              <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">Staging</Badge>
+              <Badge variant="outline" className="border-warning/60 text-warning">Staging</Badge>
             )}
           </div>
           <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="hidden sm:flex">

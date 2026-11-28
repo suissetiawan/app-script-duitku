@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Daily report & daily-limit alerts
+ * Numi - Daily report & daily-limit alerts
  *
  * Business logic lives here (same calculator as the dashboard); delivery goes through the
  * Cloudflare Worker (`POST <GATEWAY_URL>/internal/notify`, HMAC-signed), which owns the
@@ -259,9 +259,9 @@ const NotificationService = {
     const catById = {};
     categories.forEach(c => { catById[c.category_id] = c; });
 
-    const lines = [`📊 *Laporan harian — ${formatReportDate(date)}*`];
+    const lines = [`👋 Hai! Ini ringkasan uangmu — *${formatReportDate(date)}*`];
     if (activeCount === 0) {
-      lines.push('Belum ada transaksi tercatat.');
+      lines.push('Belum ada transaksi yang tercatat.');
     } else {
       lines.push(`Pengeluaran: *${money(day.total_expense)}* · Pemasukan: ${money(day.total_income)} · ${activeCount} transaksi`);
       const rows = Object.keys(day.expense_by_category || {})
@@ -273,7 +273,7 @@ const NotificationService = {
           const cat = catById[r.id];
           const name = cat ? cat.category_name : (r.id === 'uncategorized' ? 'Tanpa kategori' : r.id);
           const limit = cat ? _int(cat.daily_limit) : 0;
-          const over = limit > 0 && r.amount > limit ? ` ⚠️ lewat batas ${money(limit)}` : '';
+          const over = limit > 0 && r.amount > limit ? ` 👀 lewat batas ${money(limit)}` : '';
           lines.push(`• ${name} — ${money(r.amount)}${over}`);
         });
       }
@@ -394,7 +394,7 @@ const NotificationService = {
       const before = after - added[key];
       if (before <= limit && after > limit) {
         const when = date === today ? 'hari ini' : `pada ${formatReportDate(date)}`;
-        alerts.push(`⚠️ *Batas harian terlampaui* — ${cat.category_name}: ${money(after)} ${when} (batas ${money(limit)}, lebih ${money(after - limit)}).`);
+        alerts.push(`👀 *${cat.category_name} sudah lewat batas harian* — ${money(after)} ${when} (batas ${money(limit)}, lebih ${money(after - limit)}).`);
       }
     });
     return alerts;

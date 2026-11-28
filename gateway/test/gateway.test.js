@@ -343,7 +343,7 @@ describe('Slack reply delivery (processEventDirect)', () => {
     try {
       await gateway.processEventDirect(baseEvent, env);
       assert.equal(m.slackPosts.length, 1);
-      assert.match(m.slackPosts[0].text, /terlalu lama/);
+      assert.match(m.slackPosts[0].text, /lebih lama dari biasanya/);
     } finally { globalThis.setTimeout = realSetTimeout; m.restore(); }
   });
 
@@ -532,7 +532,7 @@ describe('Daily-limit alerts from processEvent', () => {
   });
 });
 
-describe('Slack slash command /duitku', async () => {
+describe('Slack slash command /numi', async () => {
   const { isSlackResponseUrl, runSlashCommand } = await import('../src/slashCommands.js');
   const signingSecret = 'slash-signing-secret';
   const env = {
@@ -543,7 +543,7 @@ describe('Slack slash command /duitku', async () => {
 
   async function slashRequest(fields, secret = signingSecret) {
     const body = new URLSearchParams(Object.assign({
-      command: '/duitku', text: 'hari', user_id: 'U0OWNER', response_url: RESPONSE_URL, trigger_id: '1.2.3'
+      command: '/numi', text: 'hari', user_id: 'U0OWNER', response_url: RESPONSE_URL, trigger_id: '1.2.3'
     }, fields)).toString();
     const ts = Math.floor(Date.now() / 1000);
     const hex = await computeHmacSha256(`v0:${ts}:${body}`, secret);
@@ -572,11 +572,11 @@ describe('Slack slash command /duitku', async () => {
       const ctx = ctxCollect();
       const res = await gateway.fetch(await slashRequest({ text: '  hari  ' }), env, ctx);
       assert.equal(res.status, 200);
-      assert.deepEqual(await res.json(), { response_type: 'ephemeral', text: '⏳ Sebentar, mengambil data…' });
+      assert.deepEqual(await res.json(), { response_type: 'ephemeral', text: '⏳ Sebentar, Numi cek dulu…' });
       await Promise.all(ctx.tasks);
       assert.equal(m.calls.appsScript.length, 1);
       const envelope = m.calls.appsScript[0];
-      assert.deepEqual(envelope.payload, { action: 'slashCommand', command: { text: 'hari', name: '/duitku' } });
+      assert.deepEqual(envelope.payload, { action: 'slashCommand', command: { text: 'hari', name: '/numi' } });
       // Verified by the real Apps Script verifier (cross-component check).
       const { createRequire } = await import('node:module');
       const AppsScriptAuth = createRequire(import.meta.url)('../../apps-script/src/AuthSecurity.js');
@@ -586,14 +586,14 @@ describe('Slack slash command /duitku', async () => {
     } finally { m.restore(); }
   });
 
-  test('the typed command name is forwarded; a malformed one falls back to /duitku', async () => {
+  test('the typed command name is forwarded; a malformed one falls back to /numi', async () => {
     const m = mockFetch();
     try {
       const ctx = ctxCollect();
-      await gateway.fetch(await slashRequest({ command: '/duitku-staging' }), env, ctx);
+      await gateway.fetch(await slashRequest({ command: '/numi-staging' }), env, ctx);
       await gateway.fetch(await slashRequest({ command: '<!here>' }), env, ctx);
       await Promise.all(ctx.tasks);
-      assert.deepEqual(m.calls.appsScript.map(e => e.payload.command.name), ['/duitku-staging', '/duitku']);
+      assert.deepEqual(m.calls.appsScript.map(e => e.payload.command.name), ['/numi-staging', '/numi']);
     } finally { m.restore(); }
   });
 
@@ -657,7 +657,7 @@ describe('Slack slash command /duitku', async () => {
     };
     try {
       await runSlashCommand(env, { text: 'hari', response_url: RESPONSE_URL });
-      assert.match(posted[0].text, /terlalu lama/);
+      assert.match(posted[0].text, /lebih lama dari biasanya/);
     } finally { globalThis.fetch = original; }
   });
 

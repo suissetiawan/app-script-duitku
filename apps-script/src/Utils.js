@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker - Utilities
+ * Numi - Utilities
  * Money, Dates (Asia/Jakarta), and Stable IDs.
  */
 
@@ -8,7 +8,7 @@ const TIMEZONE = 'Asia/Jakarta';
 const Utils = {
   /**
    * Money Utilities
-   * All money in Suis Finance is strictly integer IDR. Never use floating-point arithmetic.
+   * All money in Numi is strictly integer IDR. Never use floating-point arithmetic.
    */
   Money: {
     /**

@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker Gateway - Telegram Channel Adapter
+ * Numi Gateway - Telegram Channel Adapter
  * Handles Telegram secret token verification, update normalization, and replies.
  */
 

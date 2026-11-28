@@ -1,4 +1,4 @@
-# Suis Finance Tracker — Test Plan
+# Numi — Test Plan
 
 **Version:** 1.0
 

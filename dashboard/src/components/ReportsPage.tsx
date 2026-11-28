@@ -25,7 +25,7 @@ const PERIODS: { value: ReportPeriod; label: string }[] = [
 /** Expense change: up is red, down is green, unknown is hidden. */
 function Change({ pct, suffix = '' }: { pct: number | null | undefined; suffix?: string }) {
   if (pct === null || pct === undefined) return null
-  const tone = pct > 0 ? 'text-destructive' : pct < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'
+  const tone = pct > 0 ? 'text-destructive' : pct < 0 ? 'text-success' : 'text-muted-foreground'
   return <span className={cn('tabular-nums', tone)}>{pct > 0 ? '▲' : pct < 0 ? '▼' : '='}{Math.abs(pct)}%{suffix}</span>
 }
 
@@ -50,7 +50,7 @@ function Loading() {
   )
 }
 
-/** Same reports as the Slack /duitku command, laid out for the screen. */
+/** Same reports as the Slack /numi command, laid out for the screen. */
 export function ReportsPage({ token, onError }: Props) {
   const [period, setPeriod] = useState<ReportPeriod>('today')
   const [month, setMonth] = useState(() => toMonthKey(new Date()))
@@ -107,7 +107,7 @@ export function ReportsPage({ token, onError }: Props) {
                   <Stat
                     label="Selisih"
                     value={formatRupiah(report.net_cash_flow)}
-                    tone={report.net_cash_flow > 0 ? 'text-emerald-700 dark:text-emerald-400' : report.net_cash_flow < 0 ? 'text-destructive' : ''}
+                    tone={report.net_cash_flow > 0 ? 'text-success' : report.net_cash_flow < 0 ? 'text-destructive' : ''}
                   />
                   <Stat label="Tabungan" value={report.total_income > 0 ? `${report.savings_rate_pct}%` : '–'} />
                   <Stat label="Rata-rata/hari" value={formatRupiah(report.daily_average_expense)} />

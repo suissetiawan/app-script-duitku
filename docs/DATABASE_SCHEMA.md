@@ -1,4 +1,4 @@
-# Suis Finance Tracker — Database Schema
+# Numi — Database Schema
 
 **Storage:** Google Sheets  
 **Version:** 1.0  
@@ -238,7 +238,7 @@ Use only if receipts are stored in Drive.
 
 ## 11a. `AiReviews`
 
-Saved AI reviews, reused until the owner regenerates them (dashboard ↻ or `/duitku review baru`). This saves Gemini quota. One row per month and scope; regenerating overwrites the row.
+Saved AI reviews, reused until the owner regenerates them (dashboard ↻ or `/numi review baru`). This saves Gemini quota. One row per month and scope; regenerating overwrites the row.
 
 | Column | Type | Required | Notes |
 |---|---|---:|---|

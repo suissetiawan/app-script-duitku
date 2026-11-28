@@ -174,7 +174,7 @@ describe('ApiHandler End-to-End Tests', () => {
     assert.equal(res.data.status, 'saved');
     assert.equal(res.data.transactions.length, 1);
     assert.equal(res.data.transactions[0].amount, 18000);
-    assert.match(res.data.reply.text, /Tersimpan.*Kopi.*Rp18\.000/);
+    assert.match(res.data.reply.text, /Sip! Transaksinya sudah tercatat ✨\n\*Kopi\* — Rp18\.000/);
   });
 
   test('Ambiguous event returns clarification question', () => {
@@ -237,6 +237,6 @@ describe('ApiHandler End-to-End Tests', () => {
     const res = handler.handlePost({ postData: { contents: JSON.stringify(envelope) } });
     assert.equal(res.success, true);
     assert.equal(res.data.status, 'duplicate');
-    assert.match(res.data.reply.text, /sudah tersimpan sebelumnya/);
+    assert.match(res.data.reply.text, /sudah aku catat sebelumnya/);
   });
 });

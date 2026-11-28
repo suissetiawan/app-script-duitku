@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatRupiah, shortDate } from '@/lib/format'
+import { NumiMascot } from '@/components/brand'
 import { cn } from '@/lib/utils'
 import type { Transaction } from '@/lib/types'
 import { ReverseDialog } from './ReverseDialog'
@@ -23,7 +24,7 @@ function signedAmount(t: Transaction) {
 
 function amountTone(t: Transaction) {
   if (t.status === 'reversed') return 'text-muted-foreground line-through'
-  return t.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : ''
+  return t.type === 'income' ? 'text-success' : ''
 }
 
 function accountText(t: Transaction) {
@@ -86,7 +87,10 @@ export function TransactionsCard({ items, loading, filter, onFilterChange, onRev
             {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-10 w-full" />)}
           </div>
         ) : !items?.length ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">Tidak ada transaksi.</p>
+          <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
+            <NumiMascot mood="thinking" size={56} />
+            Tidak ada transaksi.
+          </div>
         ) : (
           <>
             {/* Mobile: stacked list */}

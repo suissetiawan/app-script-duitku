@@ -180,16 +180,16 @@ describe('daily report', () => {
     addTxn('t6', TODAY, 'expense', 'cat_food', 999000, 'reversed');
     addTxn('t7', '2026-11-02', 'expense', 'cat_food', 300000);
     const text = NotificationService.buildDailyReport(TODAY);
-    assert.match(text, /Laporan harian — Sabtu, 28 Nov 2026/);
+    assert.match(text, /ringkasan uangmu — \*Sabtu, 28 Nov 2026\*/);
     assert.match(text, /Pengeluaran: \*Rp135\.000\* · Pemasukan: Rp9\.300\.000 · 5 transaksi/);
-    assert.match(text, /• Food & Beverage — Rp115\.000 ⚠️ lewat batas Rp100\.000/);
+    assert.match(text, /• Food & Beverage — Rp115\.000 👀 lewat batas Rp100\.000/);
     assert.match(text, /• Transportation — Rp20\.000$/m);
     assert.match(text, /Bulan ini: Rp435\.000 dari anggaran Rp1\.000\.000 \(44%\)/);
     assert.doesNotMatch(text, /999/);
   });
 
   test('empty day still reports, so the owner is reminded to log', () => {
-    assert.match(NotificationService.buildDailyReport(TODAY), /Belum ada transaksi tercatat/);
+    assert.match(NotificationService.buildDailyReport(TODAY), /Belum ada transaksi yang tercatat/);
   });
 
   test('trigger run sends once per date, signed for the Worker', () => {
@@ -241,7 +241,7 @@ describe('daily-limit alerts', () => {
     const b = addTxn('t2', TODAY, 'expense', 'cat_food', 50000);
     const alerts = NotificationService.checkDailyLimits([b]);
     assert.equal(alerts.length, 1);
-    assert.match(alerts[0], /Food & Beverage: Rp110\.000 hari ini \(batas Rp100\.000, lebih Rp10\.000\)/);
+    assert.match(alerts[0], /Food & Beverage sudah lewat batas harian\* — Rp110\.000 hari ini \(batas Rp100\.000, lebih Rp10\.000\)/);
     const c = addTxn('t3', TODAY, 'expense', 'cat_food', 5000);
     assert.deepEqual(NotificationService.checkDailyLimits([c]), [], 'already over: no repeat alert');
   });
@@ -465,7 +465,7 @@ describe('monthly report', () => {
     const text = ReportService.buildMonthly('2026-11', { withAi: true }).text;
     assert.equal(geminiCalls.length, 1);
     assert.match(text, /\(tersimpan\)/);
-    assert.match(text, /\/duitku review baru/, 'scheduled report defaults to /duitku');
+    assert.match(text, /\/numi review baru/, 'scheduled report defaults to /numi');
   });
 
   test('missing AiReviews tab: review still works, just is not saved', () => {
@@ -490,7 +490,7 @@ describe('monthly report', () => {
     assert.deepEqual(NotificationService.runMonthlyReport(), { sent: false, reason: 'already_sent', month: '2026-11' });
     const n = sent[sent.length - 1].payload.notification;
     assert.equal(n.kind, 'monthly_report');
-    assert.match(n.text, /Laporan bulanan — November 2026/);
+    assert.match(n.text, /Rekap bulanan — November 2026/);
   });
 
   test('January reports December of the previous year', () => {

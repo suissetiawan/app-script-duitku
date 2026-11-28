@@ -1,6 +1,6 @@
-# Suis Finance Tracker — Google Apps Script Backend
+# Numi — Google Apps Script Backend
 
-Backend business logic dan persistence layer Google Sheets untuk Suis Finance Tracker.
+Backend business logic dan persistence layer Google Sheets untuk Numi.
 
 ## Prasyarat
 
@@ -18,7 +18,7 @@ Backend business logic dan persistence layer Google Sheets untuk Suis Finance Tr
 Ada 2 cara:
 
 ### Opsi A: Hubungkan ke Spreadsheet yang sudah ada (Rekomendasi)
-1. Buat Google Spreadsheet baru di browser (misal: "Suis Finance Tracker Dev").
+1. Buat Google Spreadsheet baru di browser (misal: "Numi Dev").
 2. Buka menu **Extensions** > **Apps Script** di Spreadsheet tersebut.
 3. Buka **Project Settings** (ikon gerigi di Apps Script) dan salin **Script ID**.
 4. Di folder `apps-script/`, buat file `.clasp.json`:
@@ -37,7 +37,7 @@ Ada 2 cara:
 ### Opsi B: Buat project baru lewat clasp
 Di terminal pada folder `apps-script/`:
 ```bash
-clasp create --title "Suis Finance Tracker" --type sheets --rootDir ./src
+clasp create --title "Numi" --type sheets --rootDir ./src
 ```
 Ini akan otomatis membuat Google Sheet baru beserta project Apps Script-nya dan menulis file `.clasp.json`.
 

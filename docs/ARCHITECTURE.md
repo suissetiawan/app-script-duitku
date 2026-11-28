@@ -1,4 +1,4 @@
-# Suis Finance Tracker — Architecture
+# Numi — Architecture
 
 **Version:** 1.0  
 **Architecture style:** modular monolith (Apps Script) + serverless gateway + asynchronous event processing
