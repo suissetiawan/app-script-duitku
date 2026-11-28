@@ -421,14 +421,58 @@ describe('monthly report', () => {
     assert.equal(geminiCalls.length, 0);
   });
 
-  test('review is cached per month and data version', () => {
-    const store = new Map();
-    ReportService.deps.cache = { get: (k) => store.get(k) || null, put: (k, v) => store.set(k, v) };
+  test('review is saved to the AiReviews sheet and reused until regenerated', () => {
+    sheets.AiReviews = sheet(['review_id', 'month', 'scope', 'days_counted', 'summary', 'highlights_json', 'suggestions_json', 'source', 'generated_at']);
+    repos.AiReviews = new Repos.AiReviewRepository({ sheetAdapter: { getSheetByName: (n) => sheets[n] } });
     addTxn('a', '2026-11-03', 'expense', 'cat_food', 1000);
-    assert.equal(ReportService.review('2026-11').cached, false);
-    assert.equal(ReportService.review('2026-11').cached, true);
-    ReportService.deps.dataVersion = () => '2';
-    assert.equal(ReportService.review('2026-11').cached, false);
+
+    assert.equal(ReportService.savedReview('2026-11'), null);
+    const first = ReportService.review('2026-11', { source: 'dashboard' });
+    assert.equal(first.reused, false);
+    assert.equal(sheets.AiReviews.data.length, 2);
+    assert.equal(sheets.AiReviews.data[1][0], '2026-11:mtd');
+    assert.equal(sheets.AiReviews.data[1][1], "'2026-11", 'month stored as text');
+
+    // New transactions do not trigger a new Gemini call: the saved review is reused.
+    addTxn('b', '2026-11-04', 'expense', 'cat_food', 5000);
+    const again = ReportService.review('2026-11');
+    assert.equal(again.reused, true);
+    assert.equal(again.summary, first.summary);
+    assert.deepEqual(again.suggestions, ['Batasi jajan kopi']);
+    assert.equal(again.days_counted, 28);
+    assert.equal(geminiCalls.length, 1);
+
+    // Regenerate overwrites the same row.
+    geminiImpl = () => ({ summary: 'Versi baru.', highlights: [], suggestions: ['Baru'] });
+    assert.equal(ReportService.review('2026-11', { fresh: true }).reused, false);
+    assert.equal(sheets.AiReviews.data.length, 2);
+    assert.equal(ReportService.review('2026-11').summary, 'Versi baru.');
+    assert.equal(geminiCalls.length, 2);
+
+    // Once the month is over, the complete-month review is a separate row.
+    ReportService.deps.today = () => '2026-12-01';
+    assert.equal(ReportService.reviewId('2026-11'), '2026-11:full');
+    assert.equal(ReportService.savedReview('2026-11'), null);
+    ReportService.review('2026-11');
+    assert.equal(sheets.AiReviews.data.length, 3);
+  });
+
+  test('a saved review is used by the monthly report and marked as saved', () => {
+    sheets.AiReviews = sheet(['review_id', 'month', 'scope', 'days_counted', 'summary', 'highlights_json', 'suggestions_json', 'source', 'generated_at']);
+    repos.AiReviews = new Repos.AiReviewRepository({ sheetAdapter: { getSheetByName: (n) => sheets[n] } });
+    addTxn('a', '2026-11-03', 'expense', 'cat_food', 1000);
+    ReportService.buildMonthly('2026-11', { withAi: true });
+    const text = ReportService.buildMonthly('2026-11', { withAi: true }).text;
+    assert.equal(geminiCalls.length, 1);
+    assert.match(text, /\(tersimpan\)/);
+    assert.match(text, /\/duit review baru/);
+  });
+
+  test('missing AiReviews tab: review still works, just is not saved', () => {
+    addTxn('a', '2026-11-03', 'expense', 'cat_food', 1000);
+    repos.AiReviews = new Repos.AiReviewRepository({ sheetAdapter: { getSheetByName: () => null } });
+    assert.equal(ReportService.review('2026-11').reused, false);
+    assert.equal(ReportService.review('2026-11').reused, false);
     assert.equal(geminiCalls.length, 2);
   });
 

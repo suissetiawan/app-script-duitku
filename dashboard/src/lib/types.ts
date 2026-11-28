@@ -65,9 +65,10 @@ export interface TodaySnapshot {
 
 export interface MonthlyReview {
   month: string
-  is_month_to_date: boolean
-  days_counted: number
-  review: { summary: string; highlights: string[]; suggestions: string[]; generated_at: string; cached?: boolean }
+  is_month_to_date?: boolean
+  days_counted?: number | null
+  /** null when nothing is saved yet (saved_only lookup). */
+  review: { summary: string; highlights: string[]; suggestions: string[]; generated_at: string; reused?: boolean } | null
 }
 
 /** One round trip for the overview page (getOverview on the server). */

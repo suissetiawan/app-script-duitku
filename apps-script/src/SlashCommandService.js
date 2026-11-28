@@ -15,8 +15,9 @@ const SLASH_HELP = [
   '• `/duit bulan lalu` — ringkasan lengkap bulan lalu',
   '• `/duit anggaran` — sisa anggaran per kategori bulan ini',
   '• `/duit terakhir [jumlah]` — transaksi terakhir (maks 10)',
-  '• `/duit review` — review & saran AI untuk bulan ini',
-  '• `/duit review lalu` — review & saran AI untuk bulan lalu',
+  '• `/duit review` — review & saran AI bulan ini (tersimpan, dipakai ulang)',
+  '• `/duit review lalu` — review & saran AI bulan lalu',
+  '• `/duit review baru` — buat ulang review (pakai kuota AI)',
   '',
   'Mencatat transaksi tetap lewat pesan biasa, misalnya _Makan siang 45rb pakai BCA_.'
 ].join('\n');
@@ -65,7 +66,8 @@ const SlashCommandService = {
     const { cmd, rest } = SlashCommandService._parse(input && input.text);
     const today = d.reports.today();
     const month = today.slice(0, 7);
-    const last = rest[0] === 'lalu' || rest[0] === 'kemarin' || rest[0] === 'last';
+    const last = rest.some(w => w === 'lalu' || w === 'kemarin' || w === 'last');
+    const fresh = rest.some(w => w === 'baru' || w === 'ulang' || w === 'new');
 
     switch (cmd) {
       case 'help': case 'bantuan': case 'tolong': case '?':
@@ -83,7 +85,7 @@ const SlashCommandService = {
       case 'terakhir': case 'last': case 'riwayat':
         return SlashCommandService.recentText(parseInt(rest[0], 10));
       case 'review': case 'analisis': case 'saran':
-        return d.reports.buildMonthly(last ? SlashCommandService._prevMonth(month) : month, { withAi: true }).text;
+        return d.reports.buildMonthly(last ? SlashCommandService._prevMonth(month) : month, { withAi: true, fresh, source: 'slack' }).text;
       default:
         return `Perintah \`${cmd.slice(0, 20)}\` tidak dikenal.\n\n${SLASH_HELP}`;
     }

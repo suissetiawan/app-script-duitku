@@ -24,6 +24,9 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Jawabannya hanya terlihat oleh pemilik (ephemeral), hanya membaca data, dan hanya untuk `OWNER_SLACK_USER_ID`.
   - Endpoint baru di Worker: `POST /webhooks/slack/commands`.
 - Settings baru: `monthly_enabled`, `monthly_day`, `monthly_time`, `monthly_ai`. Trigger baru: `runMonthlyReport`.
+- **Review AI disimpan di tab baru `AiReviews`** dan dipakai ulang oleh dashboard, `/duit review`, dan laporan bulanan, untuk menghemat kuota Gemini.
+  - Gemini dipanggil lagi hanya saat Anda membuat ulang: ↻ di dashboard atau `/duit review baru`.
+  - Jalankan ulang `setupDatabaseSchema` untuk membuat tab ini.
 
 ### Diubah
 - Tombol tes laporan harian sekarang berlabel *Kirim laporan harian*.

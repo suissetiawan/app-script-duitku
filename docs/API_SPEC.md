@@ -148,7 +148,11 @@ Dashboard functions exposed through `google.script.run`:
 - `dashboardLogin(pin)` → `{ token, expires_at }`
 - `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)
 - `getOverview(token, { month, fresh? })` → `{ month, summary, transactions: { items, total, truncated }, today, generated_at, cached }` (the overview page's only data call; see below). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }] }` and is always today (Asia/Jakarta), whatever month is selected.
-- `getMonthlyReview(token, { month, fresh? })` → `{ month, is_month_to_date, days_counted, review: { summary, highlights[], suggestions[], generated_at, cached } }`. Throws `AI_UNAVAILABLE` when Gemini fails.
+- `getMonthlyReview(token, { month, fresh?, saved_only? })` → `{ month, is_month_to_date, days_counted, review: { summary, highlights[], suggestions[], generated_at, reused } | null }`.
+  - Returns the saved review from `AiReviews` when there is one; otherwise generates and saves one.
+  - `fresh: true` regenerates.
+  - `saved_only: true` never calls Gemini and returns `review: null` when nothing is saved.
+  - Throws `AI_UNAVAILABLE` when Gemini fails.
 - `sendTestMonthlyReport(token)` → `{ sent, month, ai_error }` (last month, regardless of schedule)
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`

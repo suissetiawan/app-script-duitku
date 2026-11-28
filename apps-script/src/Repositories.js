@@ -456,6 +456,51 @@ class ProcessedEventRepository extends BaseRepository {
   }
 }
 
+/**
+ * Saved AI reviews, one row per month and scope ("2026-11:mtd" = month-to-date,
+ * "2026-11:full" = complete month). Reused until the owner asks to regenerate,
+ * so Gemini is not called again for the same month.
+ */
+class AiReviewRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('AiReviews', options);
+  }
+
+  get(reviewId) {
+    const row = this.getAllRows().find(r => String(r.review_id) === String(reviewId));
+    if (!row) return null;
+    const parse = (v) => {
+      try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; }
+    };
+    return {
+      review_id: row.review_id,
+      month: String(row.month),
+      scope: row.scope,
+      days_counted: Number(row.days_counted) || null,
+      summary: String(row.summary || ''),
+      highlights: parse(row.highlights_json),
+      suggestions: parse(row.suggestions_json),
+      source: row.source || '',
+      generated_at: String(row.generated_at || '')
+    };
+  }
+
+  save(review) {
+    // Leading apostrophe keeps "2026-11" as text (Sheets would turn it into a date).
+    return this.upsertById('review_id', {
+      review_id: review.review_id,
+      month: `'${review.month}`,
+      scope: review.scope,
+      days_counted: review.days_counted || '',
+      summary: review.summary,
+      highlights_json: JSON.stringify(review.highlights || []),
+      suggestions_json: JSON.stringify(review.suggestions || []),
+      source: review.source || '',
+      generated_at: review.generated_at
+    });
+  }
+}
+
 class AuditLogRepository extends BaseRepository {
   constructor(options = {}) {
     super('AuditLogs', options);
@@ -530,6 +575,7 @@ const Repositories = {
   Budgets: new BudgetRepository(),
   ProcessedEvents: new ProcessedEventRepository(),
   AuditLogs: new AuditLogRepository(),
+  AiReviews: new AiReviewRepository(),
   Settings: new SettingsRepository()
 };
 
@@ -544,6 +590,7 @@ if (typeof module !== 'undefined' && module.exports) {
     BudgetRepository,
     ProcessedEventRepository,
     AuditLogRepository,
+    AiReviewRepository,
     SettingsRepository,
     Repositories
   };

@@ -120,6 +120,13 @@ function setupDatabaseSchema() {
       ]
     },
     {
+      name: 'AiReviews',
+      headers: [
+        'review_id', 'month', 'scope', 'days_counted', 'summary',
+        'highlights_json', 'suggestions_json', 'source', 'generated_at'
+      ]
+    },
+    {
       name: 'ReceiptFiles',
       headers: [
         'receipt_file_id', 'drive_file_id', 'mime_type', 'original_name',

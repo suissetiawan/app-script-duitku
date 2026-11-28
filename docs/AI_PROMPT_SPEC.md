@@ -235,5 +235,9 @@ Used by the monthly report, `/duit review`, and the dashboard's **Review AI** ca
   - Slack mentions and broadcasts (`<!channel>`, `<@U…>`, `@here`) and control characters are removed.
   - Length caps: summary 600 characters, 3 highlights × 220, 3 suggestions × 260.
   - An empty result is treated as a failure.
-- **Caching:** per month, day count and data version, for 6 hours in the script cache.
+- **Saved and reused:**
+  - The result is stored in the `AiReviews` sheet (`YYYY-MM:mtd` while the month runs, `YYYY-MM:full` after it ends).
+  - Every later request (dashboard, `/duit review`, the monthly report) reuses it without calling Gemini.
+  - A new Gemini call happens only when the owner regenerates: dashboard ↻, `/duit review baru`, or `fresh: true`.
+  - A month-to-date review can therefore be older than the latest numbers. The UI and Slack show when it was made.
 - **Failure:** the deterministic report is still sent, with a one-line note. The dashboard shows a friendly error and never the raw Gemini error.

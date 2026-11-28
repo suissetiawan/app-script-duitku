@@ -67,8 +67,9 @@ export const api = {
   sendTestReport: (token: string) => call<{ sent: boolean; date: string }>('sendTestReport', token),
   sendTestMonthlyReport: (token: string) =>
     call<{ sent: boolean; month: string; ai_error: string | null }>('sendTestMonthlyReport', token),
-  monthlyReview: (token: string, month: string, fresh = false) =>
-    call<MonthlyReview>('getMonthlyReview', token, { month, fresh }),
+  /** savedOnly: return the saved review (or null) without calling Gemini. */
+  monthlyReview: (token: string, month: string, opts: { fresh?: boolean; savedOnly?: boolean } = {}) =>
+    call<MonthlyReview>('getMonthlyReview', token, { month, fresh: Boolean(opts.fresh), saved_only: Boolean(opts.savedOnly) }),
   saveBudget: (token: string, month: string, categoryId: string, amount: number) =>
     call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount }),
   overview: (token: string, month: string, fresh = false) =>

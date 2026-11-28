@@ -10,7 +10,6 @@
  * names or numbers, merchants, receipt contents.
  */
 
-const REVIEW_CACHE_TTL_SECONDS = 6 * 60 * 60;
 const REPORT_MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 function _reportDeps() {
@@ -26,11 +25,6 @@ function _reportDeps() {
     gemini: () => {
       const G = (typeof GeminiClient !== 'undefined') ? GeminiClient : require('./GeminiClient.js');
       return new G();
-    },
-    cache: (typeof CacheService !== 'undefined') ? CacheService.getScriptCache() : null,
-    dataVersion: () => {
-      if (typeof DataVersion !== 'undefined') return DataVersion.get();
-      return require('./Repositories.js').DataVersion.get();
     },
     today: null
   };
@@ -297,35 +291,64 @@ const ReportService = {
     };
   },
 
+  /** "2026-11:mtd" while the month is running, "2026-11:full" once it is over. */
+  reviewId(month) {
+    return `${month}:${ReportService.today().slice(0, 7) === month ? 'mtd' : 'full'}`;
+  },
+
+  _reviewStore() {
+    const { repos } = ReportService._d();
+    return repos && repos.AiReviews ? repos.AiReviews : null;
+  },
+
+  /** Saved review for the month, or null. Never calls Gemini. */
+  savedReview(month) {
+    const store = ReportService._reviewStore();
+    if (!store) return null;
+    try {
+      const r = store.get(ReportService.reviewId(month));
+      return r && (r.summary || r.suggestions.length)
+        ? Object.assign({}, r, { is_month_to_date: r.scope === 'mtd', reused: true })
+        : null;
+    } catch (e) {
+      console.error(`Saved review unavailable: ${e && e.message}`); // e.g. AiReviews tab not created yet
+      return null;
+    }
+  },
+
   /**
-   * AI review for a month: { summary, highlights[], suggestions[] }.
-   * Cached per month + data version, so asking twice costs one Gemini call.
+   * AI review for a month: { summary, highlights[], suggestions[], generated_at, days_counted, reused }.
+   * A saved review is reused (no Gemini call) unless `fresh` is set; a new one is saved.
    */
   review(month, options = {}) {
     const d = ReportService._d();
+    if (!options.fresh) {
+      const saved = ReportService.savedReview(month);
+      if (saved) return saved;
+    }
     const facts = options.facts || ReportService.monthlyFacts(month);
     if (!facts.transaction_count) {
-      return { summary: 'Belum ada transaksi di bulan ini, jadi belum ada yang bisa direview.', highlights: [], suggestions: [], generated_at: new Date().toISOString(), cached: false };
-    }
-    const key = `review:v1:${month}:${facts.is_month_to_date ? facts.days_counted : 'full'}:${d.dataVersion()}`;
-    if (d.cache && !options.fresh) {
-      const hit = d.cache.get(key);
-      if (hit) {
-        try { return Object.assign(JSON.parse(hit), { cached: true }); } catch (e) { /* miss */ }
-      }
+      return { summary: 'Belum ada transaksi di bulan ini, jadi belum ada yang bisa direview.', highlights: [], suggestions: [], generated_at: new Date().toISOString(), days_counted: facts.days_counted, is_month_to_date: facts.is_month_to_date, reused: false };
     }
     const raw = d.gemini().generateReview(ReportService._aiFacts(facts));
     const clean = {
       summary: _sanitizeAiText(raw && raw.summary, 600),
       highlights: (Array.isArray(raw && raw.highlights) ? raw.highlights : []).map(h => _sanitizeAiText(h, 220)).filter(Boolean).slice(0, 3),
       suggestions: (Array.isArray(raw && raw.suggestions) ? raw.suggestions : []).map(s => _sanitizeAiText(s, 260)).filter(Boolean).slice(0, 3),
-      generated_at: new Date().toISOString()
+      generated_at: new Date().toISOString(),
+      days_counted: facts.days_counted,
+      is_month_to_date: facts.is_month_to_date
     };
     if (!clean.summary && !clean.suggestions.length) throw new Error('AI_EMPTY: Gemini tidak mengembalikan review.');
-    if (d.cache) {
-      try { d.cache.put(key, JSON.stringify(clean), REVIEW_CACHE_TTL_SECONDS); } catch (e) { /* best effort */ }
+    const store = ReportService._reviewStore();
+    if (store) {
+      try {
+        store.save(Object.assign({ review_id: ReportService.reviewId(month), month, scope: facts.is_month_to_date ? 'mtd' : 'full', source: options.source || '' }, clean));
+      } catch (e) {
+        console.error(`Review not saved: ${e && e.message}`); // still return it; next call regenerates
+      }
     }
-    return Object.assign(clean, { cached: false });
+    return Object.assign(clean, { reused: false });
   },
 
   /** Slack text for a month. `review` may be null (AI off) or { error }. */
@@ -375,7 +398,9 @@ const ReportService = {
         lines.push('', '💡 *Saran*');
         review.suggestions.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
       }
-      lines.push('_Review dan saran dibuat AI dari angka di atas; cek kembali sebelum mengambil keputusan._');
+      const made = String(review.generated_at || '').slice(0, 10);
+      const when = made ? ` ${made.slice(8)}/${made.slice(5, 7)}` : '';
+      lines.push(`_Dibuat AI${when}${review.reused ? ' (tersimpan)' : ''} · cek kembali${review.reused ? ' · `/duit review baru` untuk membuat ulang' : ''}_`);
     }
     return lines.join('\n');
   },
@@ -386,7 +411,7 @@ const ReportService = {
     let review = null;
     if (options.withAi && facts.transaction_count) {
       try {
-        review = ReportService.review(month, { facts });
+        review = ReportService.review(month, { facts, fresh: Boolean(options.fresh), source: options.source || '' });
       } catch (err) {
         const msg = String(err && err.message || err);
         review = { error: /429|RESOURCE_EXHAUSTED|quota/i.test(msg) ? 'kuota Gemini habis, coba lagi nanti' : 'Gemini sedang tidak bisa dihubungi' };

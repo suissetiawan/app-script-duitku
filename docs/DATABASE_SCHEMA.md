@@ -163,6 +163,12 @@ Suggested settings:
 - `alerts_enabled = TRUE`: send daily-limit alerts
 - `notify_channel = slack`
 - `notify_target = C0123ABCD`: Slack channel or user ID (not secret)
+- `monthly_enabled = FALSE`: send the monthly report (previous month)
+- `monthly_day = 1`: day of month, 1–28
+- `monthly_time = 08:00`: WIB, whole hours
+- `monthly_ai = TRUE`: include the AI review and suggestions
+
+Values are written with a leading apostrophe, so Sheets keeps them as text instead of turning `21:30` into a time or `TRUE` into a boolean.
 
 Missing keys fall back to these defaults. The notification keys are edited from the dashboard (Pengaturan → Notifikasi).
 
@@ -229,6 +235,24 @@ Use only if receipts are stored in Drive.
 | original_name | string | no | Sanitized filename |
 | transaction_id | string | no | Linked transaction |
 | uploaded_at | datetime | yes | Timestamp |
+
+## 11a. `AiReviews`
+
+Saved AI reviews, reused until the owner regenerates them (dashboard ↻ or `/duit review baru`). This saves Gemini quota. One row per month and scope; regenerating overwrites the row.
+
+| Column | Type | Required | Notes |
+|---|---|---:|---|
+| review_id | string | yes | PK, `YYYY-MM:mtd` (month still running) or `YYYY-MM:full` (complete month) |
+| month | string | yes | `YYYY-MM`, stored as text |
+| scope | enum | yes | `mtd` or `full` |
+| days_counted | integer | no | For `mtd`: the day of the month the review covers |
+| summary | string | yes | AI text, sanitized, max 600 characters |
+| highlights_json | JSON string | no | Up to 3 items |
+| suggestions_json | JSON string | no | Up to 3 items |
+| source | string | no | `dashboard`, `slack`, or `monthly_report` |
+| generated_at | datetime | yes | When Gemini produced it |
+
+Contains only the AI commentary (derived from aggregates), with no transactions or account data. Run `setupDatabaseSchema` to create the tab. Without it, reviews still work but are not saved.
 
 ## 12. Indexing and performance
 

@@ -315,10 +315,14 @@ function getMonthlyReview(token, filters = {}) {
   _verifyOwnerAuthorization(token);
   const reports = _dashGetReports();
   const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) ? filters.month : reports.today().slice(0, 7);
-  const facts = reports.monthlyFacts(month);
+  const shape = (review) => ({ month, is_month_to_date: Boolean(review.is_month_to_date), days_counted: review.days_counted || null, review });
+  // Opening the card only shows what is saved; Gemini runs on "Buat review" / regenerate.
+  if (filters.saved_only) {
+    const saved = reports.savedReview(month);
+    return saved ? shape(saved) : { month, review: null };
+  }
   try {
-    const review = reports.review(month, { facts, fresh: Boolean(filters.fresh) });
-    return { month, is_month_to_date: facts.is_month_to_date, days_counted: facts.days_counted, review };
+    return shape(reports.review(month, { fresh: Boolean(filters.fresh), source: 'dashboard' }));
   } catch (err) {
     const msg = String(err && err.message || err);
     console.error(`Dashboard review failed: ${msg.slice(0, 200)}`);

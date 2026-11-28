@@ -435,7 +435,10 @@ Dari atas ke bawah:
 
 - **Hari ini:** pengeluaran hari ini per kategori, dengan bar batas harian. Kartu ini selalu menampilkan hari ini, apa pun bulan yang dipilih.
 - Ringkasan bulan, pengeluaran per kategori, dan anggaran untuk bulan yang dipilih.
-- **Review AI:** klik **Buat review** untuk ringkasan dan saran AI bulan yang dipilih. Review hanya dibuat saat diminta, lalu disimpan di cache server sampai ada data yang berubah. Ikon ↻ membuat ulang review.
+- **Review AI:** klik **Buat review** untuk ringkasan dan saran AI bulan yang dipilih.
+  - Hasilnya disimpan di tab `AiReviews` dan dipakai ulang di dashboard, `/duit review`, dan laporan bulanan, jadi kuota Gemini tidak terpakai lagi.
+  - Saat membuka bulan yang sudah punya review, review tersimpan langsung tampil dengan tanggal pembuatannya.
+  - Ikon ↻ membuat ulang review dengan data terbaru.
 - Daftar transaksi.
 
 Pilih bulan lewat tombol ‹ › atau klik nama bulan untuk membuka pemilih bulan. Ikon ↻ memuat ulang data langsung dari Sheet.
@@ -596,7 +599,8 @@ Cek keuangan tanpa membuka dashboard atau spreadsheet. Jawaban hanya terlihat ol
 | `/duit bulan lalu` | Ringkasan lengkap bulan lalu |
 | `/duit anggaran` | Sisa anggaran per kategori, plus perkiraan jatah per hari sampai akhir bulan |
 | `/duit terakhir 5` | Transaksi terakhir (maksimal 10) |
-| `/duit review` | Review dan saran AI untuk bulan ini (`/duit review lalu` untuk bulan lalu) |
+| `/duit review` | Review dan saran AI bulan ini (`/duit review lalu` untuk bulan lalu). Memakai review tersimpan kalau ada |
+| `/duit review baru` | Membuat ulang review dengan data terbaru (memakai kuota Gemini) |
 
 Cara memasang ada di [bagian 8](#8-setup-slack), langkah 5. Di staging, nama command-nya misalnya `/duit-staging` dan jawabannya diawali `🧪 [STAGING]`.
 

@@ -135,6 +135,23 @@ describe('/duit', () => {
     assert.equal(run('terakhir').split('\n').length, 6);
   });
 
+  test('review is reused from the sheet; "review baru" regenerates', () => {
+    sheets.AiReviews = sheet(['review_id', 'month', 'scope', 'days_counted', 'summary', 'highlights_json', 'suggestions_json', 'source', 'generated_at']);
+    sheets.AiReviews.appendRow = (r) => sheets.AiReviews.data.push(r);
+    sheets.AiReviews.getRange = (row, col, nr, nc) => ({
+      getValues: () => sheets.AiReviews.data.slice(row - 1, row - 1 + nr).map(r => r.slice(col - 1, col - 1 + nc)),
+      setValues: (v) => { sheets.AiReviews.data[row - 1] = v[0].slice(); }
+    });
+    repos.AiReviews = new Repos.AiReviewRepository({ sheetAdapter: { getSheetByName: (n) => sheets[n] } });
+    add('a', '2026-11-10', 'expense', 'cat_food', 50000);
+    run('review');
+    assert.match(run('review'), /tersimpan/);
+    assert.equal(geminiCalls.length, 1);
+    run('review baru');
+    assert.equal(geminiCalls.length, 2);
+    assert.equal(sheets.AiReviews.data[1][7], 'slack');
+  });
+
   test('review uses the AI over aggregates; review lalu targets last month', () => {
     add('a', '2026-11-10', 'expense', 'cat_food', 50000);
     add('b', '2026-10-10', 'expense', 'cat_food', 40000);
@@ -205,6 +222,12 @@ describe('Dashboard: today card and AI review', () => {
     assert.equal(res.today.total_expense, 120000);
     const food = res.today.categories.find(c => c.category_id === 'cat_food');
     assert.deepEqual([food.amount, food.daily_limit, food.is_over_limit], [120000, 100000, true]);
+  });
+
+  test('getMonthlyReview saved_only never calls the AI', () => {
+    add('a', TODAY, 'expense', 'cat_food', 120000);
+    assert.deepEqual(DashboardService.getMonthlyReview(token, { month: '2026-11', saved_only: true }), { month: '2026-11', review: null });
+    assert.equal(geminiCalls.length, 0);
   });
 
   test('getMonthlyReview requires a session and maps AI failures to a friendly error', () => {

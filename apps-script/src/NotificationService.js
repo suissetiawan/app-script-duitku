@@ -337,7 +337,7 @@ const NotificationService = {
     if (!settings.monthly_enabled) return { sent: false, reason: 'disabled' };
     const month = _notifyPrevMonth(NotificationService._today());
     if (d.props && d.props.getProperty(NOTIFY_LAST_MONTHLY_PROPERTY) === month) return { sent: false, reason: 'already_sent', month };
-    const report = d.reports.buildMonthly(month, { withAi: settings.monthly_ai });
+    const report = d.reports.buildMonthly(month, { withAi: settings.monthly_ai, source: 'monthly_report' });
     NotificationService.send({ channel: settings.notify_channel, target: settings.notify_target, text: report.text, kind: 'monthly_report' });
     if (d.props) d.props.setProperty(NOTIFY_LAST_MONTHLY_PROPERTY, month);
     return { sent: true, month, ai: Boolean(report.review && !report.review.error) };
@@ -350,7 +350,7 @@ const NotificationService = {
     const settings = NotificationService.getSettings();
     if (!settings.notify_target) throw new NotifyError('Isi dan simpan ID channel Slack dulu.');
     const month = _notifyPrevMonth(NotificationService._today());
-    const report = d.reports.buildMonthly(month, { withAi: settings.monthly_ai });
+    const report = d.reports.buildMonthly(month, { withAi: settings.monthly_ai, source: 'monthly_report' });
     NotificationService.send({ channel: settings.notify_channel, target: settings.notify_target, text: report.text, kind: 'monthly_report_test' });
     return { sent: true, month, ai_error: report.review && report.review.error ? report.review.error : null };
   },

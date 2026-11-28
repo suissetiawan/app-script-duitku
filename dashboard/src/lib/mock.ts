@@ -87,7 +87,9 @@ export const mockApi = {
   },
   sendTestReport: () => delay({ sent: true, date: '2026-11-28' }, 800),
   sendTestMonthlyReport: () => delay({ sent: true, month: '2026-10', ai_error: null }, 1500),
-  getMonthlyReview: (_t: string, filters: { month: string }): Promise<MonthlyReview> => delay({
+  getMonthlyReview: (_t: string, filters: { month: string; saved_only?: boolean }): Promise<MonthlyReview> => filters.saved_only
+    ? delay({ month: filters.month, review: null }, 200)
+    : delay({
     month: filters.month, is_month_to_date: true, days_counted: 28,
     review: {
       summary: 'Pengeluaran sampai tanggal 28 Rp183.000, jauh di bawah pemasukan, jadi tabungan bulan ini sangat baik.',
