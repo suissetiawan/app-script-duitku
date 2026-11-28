@@ -305,6 +305,16 @@ git push origin main --follow-tags
 (cd gateway && npm run deploy:prod)
 ```
 
+### Langkah manual setelah upgrade
+
+Beberapa versi butuh langkah sekali jalan di setiap environment. Lakukan setelah deploy, mulai dari staging.
+
+| Versi | Langkah |
+| --- | --- |
+| v1.1.0 | Isi Script Properties `DASHBOARD_PIN` dan `GATEWAY_URL`. Jalankan `checkConfig` lalu **Select all → Allow**. Jalankan `setupDatabaseSchema` |
+| v1.2.0 | Jalankan `setupDatabaseSchema` untuk membuat tab `AiReviews`. Pasang slash command di Slack app ([tutorial](#tutorial-memasang-duitku-sekali-per-environment)) |
+| v1.3.0 | Ganti nama slash command di Slack app: `/duit` → `/duitku` (staging: `/duitku-staging`), lalu instal ulang app |
+
 ### Melihat versi yang sedang live
 
 | Komponen | Perintah |
@@ -386,6 +396,20 @@ Di <https://api.slack.com/apps> → pilih app:
 3. Yang diproses hanya pesan dari `OWNER_SLACK_USER_ID`, jadi channel aman dipakai bersama orang lain.
 
 Bot hanya membuat transaksi dari pesan baru. Pesan yang diedit atau dihapus diabaikan.
+
+### Contoh pesan
+
+| Pesan | Hasil |
+| --- | --- |
+| `Makan siang 45rb pakai BCA debit` | 1 pengeluaran |
+| `rujak buah 17rb, makan warteg 18rb dan es teh 5rb pakai blu bca semua` | 3 pengeluaran sekaligus, semuanya dari blu BCA |
+| `Gaji masuk 9,3jt ke BRI` | 1 pemasukan |
+| `Transfer 1jt dari BRI ke BCA` | 1 transfer (tidak dihitung sebagai pengeluaran) |
+| Foto struk | Total yang dibayar dari struk |
+
+Beberapa transaksi dalam satu pesan disimpan **sekaligus**: semuanya tersimpan, atau tidak ada yang tersimpan kalau satu item kurang jelas. Bot lalu menanyakan bagian yang kurang, dan Anda bisa mengirim ulang pesan yang sudah diperbaiki sebagai pesan baru.
+
+Untuk **melihat** data tanpa mencatat apa pun, pakai `/duitku` ([bagian 12](#perintah-duitku-di-slack)).
 
 ---
 
@@ -516,6 +540,12 @@ npx shadcn@latest add <nama-komponen>   # menambah komponen shadcn
 
 `npm run deploy:staging` / `deploy:prod` di `apps-script/` otomatis menjalankan tes dan build dashboard sebelum push, sehingga yang ter-deploy selalu versi terbaru.
 
+**Aturan desain:** setiap perubahan tampilan wajib mengikuti [docs/DESIGN_RULES.md](DESIGN_RULES.md):
+
+- minimal teks, tanpa subjudul penjelasan atau teks di bawah field;
+- penjelasan diletakkan di balik ikon ⓘ;
+- dicek di HP (390 px) dan desktop, dalam mode terang dan gelap.
+
 ---
 
 ## 11. Mengatur rekening dan kategori untuk AI
@@ -552,9 +582,14 @@ Kategori harus sesuai jenis transaksinya: pengeluaran memakai kategori `expense`
 2. Isi kolom-kolom di atas, lalu set `is_active` = `TRUE`.
 3. Untuk menyembunyikan rekening atau kategori, set `is_active` = `FALSE`. **Jangan hapus barisnya**, karena transaksi lama masih merujuk ke ID tersebut.
 
-### Sheet lama belum punya kolom `aliases` / `ai_notes` / `daily_limit`
+### Sheet lama belum punya kolom atau tab baru
 
-Jalankan ulang `setupDatabaseSchema` di editor Apps Script. Fungsi ini hanya **menambah kolom yang belum ada** di ujung kanan sheet. Data dan kolom lama tidak diubah.
+Jalankan ulang `setupDatabaseSchema` di editor Apps Script. Fungsi ini:
+
+- **menambah kolom yang belum ada** di ujung kanan sheet, misalnya `aliases`, `ai_notes`, dan `daily_limit`;
+- **membuat tab yang belum ada**, misalnya `AiReviews` untuk menyimpan review AI.
+
+Data dan kolom lama tidak diubah. Pengaturan baru di tab `Settings` (misalnya `monthly_*`) tidak perlu ditambah manual: nilai bawaannya dipakai sampai Anda menyimpan dari dashboard.
 
 ### Tips
 
