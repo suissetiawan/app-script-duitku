@@ -10,6 +10,8 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-11-28
+
 ### Ditambahkan
 - **Kartu "Hari ini" di dashboard:** pengeluaran hari ini per kategori, dengan bar batas harian. Kartu ini tetap menampilkan hari ini, apa pun bulan yang dipilih.
 - **Laporan bulanan** ke Slack untuk bulan sebelumnya.
