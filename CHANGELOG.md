@@ -10,6 +10,12 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Diperbaiki
+- **Pesan dengan beberapa transaksi** (misalnya *"rujak buah 17rb, makan warteg 18rb dan es teh 5rb pakai blu bca semua"*) hanya menyimpan item pertama, lalu gagal dengan *"Invalid amount type: undefined"*.
+  - Penyebabnya, cek duplikat berjalan per item dengan kunci pesan yang sama, sehingga item kedua dan seterusnya dianggap duplikat.
+  - Sekarang semua item dari satu pesan disimpan sekaligus: semua divalidasi dulu, lalu semua disimpan, dengan satu cek duplikat per pesan.
+  - Kalau satu item tidak valid, tidak ada yang tersimpan dan pesan bisa dikirim ulang setelah diperbaiki.
+
 ## [v1.2.0] - 2026-11-28
 
 ### Ditambahkan

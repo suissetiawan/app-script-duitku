@@ -172,18 +172,32 @@ class ApiHandler {
     const accountsMap = new Map(accounts.map(a => [a.account_id, a.account_name]));
     const categoriesMap = new Map(categories.map(c => [c.category_id, c.category_name]));
 
-    try {
-      for (const candidate of candidateData.transactions) {
-        const enriched = Object.assign({}, candidate, {
-          source_channel: event.channel || 'manual',
-          source_event_id: event.event_id || '',
-          source_message_id: event.message_id || '',
-          correlation_id: correlationId
-        });
+    const enrichedList = candidateData.transactions.map(candidate => Object.assign({}, candidate, {
+      source_channel: event.channel || 'manual',
+      source_event_id: event.event_id || '',
+      source_message_id: event.message_id || '',
+      correlation_id: correlationId
+    }));
+    const saveContext = { accounts, categories, event_key: eventKey, correlation_id: correlationId };
 
-        const saved = this.txService.createTransaction(enriched, { accounts, categories }, { event_key: eventKey, correlation_id: correlationId });
-        const txnObj = saved.transaction || saved;
-        savedTransactions.push(txnObj);
+    try {
+      if (typeof this.txService.processTransactionBatch === 'function') {
+        // One message = one atomic save (validate all, then write all, one idempotency key).
+        const res = this.txService.processTransactionBatch(enrichedList, saveContext);
+        if (res.status === 'duplicate') {
+          return this._formatResponse(true, {
+            status: 'duplicate',
+            message: 'Event already processed',
+            reply: { type: 'duplicate_event', text: 'Transaksi untuk pesan ini sudah tersimpan sebelumnya.' }
+          }, null, correlationId);
+        }
+        (res.transactions || []).forEach(t => savedTransactions.push(t));
+      } else {
+        for (const enriched of enrichedList) {
+          const saved = this.txService.createTransaction(enriched, { accounts, categories }, { event_key: eventKey, correlation_id: correlationId });
+          const txnObj = saved.transaction || saved;
+          if (txnObj && txnObj.amount !== undefined) savedTransactions.push(txnObj);
+        }
       }
     } catch (valErr) {
       return this._formatResponse(false, null, { code: 'VALIDATION_FAILED', message: valErr.message }, correlationId);

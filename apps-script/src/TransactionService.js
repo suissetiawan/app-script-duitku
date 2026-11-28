@@ -43,7 +43,7 @@ class TransactionService {
    */
   createTransaction(candidateInput, context = {}, options = {}) {
     const res = this.processTransactionEvent(candidateInput, Object.assign({}, context, options));
-    const txn = res.transactions ? res.transactions[0] : null;
+    const txn = res.transactions && res.transactions.length ? res.transactions[0] : null;
     return Object.assign({}, txn, {
       status: res.status,
       transaction: txn,
@@ -118,14 +118,30 @@ class TransactionService {
    * Enforces idempotency via event_key if provided.
    */
   processTransactionEvent(candidateInput, eventContext = {}) {
+    return this.processTransactionBatch([candidateInput], eventContext);
+  }
+
+  /**
+   * Saves every transaction extracted from ONE chat message as one unit:
+   * - the event idempotency check runs once for the whole message;
+   * - every candidate is validated before anything is written, so an invalid
+   *   item never leaves the message half-saved;
+   * - the event is marked completed with all transaction IDs.
+   * A validation failure marks the event "failed" (not "processing"), so the
+   * owner can resend the corrected message.
+   */
+  processTransactionBatch(candidates, eventContext = {}) {
+    const list = Array.isArray(candidates) ? candidates.filter(Boolean) : [];
+    if (!list.length) throw new Error('No transactions to save.');
     return this._withLock(() => {
       const utils = _txGetUtils();
-      const channel = eventContext.channel || candidateInput.source_channel || 'manual';
-      const eventId = eventContext.event_id || candidateInput.source_event_id;
+      const first = list[0];
+      const channel = eventContext.channel || first.source_channel || 'manual';
+      const eventId = eventContext.event_id || first.source_event_id;
       const eventKey = eventContext.event_key || (eventId ? `${channel}:${eventId}` : null);
       const correlationId = eventContext.correlation_id || (utils ? utils.Ids.correlationId() : 'corr_default');
 
-      // 1. Idempotency Check (TC013)
+      // 1. Idempotency check, once per message (TC013)
       if (eventKey && this.eventRepo) {
         const existingEvent = this.eventRepo.findByEventKey(eventKey);
         if (existingEvent && (existingEvent.status === 'completed' || existingEvent.status === 'processing')) {
@@ -133,12 +149,11 @@ class TransactionService {
             success: true,
             status: 'duplicate',
             message: `Event ${eventKey} has already been processed.`,
+            transactions: [],
             transaction_ids: existingEvent.transaction_ids ? (typeof existingEvent.transaction_ids === 'string' ? JSON.parse(existingEvent.transaction_ids) : existingEvent.transaction_ids) : [],
             correlation_id: correlationId
           };
         }
-
-        // Record event as processing
         this.eventRepo.markEvent({
           event_key: eventKey,
           event_id: eventId || '',
@@ -151,47 +166,52 @@ class TransactionService {
         });
       }
 
-      // 2. Fetch active lookup context
+      // 2. Active lookup context
       const activeAccounts = eventContext.accounts || (this.accRepo ? (typeof this.accRepo.getActiveAccounts === 'function' ? this.accRepo.getActiveAccounts() : (typeof this.accRepo.listActive === 'function' ? this.accRepo.listActive() : [])) : []);
       const activeCategories = eventContext.categories || (this.catRepo ? (typeof this.catRepo.getActiveCategories === 'function' ? this.catRepo.getActiveCategories() : (typeof this.catRepo.listActive === 'function' ? this.catRepo.listActive() : [])) : []);
 
-      // 3. Deterministic Validation
+      // 3. Validate ALL before writing ANY
       const validators = _txGetValidators();
       if (!validators) throw new Error('Validators module missing.');
-      const validated = validators.validateTransaction(candidateInput, {
-        accounts: activeAccounts,
-        categories: activeCategories
+      let validated;
+      try {
+        validated = list.map(c => validators.validateTransaction(c, { accounts: activeAccounts, categories: activeCategories }));
+      } catch (err) {
+        if (eventKey && this.eventRepo) {
+          this.eventRepo.markEvent({ event_key: eventKey, status: 'failed', last_error_code: 'VALIDATION_FAILED' });
+        }
+        throw err;
+      }
+
+      // 4. Persist + audit each
+      validated.forEach(v => {
+        if (typeof this.txnRepo.insert === 'function') {
+          this.txnRepo.insert(v);
+        } else if (typeof this.txnRepo.create === 'function') {
+          this.txnRepo.create(v);
+        } else if (typeof this.txnRepo.appendRow === 'function') {
+          this.txnRepo.appendRow(v);
+        }
+        if (this.auditRepo) {
+          this.auditRepo.log({
+            entityType: 'transaction',
+            entityId: v.transaction_id,
+            action: 'created',
+            actorType: eventContext.actor_type || 'owner',
+            actorId: eventContext.actor_id || v.source_channel,
+            before: null,
+            after: v,
+            correlationId
+          });
+        }
       });
 
-      // 4. Persistence to Sheets
-      if (typeof this.txnRepo.insert === 'function') {
-        this.txnRepo.insert(validated);
-      } else if (typeof this.txnRepo.create === 'function') {
-        this.txnRepo.create(validated);
-      } else if (typeof this.txnRepo.appendRow === 'function') {
-        this.txnRepo.appendRow(validated);
-      }
-
-      // 5. Audit Logging
-      if (this.auditRepo) {
-        this.auditRepo.log({
-          entityType: 'transaction',
-          entityId: validated.transaction_id,
-          action: 'created',
-          actorType: eventContext.actor_type || 'owner',
-          actorId: eventContext.actor_id || validated.source_channel,
-          before: null,
-          after: validated,
-          correlationId
-        });
-      }
-
-      // 6. Update Event Ledger to completed
+      // 5. Event ledger → completed with every ID
       if (eventKey && this.eventRepo) {
         this.eventRepo.markEvent({
           event_key: eventKey,
           status: 'completed',
-          transaction_ids: JSON.stringify([validated.transaction_id]),
+          transaction_ids: JSON.stringify(validated.map(v => v.transaction_id)),
           processed_at: utils ? utils.Dates.nowIso() : new Date().toISOString()
         });
       }
@@ -199,7 +219,7 @@ class TransactionService {
       return {
         success: true,
         status: 'saved',
-        transactions: [validated],
+        transactions: validated,
         correlation_id: correlationId
       };
     });

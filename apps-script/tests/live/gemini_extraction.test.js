@@ -136,3 +136,22 @@ describe('Gemini AI Extraction Tests', () => {
     assert.deepEqual(amounts, [5000, 18000, 25000]);
   });
 });
+
+// Regression (2026-11-28): several items + one shared account in one message.
+test('multi-item message with a shared account yields one transaction per item', { skip: !process.env.GEMINI_API_KEY && 'GEMINI_API_KEY not set' }, () => {
+  const client = new GeminiClient(process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL);
+  const res = client.extractFromText('rujak buah 17rb, makan warteg 18rb dan es teh 5rb pakai blu bca semua', {
+    accounts: [
+      { account_id: 'acc_bca_debit', account_name: 'BCA Debit', is_active: true },
+      { account_id: 'acc_blu', account_name: 'blu BCA', aliases: 'blu, blu bca', is_active: true }
+    ],
+    categories: [
+      { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', is_active: true },
+      { category_id: 'cat_transport', category_name: 'Transportation', category_type: 'expense', is_active: true }
+    ],
+    received_at: '2026-11-28T12:00:00+07:00'
+  });
+  assert.equal(res.needs_clarification, false);
+  assert.deepEqual(res.transactions.map(t => t.amount).sort((a, b) => a - b), [5000, 17000, 18000]);
+  assert.ok(res.transactions.every(t => t.account_id === 'acc_blu' && t.type === 'expense'));
+});
