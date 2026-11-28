@@ -29,6 +29,7 @@ const FinancialCalculator = {
     let totalTransfer = 0;
     const expenseByCategory = {};
     const incomeByCategory = {};
+    const expenseByAccount = {};
 
     for (const t of activeTxns) {
       const amount = t.amount;
@@ -44,6 +45,9 @@ const FinancialCalculator = {
         totalExpense += amount;
         const catId = t.category_id || 'uncategorized';
         expenseByCategory[catId] = (expenseByCategory[catId] || 0) + amount;
+        // Paying account (a credit-card purchase counts against the card).
+        const accId = t.account_id || 'unknown';
+        expenseByAccount[accId] = (expenseByAccount[accId] || 0) + amount;
       } else if (t.type === 'transfer') {
         // Transfers are tracked for movement volume but NEVER added to income or expense totals
         totalTransfer += amount;
@@ -68,6 +72,7 @@ const FinancialCalculator = {
       savings_rate: savingsRate,
       expense_by_category: expenseByCategory,
       income_by_category: incomeByCategory,
+      expense_by_account: expenseByAccount,
       active_transaction_count: activeTxns.length
     };
   },

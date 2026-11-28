@@ -116,6 +116,16 @@ function _buildSummary(repos, filters = {}, pre = {}) {
   }
   expenseByCategoryNamed.sort((a, b) => b.amount - a.amount);
 
+  // Expense per paying account (transfers and reversals excluded by the calculator)
+  const expenseByAccountNamed = Object.entries(summary.expense_by_account || {})
+    .map(([accId, amount]) => ({
+      account_id: accId,
+      account_name: accMap[accId] || (accId === 'unknown' ? 'Tanpa rekening' : accId),
+      amount,
+      share_pct: summary.total_expense > 0 ? Math.round((amount / summary.total_expense) * 100) : 0
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
   // Budget Progress
   const budgets = repos && repos.Budgets ? repos.Budgets.listByMonth(currentMonth) : [];
   const budgetProgress = budgets.map(b => {
@@ -152,6 +162,7 @@ function _buildSummary(repos, filters = {}, pre = {}) {
     to_date: toDate,
     summary,
     expense_by_category: expenseByCategoryNamed,
+    expense_by_account: expenseByAccountNamed,
     budget_progress: budgetProgress,
     recent_transactions: recent
   };
@@ -278,7 +289,7 @@ function getOverview(token, filters = {}) {
   const accounts = repos && repos.Accounts ? repos.Accounts.listAll() : [];
 
   const summary = _buildSummary(repos, { month }, { transactions, categories, accounts });
-  const todaySnapshot = reports.daySnapshot(today, { transactions: allRows, categories });
+  const todaySnapshot = reports.daySnapshot(today, { transactions: allRows, categories, accounts });
 
   const catMap = {};
   categories.forEach(c => { catMap[c.category_id] = c.category_name; });

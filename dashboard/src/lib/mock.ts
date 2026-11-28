@@ -37,6 +37,11 @@ export const mockApi = {
   getDashboardSummary: (): Promise<DashboardSummary> => delay({
     month: '2026-11',
     summary: { total_income: 9300000, total_expense: 183000, net_cash_flow: 9117000, savings_rate: 0.98 },
+    expense_by_account: [
+      { account_id: 'acc_cash', account_name: 'Cash', amount: 120000, share_pct: 66 },
+      { account_id: 'acc_bca_debit', account_name: 'BCA Debit', amount: 45000, share_pct: 25 },
+      { account_id: 'acc_gopay', account_name: 'GoPay', amount: 18000, share_pct: 9 }
+    ],
     expense_by_category: [
       { category_id: 'cat_transport', category_name: 'Transportation', amount: 120000 },
       { category_id: 'cat_food', category_name: 'Food & Beverage', amount: 63000 }
@@ -98,7 +103,10 @@ export const mockApi = {
           { category_id: 'cat_transport', category_name: 'Transportation', amount: 45000, daily_limit: 0, is_over_limit: false }
         ] })
     }
-    if (f.period === 'week') return delay({ kind: 'period', from: '2026-11-23', to: '2026-11-28', total_expense: 412000, total_income: 0, transaction_count: 9, categories: cats })
+    if (f.period === 'week') return delay({ kind: 'period', from: '2026-11-23', to: '2026-11-28', total_expense: 412000, total_income: 0, transaction_count: 9, categories: cats, accounts: [
+      { account_id: 'acc_cash', account_name: 'Cash', amount: 120000, share_pct: 66 },
+      { account_id: 'acc_bca_debit', account_name: 'BCA Debit', amount: 63000, share_pct: 34 }
+    ], })
     const month = f.month || '2026-11'
     return delay({
       kind: 'month', month, month_label: 'November 2026', is_month_to_date: month === '2026-11', days_counted: 28, days_in_month: 30,
@@ -108,6 +116,10 @@ export const mockApi = {
         { category_id: 'cat_transport', category_name: 'Transportation', amount: 120000, share_pct: 66, previous_amount: 90000, change_pct: 33 },
         { category_id: 'cat_food', category_name: 'Food & Beverage', amount: 63000, share_pct: 34, previous_amount: 150000, change_pct: -58 }
       ],
+      accounts: [
+      { account_id: 'acc_cash', account_name: 'Cash', amount: 120000, share_pct: 66 },
+      { account_id: 'acc_bca_debit', account_name: 'BCA Debit', amount: 63000, share_pct: 34 }
+    ],
       budgets: [
         { category_id: 'cat_transport', category_name: 'Transportation', planned: 100000, actual: 120000, remaining: -20000, used_pct: 120, is_over: true },
         { category_id: 'cat_food', category_name: 'Food & Beverage', planned: 1500000, actual: 63000, remaining: 1437000, used_pct: 4, is_over: false }

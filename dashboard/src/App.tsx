@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
-import { BudgetCard, CategoryCard } from '@/components/BreakdownCards'
+import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { KpiCards } from '@/components/KpiCards'
 import { ReportsPage } from '@/components/ReportsPage'
 import { TodayCard } from '@/components/TodayCard'
@@ -135,8 +135,9 @@ export default function App() {
           <>
             <TodayCard data={today} loading={loading} />
             <KpiCards summary={summary?.summary} loading={loading && !summary} />
-            <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+            <div className="grid gap-4 sm:gap-6 md:grid-cols-2 xl:grid-cols-3">
               <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loading && !summary} />
+              <AccountCard data={summary?.expense_by_account} loading={loading && !summary} />
               <BudgetCard data={summary?.budget_progress} loading={loading && !summary} />
             </div>
             <TransactionsCard

@@ -118,7 +118,7 @@ export function ReportsPage({ token, onError }: Props) {
             </CardContent>
           </Card>
 
-          <div className={cn('grid gap-4 sm:gap-6', report.kind === 'month' && 'lg:grid-cols-2')}>
+          <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader><CardTitle className="text-sm">Per kategori</CardTitle></CardHeader>
               <CardContent>
@@ -164,8 +164,27 @@ export function ReportsPage({ token, onError }: Props) {
               </CardContent>
             </Card>
 
+            {(report.accounts?.length ?? 0) > 0 && (
+              <Card>
+                <CardHeader><CardTitle className="text-sm">Per rekening</CardTitle></CardHeader>
+                <CardContent>
+                  <ul className="space-y-4">
+                    {report.accounts!.map(a => (
+                      <li key={a.account_id} className="space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <span className="truncate">{a.account_name}</span>
+                          <span className="shrink-0 tabular-nums">{formatRupiah(a.amount)} <span className="text-muted-foreground">· {a.share_pct}%</span></span>
+                        </div>
+                        <Progress value={a.share_pct} aria-label={`${a.account_name} ${a.share_pct}%`} />
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            )}
+
             {report.kind === 'month' && (
-              <div className="space-y-4 sm:space-y-6">
+              <>
                 {report.budgets.length > 0 && (
                   <Card>
                     <CardHeader><CardTitle className="text-sm">Anggaran</CardTitle></CardHeader>
@@ -209,7 +228,7 @@ export function ReportsPage({ token, onError }: Props) {
                     </CardContent>
                   </Card>
                 )}
-              </div>
+              </>
             )}
           </div>
 

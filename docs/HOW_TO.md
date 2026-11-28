@@ -436,7 +436,7 @@ Dashboard punya tiga tab: **Ringkasan**, **Laporan**, dan **Pengaturan**.
 **Ringkasan**, dari atas ke bawah:
 
 - **Hari ini:** pengeluaran hari ini per kategori, dengan bar batas harian. Kartu ini selalu menampilkan hari ini, apa pun bulan yang dipilih.
-- Ringkasan bulan, pengeluaran per kategori, dan anggaran untuk bulan yang dipilih.
+- Ringkasan bulan, pengeluaran **per kategori**, **per rekening**, dan anggaran untuk bulan yang dipilih. Per rekening menghitung rekening yang dipakai membayar: belanja kartu kredit masuk ke kartu itu, sedangkan transfer (termasuk bayar tagihan kartu) tidak dihitung.
 - Daftar transaksi.
 
 **Laporan** berisi laporan yang sama dengan perintah `/duit` di Slack, dengan angka yang sama:
@@ -446,7 +446,7 @@ Dashboard punya tiga tab: **Ringkasan**, **Laporan**, dan **Pengaturan**.
 | Hari ini | Total dan per kategori, dengan batas harian | `/duit hari` |
 | Kemarin | Sama, untuk kemarin | `/duit kemarin` |
 | Minggu ini | Sejak Senin sampai hari ini | `/duit minggu` |
-| Bulanan | Pilih bulan mana pun dengan ‹ ›. Berisi total dibanding bulan lalu, pemasukan, selisih, tabungan, rata-rata per hari, per kategori (▲▼ dibanding bulan lalu), anggaran, pengeluaran terbesar, dan **Review AI** | `/duit bulan`, `/duit bulan lalu`, `/duit review` |
+| Bulanan | Pilih bulan mana pun dengan ‹ ›. Berisi total dibanding bulan lalu, pemasukan, selisih, tabungan, rata-rata per hari, per kategori (▲▼ dibanding bulan lalu), per rekening, anggaran, pengeluaran terbesar, dan **Review AI** | `/duit bulan`, `/duit bulan lalu`, `/duit review` |
 
 **Review AI** (di Laporan → Bulanan):
 

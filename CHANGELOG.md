@@ -10,6 +10,12 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Ditambahkan
+- **Pengeluaran per rekening** di Ringkasan dan di semua periode Laporan.
+  - Belanja kartu kredit dihitung di kartu itu.
+  - Transfer (termasuk bayar tagihan kartu) dan transaksi yang dibatalkan tidak dihitung, jadi totalnya sama dengan total pengeluaran.
+  - Nama rekening tidak pernah dikirim ke AI.
+
 ### Diperbaiki
 - **Pesan dengan beberapa transaksi** (misalnya *"rujak buah 17rb, makan warteg 18rb dan es teh 5rb pakai blu bca semua"*) hanya menyimpan item pertama, lalu gagal dengan *"Invalid amount type: undefined"*.
   - Penyebabnya, cek duplikat berjalan per item dengan kunci pesan yang sama, sehingga item kedua dan seterusnya dianggap duplikat.

@@ -96,6 +96,21 @@ const ReportService = {
     return map;
   },
 
+  /** Expense per paying account, named and sorted, from a calculator summary. */
+  _accountRows(s, accounts) {
+    const { repos } = ReportService._d();
+    const accById = {};
+    (accounts || (repos.Accounts ? repos.Accounts.listAll() : [])).forEach(a => { accById[a.account_id] = a.account_name; });
+    return Object.keys(s.expense_by_account || {})
+      .map(id => ({
+        account_id: id,
+        account_name: accById[id] || (id === 'unknown' ? 'Tanpa rekening' : id),
+        amount: s.expense_by_account[id],
+        share_pct: s.total_expense > 0 ? Math.round((s.expense_by_account[id] / s.total_expense) * 100) : 0
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  },
+
   _catName(catById, id) {
     const c = catById[id];
     if (c) return c.category_name;
@@ -139,7 +154,8 @@ const ReportService = {
       total_expense: s.total_expense,
       total_income: s.total_income,
       transaction_count: s.active_transaction_count,
-      categories
+      categories,
+      accounts: ReportService._accountRows(s, pre.accounts)
     };
   },
 
@@ -158,7 +174,7 @@ const ReportService = {
         share_pct: s.total_expense > 0 ? Math.round((s.expense_by_category[id] / s.total_expense) * 100) : 0
       }))
       .sort((a, b) => b.amount - a.amount);
-    return { from, to, total_expense: s.total_expense, total_income: s.total_income, transaction_count: s.active_transaction_count, categories };
+    return { from, to, total_expense: s.total_expense, total_income: s.total_income, transaction_count: s.active_transaction_count, categories, accounts: ReportService._accountRows(s) };
   },
 
   formatPeriod(title, from, to) {
@@ -275,6 +291,7 @@ const ReportService = {
         expense_change_pct: prev.total_expense > 0 ? Math.round(((cur.total_expense - prev.total_expense) / prev.total_expense) * 100) : null
       },
       categories,
+      accounts: ReportService._accountRows(cur),
       budgets,
       over_limit_days: Object.keys(overLimitDays).map(id => ({ category_name: ReportService._catName(catById, id), days: overLimitDays[id] })),
       top_expenses: topExpenses

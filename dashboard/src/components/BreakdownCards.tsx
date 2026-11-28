@@ -3,7 +3,7 @@ import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatRupiah } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { BudgetProgress, CategoryAmount } from '@/lib/types'
+import type { AccountAmount, BudgetProgress, CategoryAmount } from '@/lib/types'
 
 function Rows({ count = 3 }: { count?: number }) {
   return (
@@ -45,6 +45,34 @@ export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]
                 </li>
               )
             })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Expense per paying account; transfers and reversals excluded. */
+export function AccountCard({ data, loading }: { data?: AccountAmount[]; loading: boolean }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Per rekening</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran.</Empty> : (
+          <ul className="space-y-4">
+            {data.map(a => (
+              <li key={a.account_id} className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate">{a.account_name}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {formatRupiah(a.amount)} <span className="text-muted-foreground">· {a.share_pct}%</span>
+                  </span>
+                </div>
+                <Progress value={a.share_pct} aria-label={`${a.account_name} ${a.share_pct}%`} />
+              </li>
+            ))}
           </ul>
         )}
       </CardContent>

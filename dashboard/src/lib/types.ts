@@ -7,6 +7,13 @@ export interface Summary {
   savings_rate: number
 }
 
+export interface AccountAmount {
+  account_id: string
+  account_name: string
+  amount: number
+  share_pct: number
+}
+
 export interface CategoryAmount {
   category_id: string
   category_name: string
@@ -44,6 +51,7 @@ export interface DashboardSummary {
   month: string
   summary: Summary
   expense_by_category: CategoryAmount[]
+  expense_by_account?: AccountAmount[]
   budget_progress: BudgetProgress[]
 }
 
@@ -61,6 +69,7 @@ export interface TodaySnapshot {
   total_income: number
   transaction_count: number
   categories: TodayCategory[]
+  accounts?: AccountAmount[]
 }
 
 export interface MonthlyReview {
@@ -87,6 +96,7 @@ export interface MonthFacts {
   daily_average_expense: number
   previous: { month: string; total_income: number; total_expense: number; expense_change_pct: number | null }
   categories: (PeriodCategory & { previous_amount: number; change_pct: number | null })[]
+  accounts?: AccountAmount[]
   budgets: { category_id: string; category_name: string; planned: number; actual: number; remaining: number; used_pct: number; is_over: boolean }[]
   over_limit_days: { category_name: string; days: number }[]
   top_expenses: { date: string; amount: number; description: string; category_name: string }[]
@@ -95,7 +105,7 @@ export interface MonthFacts {
 export type ReportPeriod = 'today' | 'yesterday' | 'week' | 'month'
 export type Report =
   | ({ kind: 'day' } & TodaySnapshot)
-  | { kind: 'period'; from: string; to: string; total_expense: number; total_income: number; transaction_count: number; categories: PeriodCategory[] }
+  | { kind: 'period'; from: string; to: string; total_expense: number; total_income: number; transaction_count: number; categories: PeriodCategory[]; accounts?: AccountAmount[] }
   | ({ kind: 'month' } & MonthFacts)
 
 /** One round trip for the overview page (getOverview on the server). */
