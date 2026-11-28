@@ -269,7 +269,9 @@ class ApiHandler {
       : `Waduh, ada kendala: ${(result && result.error && result.error.message) || 'tidak diketahui'}`;
     const deliverStart = Date.now();
     try {
-      notify.send({ channel: 'slack', target: rc.channel, thread_ts: rc.thread_ts || null, text, kind: 'chat_reply' });
+      // Timings ride along so the Worker can log them even when it already stopped waiting.
+      const timings = Object.assign({}, this._timings, { elapsed_ms: Date.now() - startedAt });
+      notify.send({ channel: 'slack', target: rc.channel, thread_ts: rc.thread_ts || null, text, kind: 'chat_reply', timings });
     } catch (err) {
       console.error(`[${correlationId}] Reply via gateway failed, Worker will post: ${err && err.message}`);
       return result;

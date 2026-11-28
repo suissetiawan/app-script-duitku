@@ -72,7 +72,11 @@ async function handleInternalNotify(request, env) {
   if (payload.action !== 'notify') return json({ ok: false, error: 'UNKNOWN_ACTION' }, 400);
 
   const result = await deliverNotification(env, payload.notification);
-  console.log(`[notify] ${payload.notification && payload.notification.kind} → ${result.ok ? 'sent' : result.error}`);
+  const t = payload.notification && payload.notification.timings;
+  const timing = t && typeof t === 'object'
+    ? ' ' + ['load', 'ai', 'save', 'alerts', 'elapsed'].filter(k => Number.isFinite(t[`${k}_ms`])).map(k => `${k}=${t[`${k}_ms`]}ms`).join(' ')
+    : '';
+  console.log(`[notify] ${payload.notification && payload.notification.kind} → ${result.ok ? 'sent' : result.error}${timing}`);
   return json(result, result.ok ? 200 : 502);
 }
 

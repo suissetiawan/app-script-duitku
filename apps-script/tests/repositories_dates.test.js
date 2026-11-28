@@ -89,3 +89,23 @@ describe('Time-only cells (Settings.report_time)', () => {
     }
   });
 });
+
+describe('Header lookup performance', () => {
+  test('appending reads only the header row, once per execution — never the whole sheet', () => {
+    const headers = ['audit_id', 'entity_type', 'created_at'];
+    const rows = Array.from({ length: 5000 }, (_, i) => [`a${i}`, 'transaction', '2026-11-28']);
+    let fullReads = 0, headerReads = 0;
+    const sheet = {
+      getDataRange: () => { fullReads++; return { getValues: () => [headers, ...rows] }; },
+      getLastColumn: () => headers.length,
+      getLastRow: () => rows.length + 1,
+      getRange: (r, c, nr, nc) => ({ getValues: () => { if (r === 1 && nr === 1) headerReads++; return [headers.slice(c - 1, c - 1 + nc)]; } }),
+      appendRow: (row) => rows.push(row)
+    };
+    const repo = new Repositories.BaseRepository('AuditLogs', { sheetAdapter: { getSheetByName: () => sheet } });
+    for (let i = 0; i < 3; i++) repo.appendRow({ audit_id: `n${i}`, entity_type: 'transaction', created_at: 'x' });
+    assert.equal(fullReads, 0, 'no full-sheet read for appends');
+    assert.equal(headerReads, 1, 'header row read once and cached');
+    assert.deepEqual(rows[rows.length - 1], ['n2', 'transaction', 'x']);
+  });
+});

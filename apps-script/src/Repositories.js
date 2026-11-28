@@ -108,20 +108,26 @@ class BaseRepository {
    */
   getHeaderMap() {
     const sheet = this.getSheet();
+    // Cached per sheet object for one execution: headers only change via setupDatabaseSchema.
+    if (this._headerCache && this._headerCache.sheet === sheet) return this._headerCache.map;
     let headers;
-    if (typeof sheet.getDataRange === 'function') {
-      headers = sheet.getDataRange().getValues()[0];
-    } else {
+    if (typeof sheet.getRange === 'function' && typeof sheet.getLastColumn === 'function') {
+      // Read row 1 only. getDataRange() would read every row of an ever-growing
+      // sheet (AuditLogs, ProcessedEvents) just to get the column names.
       const lastCol = sheet.getLastColumn();
       if (lastCol === 0) return new Map();
       headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    } else {
+      headers = sheet.getDataRange().getValues()[0];
     }
     const map = new Map();
     headers.forEach((h, idx) => {
       if (h) map.set(String(h).trim(), idx);
     });
+    this._headerCache = { sheet, map };
     return map;
   }
+
 
   /**
    * Reads all data rows as an array of objects mapped by header names.
