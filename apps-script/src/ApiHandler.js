@@ -233,7 +233,7 @@ class ApiHandler {
   }
 
   /**
-   * Read-only /duit command. The Worker already verified Slack's signature and the
+   * Read-only /duitku command. The Worker already verified Slack's signature and the
    * owner allowlist; this envelope's HMAC proves the request came from the Worker.
    */
   handleSlashCommand(command, correlationId) {
@@ -242,7 +242,7 @@ class ApiHandler {
     }
     const service = this.slashCommands || _apiGetSlashCommands();
     try {
-      const text = service.handle({ text: command.text });
+      const text = service.handle({ text: command.text, name: typeof command.name === 'string' ? command.name : '' });
       return this._formatResponse(true, { reply: { type: 'slash_command', text } }, null, correlationId);
     } catch (err) {
       console.error(`[${correlationId}] Slash command failed: ${err && err.message}`);

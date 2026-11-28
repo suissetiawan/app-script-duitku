@@ -1,5 +1,5 @@
 /**
- * Suis Finance Tracker Gateway - Slack slash command (/duit)
+ * Suis Finance Tracker Gateway - Slack slash command (/duitku)
  *
  * Slack expects an answer within 3 seconds, and Apps Script often needs longer, so:
  * 1. verify Slack's signature and the owner allowlist,
@@ -56,7 +56,7 @@ export async function runSlashCommand(env, command) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), COMMAND_TIMEOUT_MS);
   try {
-    const envelope = await signEnvelope({ action: 'slashCommand', command: { text: command.text } }, secret, `slash_${command.trigger_id || Date.now()}`);
+    const envelope = await signEnvelope({ action: 'slashCommand', command: { text: command.text, name: command.name || '/duitku' } }, secret, `slash_${command.trigger_id || Date.now()}`);
     const startedAt = Date.now();
     const res = await fetch(webappUrl, {
       method: 'POST',
@@ -119,6 +119,9 @@ export async function handleSlackCommand(request, env, ctx) {
   }
 
   const text = (form.get('text') || '').trim().slice(0, MAX_TEXT);
-  ctx.waitUntil(runSlashCommand(env, { text, response_url: responseUrl, trigger_id: form.get('trigger_id') || '' }));
+  // The configured name (/duitku, /duitku-staging, …) so help text matches what the owner typed.
+  const rawName = form.get('command') || '';
+  const name = /^\/[a-z0-9_-]{1,32}$/i.test(rawName) ? rawName : '/duitku';
+  ctx.waitUntil(runSlashCommand(env, { text, name, response_url: responseUrl, trigger_id: form.get('trigger_id') || '' }));
   return ephemeral(labelForEnv(env, '⏳ Sebentar, mengambil data…'));
 }

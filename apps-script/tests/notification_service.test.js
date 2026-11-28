@@ -465,7 +465,7 @@ describe('monthly report', () => {
     const text = ReportService.buildMonthly('2026-11', { withAi: true }).text;
     assert.equal(geminiCalls.length, 1);
     assert.match(text, /\(tersimpan\)/);
-    assert.match(text, /\/duit review baru/);
+    assert.match(text, /\/duitku review baru/, 'scheduled report defaults to /duitku');
   });
 
   test('missing AiReviews tab: review still works, just is not saved', () => {

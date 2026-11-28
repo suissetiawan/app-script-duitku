@@ -225,7 +225,7 @@ Do not ask for fields already confidently extracted.
 
 ## 10. Monthly review (report commentary)
 
-Used by the monthly report, `/duit review`, and the dashboard's **Review AI** card (`GeminiClient.generateReview`, `ReportService.review`).
+Used by the monthly report, `/duitku review`, and the dashboard's **Review AI** card (`GeminiClient.generateReview`, `ReportService.review`).
 
 - **Numbers are computed by the backend** (`ReportService.monthlyFacts`, using `FinancialCalculator`). The model only writes commentary over them. It must not compute totals, balances, budgets or new percentages (AGENTS.md §6).
 - **Input** is aggregates only: month totals, savings rate, daily average, the same period last month, per-category totals with change and share (top 12), budgets (planned/used/remaining), and days over a daily limit per category. **Never sent:** transaction descriptions, merchants, account names or numbers, receipt contents.
@@ -237,7 +237,7 @@ Used by the monthly report, `/duit review`, and the dashboard's **Review AI** ca
   - An empty result is treated as a failure.
 - **Saved and reused:**
   - The result is stored in the `AiReviews` sheet (`YYYY-MM:mtd` while the month runs, `YYYY-MM:full` after it ends).
-  - Every later request (dashboard, `/duit review`, the monthly report) reuses it without calling Gemini.
-  - A new Gemini call happens only when the owner regenerates: dashboard ↻, `/duit review baru`, or `fresh: true`.
+  - Every later request (dashboard, `/duitku review`, the monthly report) reuses it without calling Gemini.
+  - A new Gemini call happens only when the owner regenerates: dashboard ↻, `/duitku review baru`, or `fresh: true`.
   - A month-to-date review can therefore be older than the latest numbers. The UI and Slack show when it was made.
 - **Failure:** the deterministic report is still sent, with a one-line note. The dashboard shows a friendly error and never the raw Gemini error.

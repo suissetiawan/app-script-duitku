@@ -532,7 +532,7 @@ describe('Daily-limit alerts from processEvent', () => {
   });
 });
 
-describe('Slack slash command /duit', async () => {
+describe('Slack slash command /duitku', async () => {
   const { isSlackResponseUrl, runSlashCommand } = await import('../src/slashCommands.js');
   const signingSecret = 'slash-signing-secret';
   const env = {
@@ -543,7 +543,7 @@ describe('Slack slash command /duit', async () => {
 
   async function slashRequest(fields, secret = signingSecret) {
     const body = new URLSearchParams(Object.assign({
-      command: '/duit', text: 'hari', user_id: 'U0OWNER', response_url: RESPONSE_URL, trigger_id: '1.2.3'
+      command: '/duitku', text: 'hari', user_id: 'U0OWNER', response_url: RESPONSE_URL, trigger_id: '1.2.3'
     }, fields)).toString();
     const ts = Math.floor(Date.now() / 1000);
     const hex = await computeHmacSha256(`v0:${ts}:${body}`, secret);
@@ -576,10 +576,24 @@ describe('Slack slash command /duit', async () => {
       await Promise.all(ctx.tasks);
       assert.equal(m.calls.appsScript.length, 1);
       const envelope = m.calls.appsScript[0];
-      assert.deepEqual(envelope.payload, { action: 'slashCommand', command: { text: 'hari' } });
-      const expected = await computeHmacSha256(`${envelope.version}\n${envelope.timestamp}\n${envelope.nonce}\n${JSON.stringify(envelope.payload)}`, 'gw-secret');
-      assert.equal(envelope.signature, expected);
+      assert.deepEqual(envelope.payload, { action: 'slashCommand', command: { text: 'hari', name: '/duitku' } });
+      // Verified by the real Apps Script verifier (cross-component check).
+      const { createRequire } = await import('node:module');
+      const AppsScriptAuth = createRequire(import.meta.url)('../../apps-script/src/AuthSecurity.js');
+      assert.equal(AppsScriptAuth.verifyEnvelope(envelope, 'gw-secret').isValid, true);
+      assert.equal(AppsScriptAuth.verifyEnvelope(envelope, 'other').isValid, false);
       assert.deepEqual(m.calls.slack, [{ url: RESPONSE_URL, body: { response_type: 'ephemeral', replace_original: true, text: '💸 *Hari ini* — Rp45.000' } }]);
+    } finally { m.restore(); }
+  });
+
+  test('the typed command name is forwarded; a malformed one falls back to /duitku', async () => {
+    const m = mockFetch();
+    try {
+      const ctx = ctxCollect();
+      await gateway.fetch(await slashRequest({ command: '/duitku-staging' }), env, ctx);
+      await gateway.fetch(await slashRequest({ command: '<!here>' }), env, ctx);
+      await Promise.all(ctx.tasks);
+      assert.deepEqual(m.calls.appsScript.map(e => e.payload.command.name), ['/duitku-staging', '/duitku']);
     } finally { m.restore(); }
   });
 

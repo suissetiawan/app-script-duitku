@@ -122,7 +122,7 @@ const ReportService = {
     return ReportService._d().repos.Transactions.list({ from_date: from, to_date: to });
   },
 
-  // ── Today (dashboard card and /duit hari) ───────────────────────────────
+  // ── Today (dashboard card and /duitku hari) ───────────────────────────────
 
   /**
    * Spending for one day with per-category daily limits.
@@ -159,7 +159,7 @@ const ReportService = {
     };
   },
 
-  // ── Week (/duit minggu) ────────────────────────────────────────────────
+  // ── Week (/duitku minggu) ────────────────────────────────────────────────
 
   /** Totals and per-category spending for any date range (inclusive). */
   periodSummary(from, to) {
@@ -380,7 +380,8 @@ const ReportService = {
   },
 
   /** Slack text for a month. `review` may be null (AI off) or { error }. */
-  formatMonthly(f, review) {
+  formatMonthly(f, review, opts = {}) {
+    const cmd = opts.command || '/duitku';
     const money = ReportService._money;
     const pct = (n) => (n === null || n === undefined ? '' : n > 0 ? ` (▲${n}%)` : n < 0 ? ` (▼${Math.abs(n)}%)` : ' (=)');
     const title = f.is_month_to_date
@@ -428,7 +429,7 @@ const ReportService = {
       }
       const made = String(review.generated_at || '').slice(0, 10);
       const when = made ? ` ${made.slice(8)}/${made.slice(5, 7)}` : '';
-      lines.push(`_Dibuat AI${when}${review.reused ? ' (tersimpan)' : ''} · cek kembali${review.reused ? ' · `/duit review baru` untuk membuat ulang' : ''}_`);
+      lines.push(`_Dibuat AI${when}${review.reused ? ' (tersimpan)' : ''} · cek kembali${review.reused ? ` · \`${cmd} review baru\` untuk membuat ulang` : ''}_`);
     }
     return lines.join('\n');
   },
@@ -446,7 +447,7 @@ const ReportService = {
         console.error(`Monthly review failed: ${msg.slice(0, 200)}`);
       }
     }
-    return { text: ReportService.formatMonthly(facts, review), facts, review };
+    return { text: ReportService.formatMonthly(facts, review, { command: options.command }), facts, review };
   }
 };
 

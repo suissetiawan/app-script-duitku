@@ -1,26 +1,34 @@
 /**
- * Suis Finance Tracker - Slack slash command (/duit) router
+ * Suis Finance Tracker - Slack slash command (/duitku) router
  *
  * Read-only: no command creates, edits or deletes data. The Worker verifies the
  * Slack signature and the owner allowlist before signing the request to Apps
  * Script, and posts the answer back as an ephemeral message (only the owner sees it).
  */
 
-const SLASH_HELP = [
-  '*Perintah /duit*',
-  '• `/duit hari` — pengeluaran hari ini per kategori dan batas harian',
-  '• `/duit kemarin` — pengeluaran kemarin',
-  '• `/duit minggu` — minggu ini (sejak Senin)',
-  '• `/duit bulan` — bulan ini sampai hari ini, dibanding bulan lalu',
-  '• `/duit bulan lalu` — ringkasan lengkap bulan lalu',
-  '• `/duit anggaran` — sisa anggaran per kategori bulan ini',
-  '• `/duit terakhir [jumlah]` — transaksi terakhir (maks 10)',
-  '• `/duit review` — review & saran AI bulan ini (tersimpan, dipakai ulang)',
-  '• `/duit review lalu` — review & saran AI bulan lalu',
-  '• `/duit review baru` — buat ulang review (pakai kuota AI)',
-  '',
-  'Mencatat transaksi tetap lewat pesan biasa, misalnya _Makan siang 45rb pakai BCA_.'
-].join('\n');
+const DEFAULT_SLASH_COMMAND = '/duitku';
+
+/** Help text using the command name the owner actually typed (/duitku, /duitku-staging, …). */
+function slashHelp(cmd) {
+  const c = cmd || DEFAULT_SLASH_COMMAND;
+  return [
+    `👋 *Hai! Ini yang bisa \`${c}\` bantu:*`,
+    `• \`${c} hari\` — hari ini udah habis berapa? 💸`,
+    `• \`${c} kemarin\` — rekap kemarin`,
+    `• \`${c} minggu\` — minggu ini (sejak Senin)`,
+    `• \`${c} bulan\` — bulan ini vs bulan lalu 📊`,
+    `• \`${c} bulan lalu\` — rekap lengkap bulan lalu`,
+    `• \`${c} anggaran\` — sisa jatah per kategori 🎯`,
+    `• \`${c} terakhir 5\` — transaksi terakhir (maks 10)`,
+    `• \`${c} review\` — review & saran AI bulan ini 🤖`,
+    `• \`${c} review lalu\` — review bulan lalu`,
+    `• \`${c} review baru\` — bikin ulang review (pakai kuota AI)`,
+    '',
+    '_Mau nyatet? Cukup chat biasa, misalnya "makan siang 45rb pakai BCA"._'
+  ].join('\n');
+}
+
+const SLASH_HELP = slashHelp(DEFAULT_SLASH_COMMAND);
 
 function _slashDeps() {
   const pick = (name, file, key) => {
@@ -64,6 +72,7 @@ const SlashCommandService = {
   handle(input) {
     const d = SlashCommandService._d();
     const { cmd, rest } = SlashCommandService._parse(input && input.text);
+    const name = (input && /^\/[a-z0-9_-]{1,32}$/i.test(input.name || '')) ? input.name : DEFAULT_SLASH_COMMAND;
     const today = d.reports.today();
     const month = today.slice(0, 7);
     const last = rest.some(w => w === 'lalu' || w === 'kemarin' || w === 'last');
@@ -71,7 +80,7 @@ const SlashCommandService = {
 
     switch (cmd) {
       case 'help': case 'bantuan': case 'tolong': case '?':
-        return SLASH_HELP;
+        return slashHelp(name);
       case 'hari': case 'today': case 'hariini':
         return SlashCommandService.todayText(today);
       case 'kemarin': case 'yesterday':
@@ -85,9 +94,9 @@ const SlashCommandService = {
       case 'terakhir': case 'last': case 'riwayat':
         return SlashCommandService.recentText(parseInt(rest[0], 10));
       case 'review': case 'analisis': case 'saran':
-        return d.reports.buildMonthly(last ? SlashCommandService._prevMonth(month) : month, { withAi: true, fresh, source: 'slack' }).text;
+        return d.reports.buildMonthly(last ? SlashCommandService._prevMonth(month) : month, { withAi: true, fresh, source: 'slack', command: name }).text;
       default:
-        return `Perintah \`${cmd.slice(0, 20)}\` tidak dikenal.\n\n${SLASH_HELP}`;
+        return `🤔 Hmm, \`${cmd.slice(0, 20)}\` belum aku kenal.\n\n${slashHelp(name)}`;
     }
   },
 
@@ -159,5 +168,5 @@ const SlashCommandService = {
 };
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { SlashCommandService, SLASH_HELP };
+  module.exports = { SlashCommandService, SLASH_HELP, slashHelp, DEFAULT_SLASH_COMMAND };
 }

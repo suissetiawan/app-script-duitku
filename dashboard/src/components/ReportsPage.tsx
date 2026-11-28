@@ -50,7 +50,7 @@ function Loading() {
   )
 }
 
-/** Same reports as the Slack /duit command, laid out for the screen. */
+/** Same reports as the Slack /duitku command, laid out for the screen. */
 export function ReportsPage({ token, onError }: Props) {
   const [period, setPeriod] = useState<ReportPeriod>('today')
   const [month, setMonth] = useState(() => toMonthKey(new Date()))

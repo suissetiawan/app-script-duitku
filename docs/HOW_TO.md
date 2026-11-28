@@ -372,8 +372,8 @@ Di <https://api.slack.com/apps> → pilih app:
    - Klik **Save Changes** di kanan bawah.
 3. **OAuth & Permissions → Bot Token Scopes:** `chat:write`, `im:history`, `channels:history` (plus `groups:history` untuk channel privat).
 4. **App Home:** centang *Allow users to send Slash commands and messages from the messages tab*.
-5. **Slash Commands → Create New Command** (untuk `/duit`, lihat [bagian 12](#12-laporan-dan-perintah-slack)):
-   - Command: `/duit` di production. Di staging pakai nama lain, misalnya `/duit-staging`, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
+5. **Slash Commands → Create New Command** (untuk `/duitku`, lihat [bagian 12](#12-laporan-dan-perintah-slack)):
+   - Command: `/duitku` di production. Di staging pakai nama lain, misalnya `/duitku-staging`, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
    - Request URL: `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` (staging: Worker staging)
    - Short Description: `Cek pengeluaran, anggaran, dan review`
    - Usage Hint: `hari | minggu | bulan | anggaran | terakhir | review`
@@ -439,19 +439,19 @@ Dashboard punya tiga tab: **Ringkasan**, **Laporan**, dan **Pengaturan**.
 - Ringkasan bulan, pengeluaran **per kategori**, **per rekening**, dan anggaran untuk bulan yang dipilih. Per rekening menghitung rekening yang dipakai membayar: belanja kartu kredit masuk ke kartu itu, sedangkan transfer (termasuk bayar tagihan kartu) tidak dihitung.
 - Daftar transaksi.
 
-**Laporan** berisi laporan yang sama dengan perintah `/duit` di Slack, dengan angka yang sama:
+**Laporan** berisi laporan yang sama dengan perintah `/duitku` di Slack, dengan angka yang sama:
 
 | Pilihan | Isi | Sama dengan |
 | --- | --- | --- |
-| Hari ini | Total dan per kategori, dengan batas harian | `/duit hari` |
-| Kemarin | Sama, untuk kemarin | `/duit kemarin` |
-| Minggu ini | Sejak Senin sampai hari ini | `/duit minggu` |
-| Bulanan | Pilih bulan mana pun dengan ‹ ›. Berisi total dibanding bulan lalu, pemasukan, selisih, tabungan, rata-rata per hari, per kategori (▲▼ dibanding bulan lalu), per rekening, anggaran, pengeluaran terbesar, dan **Review AI** | `/duit bulan`, `/duit bulan lalu`, `/duit review` |
+| Hari ini | Total dan per kategori, dengan batas harian | `/duitku hari` |
+| Kemarin | Sama, untuk kemarin | `/duitku kemarin` |
+| Minggu ini | Sejak Senin sampai hari ini | `/duitku minggu` |
+| Bulanan | Pilih bulan mana pun dengan ‹ ›. Berisi total dibanding bulan lalu, pemasukan, selisih, tabungan, rata-rata per hari, per kategori (▲▼ dibanding bulan lalu), per rekening, anggaran, pengeluaran terbesar, dan **Review AI** | `/duitku bulan`, `/duitku bulan lalu`, `/duitku review` |
 
 **Review AI** (di Laporan → Bulanan):
 
 - Klik **Buat review** untuk ringkasan dan saran AI bulan yang dipilih.
-- Hasilnya disimpan di tab `AiReviews` dan dipakai ulang di dashboard, `/duit review`, dan laporan bulanan, jadi kuota Gemini tidak terpakai lagi.
+- Hasilnya disimpan di tab `AiReviews` dan dipakai ulang di dashboard, `/duitku review`, dan laporan bulanan, jadi kuota Gemini tidak terpakai lagi.
 - Bulan yang sudah punya review langsung menampilkannya, dengan tanggal pembuatan.
 - Ikon ↻ membuat ulang review dengan data terbaru.
 
@@ -599,35 +599,37 @@ Kalau alert aktif tetapi ID channel belum diisi, alert ditambahkan ke balasan ch
 
 Kalau pengaturan disimpan tapi laporan tidak pernah datang, cek **Pengaturan → Sistem** (`GATEWAY_URL` harus *Terisi*) dan Apps Script → **Triggers** (harus ada `runDailyReport`, dan `runMonthlyReport` kalau laporan bulanan aktif).
 
-### Perintah `/duit` di Slack
+### Perintah `/duitku` di Slack
 
 Cek keuangan tanpa membuka dashboard atau spreadsheet. Jawaban hanya terlihat oleh Anda (*ephemeral*), meskipun diketik di channel bersama. Perintah ini hanya membaca data, tidak pernah mengubahnya, dan hanya menjawab `OWNER_SLACK_USER_ID`.
 
 | Perintah | Isi |
 | --- | --- |
-| `/duit` atau `/duit bantuan` | Daftar perintah |
-| `/duit hari` | Pengeluaran hari ini per kategori, dengan sisa batas harian |
-| `/duit kemarin` | Laporan harian untuk kemarin |
-| `/duit minggu` | Minggu ini, sejak Senin |
-| `/duit bulan` | Bulan ini sampai hari ini, dibanding periode yang sama bulan lalu |
-| `/duit bulan lalu` | Ringkasan lengkap bulan lalu |
-| `/duit anggaran` | Sisa anggaran per kategori, plus perkiraan jatah per hari sampai akhir bulan |
-| `/duit terakhir 5` | Transaksi terakhir (maksimal 10) |
-| `/duit review` | Review dan saran AI bulan ini (`/duit review lalu` untuk bulan lalu). Memakai review tersimpan kalau ada |
-| `/duit review baru` | Membuat ulang review dengan data terbaru (memakai kuota Gemini) |
+| `/duitku` atau `/duitku bantuan` | Daftar perintah |
+| `/duitku hari` | Pengeluaran hari ini per kategori, dengan sisa batas harian |
+| `/duitku kemarin` | Laporan harian untuk kemarin |
+| `/duitku minggu` | Minggu ini, sejak Senin |
+| `/duitku bulan` | Bulan ini sampai hari ini, dibanding periode yang sama bulan lalu |
+| `/duitku bulan lalu` | Ringkasan lengkap bulan lalu |
+| `/duitku anggaran` | Sisa anggaran per kategori, plus perkiraan jatah per hari sampai akhir bulan |
+| `/duitku terakhir 5` | Transaksi terakhir (maksimal 10) |
+| `/duitku review` | Review dan saran AI bulan ini (`/duitku review lalu` untuk bulan lalu). Memakai review tersimpan kalau ada |
+| `/duitku review baru` | Membuat ulang review dengan data terbaru (memakai kuota Gemini) |
 
-Kalau Slack menjawab *"/duit is not a valid command"*, command-nya belum dipasang. Ikuti tutorial di bawah.
+Kalau Slack menjawab *"/duitku is not a valid command"*, command-nya belum dipasang. Ikuti tutorial di bawah.
 
-### Tutorial: memasang `/duit` (sekali per environment)
+### Tutorial: memasang `/duitku` (sekali per environment)
 
 Slash command didaftarkan di **pengaturan app Slack**, bukan di kode. Lakukan sekali untuk app production dan sekali untuk app staging.
 
 | | Production | Staging |
 | --- | --- | --- |
-| Nama command | `/duit` | `/duit-staging` |
+| Nama command | `/duitku` | `/duitku-staging` |
 | Request URL | `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` | `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/commands` |
 
 Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
+
+**Sudah terlanjur membuat `/duit` atau `/duit-staging`?** Tidak perlu membuat baru. Di **Slash Commands**, klik ikon ✎ pada command lama, ganti **Command** menjadi nama di tabel, klik **Save**, lalu instal ulang app (langkah 5). Request URL tetap sama.
 
 1. **Buka pengaturan app.** Masuk ke <https://api.slack.com/apps> lalu klik app yang sesuai (production atau staging).
 2. **Buat command.** Di menu kiri, pilih **Features → Slash Commands**, lalu klik **Create New Command**.
@@ -640,8 +642,8 @@ Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh me
 4. **Simpan:** klik **Save** di kanan bawah.
 5. **Instal ulang app.** Slack menampilkan banner kuning *"You've changed the permission scopes… please reinstall your app"*. Klik **reinstall your app**, lalu **Allow**. Kalau banner tidak muncul, buka **Settings → Install App → Reinstall to Workspace**.
 6. **Tes di Slack.** Ketik `/` lalu nama command. Command-nya muncul di daftar saran beserta *Usage Hint*. Coba:
-   - `/duit` untuk melihat daftar perintah;
-   - `/duit hari` untuk pengeluaran hari ini.
+   - `/duitku` untuk melihat daftar perintah;
+   - `/duitku hari` untuk pengeluaran hari ini.
 
    Jawaban diawali "⏳ Sebentar…", lalu diganti hasilnya dalam beberapa detik. Di staging, jawaban diawali `🧪 [STAGING]`.
 
@@ -649,7 +651,7 @@ Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh me
 
 | Gejala | Penyebab | Solusi |
 | --- | --- | --- |
-| *"/duit is not a valid command"* dan command tidak muncul di saran | Command belum dibuat atau app belum diinstal ulang | Ulangi langkah 2–5 di app yang benar |
+| *"/duitku is not a valid command"* dan command tidak muncul di saran | Command belum dibuat atau app belum diinstal ulang | Ulangi langkah 2–5 di app yang benar |
 | *"dispatch_failed"* | Request URL salah atau Worker belum di-deploy | Cek URL di langkah 3, lalu cek `curl <worker-url>/health` |
 | *"Perintah ini hanya untuk pemilik akun"* | `OWNER_SLACK_USER_ID` di Worker kosong atau bukan ID Anda | `npx wrangler secret put OWNER_SLACK_USER_ID` (tambah `--env staging` untuk staging) dengan member ID Anda (`U…`, dari profil Slack → ⋯ → *Copy member ID*) |
 | "⏳ Sebentar…" tidak pernah berganti | Apps Script lambat atau error | Lihat log Worker di Observability, cari `[slash]` |
@@ -699,9 +701,9 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | *Kirim laporan harian/bulanan* gagal: `GATEWAY_URL belum diisi` | Script Property kosong | Isi `GATEWAY_URL` ([bagian 12](#12-laporan-dan-perintah-slack)) |
 | *Kirim laporan harian/bulanan* gagal: `Slack: not_in_channel` | Bot belum ada di channel tujuan | `/invite @Suis Finance Tracker` di channel itu |
 | *Kirim laporan harian/bulanan* gagal: `INVALID_SIGNATURE` | `GATEWAY_SHARED_SECRET` beda antara Apps Script dan Worker, atau `GATEWAY_URL` menunjuk Worker environment lain | Samakan secret dan cek URL |
-| `/duit` menjawab *dispatch_failed* atau tidak ada respons | Request URL slash command salah, atau app belum diinstal ulang | Cek URL `.../webhooks/slack/commands` di Slash Commands, lalu instal ulang app |
-| `/duit` menjawab *hanya untuk pemilik* | `OWNER_SLACK_USER_ID` di Worker kosong atau beda | Isi dengan member ID Anda (`U…`) |
-| Laporan bulanan berisi *Review AI tidak tersedia* | Gemini gagal atau kuota habis | Angka tetap benar. Coba `/duit review lalu` nanti |
+| `/duitku` menjawab *dispatch_failed* atau tidak ada respons | Request URL slash command salah, atau app belum diinstal ulang | Cek URL `.../webhooks/slack/commands` di Slash Commands, lalu instal ulang app |
+| `/duitku` menjawab *hanya untuk pemilik* | `OWNER_SLACK_USER_ID` di Worker kosong atau beda | Isi dengan member ID Anda (`U…`) |
+| Laporan bulanan berisi *Review AI tidak tersedia* | Gemini gagal atau kuota habis | Angka tetap benar. Coba `/duitku review lalu` nanti |
 | Simpan Notifikasi gagal: *You do not have permission to call ScriptApp* | Izin trigger belum diberikan | Run `checkConfig` di editor Apps Script → **Select all → Allow** |
 | Laporan tidak datang di jam yang diatur | Trigger belum terpasang, atau masih dalam rentang ±15 menit | Simpan ulang pengaturan Notifikasi. Cek Apps Script → Triggers dan Executions |
 | Bot salah memilih rekening atau kategori | Alias atau keyword kurang | Tambahkan sebutan Anda ke `aliases` (Accounts) atau `keywords` / `ai_notes` (Categories). Lihat [bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai) |

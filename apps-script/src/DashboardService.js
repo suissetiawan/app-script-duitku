@@ -344,7 +344,7 @@ function getMonthlyReview(token, filters = {}) {
 }
 
 /**
- * "Laporan" page: the same reports as the Slack /duit command, as data.
+ * "Laporan" page: the same reports as the Slack /duitku command, as data.
  * period: 'today' | 'yesterday' | 'week' | 'month' (with filters.month = 'YYYY-MM').
  */
 function getReport(token, filters = {}) {

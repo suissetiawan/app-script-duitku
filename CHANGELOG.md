@@ -10,6 +10,11 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Diubah
+- **Slash command berganti nama dari `/duit` menjadi `/duitku`** (staging: `/duitku-staging`).
+  - Teks bantuan dan footer review memakai nama command yang Anda ketik, dengan gaya bahasa yang lebih santai.
+  - Command lama `/duit` di Slack app perlu diganti namanya; lihat HOW_TO bagian 12.
+
 ### Ditambahkan
 - **Pengeluaran per rekening** di Ringkasan dan di semua periode Laporan.
   - Belanja kartu kredit dihitung di kartu itu.

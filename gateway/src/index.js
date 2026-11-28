@@ -180,7 +180,7 @@ const gateway = {
       return new Response('OK', { status: 200 });
     }
 
-    // Slack slash command (/duit): read-only summaries, answered ephemerally
+    // Slack slash command (/duitku): read-only summaries, answered ephemerally
     if (url.pathname === '/webhooks/slack/commands' && request.method === 'POST') {
       return handleSlackCommand(request, env, ctx);
     }

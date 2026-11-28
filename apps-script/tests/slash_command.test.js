@@ -10,7 +10,7 @@ const Utils = require('../src/Utils.js');
 const AuthSecurity = require('../src/AuthSecurity.js');
 const { ReportService } = require('../src/ReportService.js');
 const { NotificationService } = require('../src/NotificationService.js');
-const { SlashCommandService, SLASH_HELP } = require('../src/SlashCommandService.js');
+const { SlashCommandService, SLASH_HELP, slashHelp } = require('../src/SlashCommandService.js');
 const { ApiHandler } = require('../src/ApiHandler.js');
 const DashboardService = require('../src/DashboardService.js');
 const { DashboardAuth } = require('../src/DashboardAuth.js');
@@ -70,13 +70,23 @@ afterEach(() => {
 
 const run = (text) => SlashCommandService.handle({ text });
 
-describe('/duit', () => {
+describe('/duitku', () => {
   test('empty, help and unknown commands show the help', () => {
     assert.equal(run(''), SLASH_HELP);
     assert.equal(run('bantuan'), SLASH_HELP);
+    assert.match(SLASH_HELP, /`\/duitku hari`/);
     const unknown = run('hapus semua');
-    assert.match(unknown, /Perintah `hapus` tidak dikenal/);
-    assert.match(unknown, /\/duit hari/);
+    assert.match(unknown, /`hapus` belum aku kenal/);
+    assert.match(unknown, /\/duitku hari/);
+  });
+
+  test('help and review footer use the command name the owner typed', () => {
+    const help = SlashCommandService.handle({ text: '', name: '/duitku-staging' });
+    assert.equal(help, slashHelp('/duitku-staging'));
+    assert.match(help, /`\/duitku-staging anggaran`/);
+    assert.doesNotMatch(help, /`\/duitku hari`/);
+    // A malformed name falls back to /duitku instead of being echoed.
+    assert.match(SlashCommandService.handle({ text: '', name: '<!channel>' }), /`\/duitku hari`/);
   });
 
   test('hari: today per category with daily-limit headroom; reversed, transfers and other days excluded', () => {
