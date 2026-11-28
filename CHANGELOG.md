@@ -10,6 +10,8 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+## [v1.3.0] - 2026-11-28
+
 ### Diubah
 - **Rebrand menjadi Numi**, *Your friendly money companion* ([docs/BRAND.md](docs/BRAND.md)).
   - Slash command berganti dari `/duitku` menjadi **`/numi`** (staging: `/numi-staging`). Ada kosakata baru `insight` (sama dengan `review`) dan `tambah`.
