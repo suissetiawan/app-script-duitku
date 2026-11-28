@@ -147,7 +147,9 @@ describe('Apps Script posts the chat reply itself (no timeout duplicates)', () =
     assert.match(sent[0].text, /3 transaksi sudah tercatat/);
     assert.deepEqual(sent.slice(1).map(n => n.target), ['C0ALERTS1']);
     assert.deepEqual(res.data.notifications, [], 'Worker must not send the alerts again');
-    assert.ok(Number.isInteger(res.data.timings.ai_ms) && Number.isInteger(res.data.timings.total_ms));
+    for (const k of ['load_ms', 'ai_ms', 'save_ms', 'alerts_ms', 'deliver_ms', 'total_ms']) {
+      assert.ok(Number.isInteger(res.timings[k]), `timings.${k}`);
+    }
     assert.equal(txns.length, 3);
   });
 
@@ -157,6 +159,7 @@ describe('Apps Script posts the chat reply itself (no timeout duplicates)', () =
     assert.equal(res.success, false);
     assert.equal(res.reply_delivered, true);
     assert.match(sent[0].text, /^Waduh, ada kendala: .*kuota AI/);
+    assert.ok(Number.isInteger(res.timings.ai_ms) && Number.isInteger(res.timings.total_ms), 'timings on errors too');
   });
 
   test('gateway delivery failing (e.g. GATEWAY_URL empty) falls back to the Worker posting', () => {

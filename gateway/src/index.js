@@ -306,8 +306,11 @@ async function processEventDirect(normalizedEvent, env) {
       return;
     }
 
-    const t = (gasResult && gasResult.data && gasResult.data.timings) || null;
-    if (t) console.log(`[processEventDirect] timings ai=${t.ai_ms}ms save=${t.save_ms}ms deliver=${t.deliver_ms}ms total=${t.total_ms}ms`);
+    const t = (gasResult && (gasResult.timings || (gasResult.data && gasResult.data.timings))) || null;
+    if (t) {
+      const parts = ['load', 'ai', 'save', 'alerts', 'deliver', 'total'].filter(k => Number.isFinite(t[`${k}_ms`])).map(k => `${k}=${t[`${k}_ms`]}ms`);
+      console.log(`[processEventDirect] timings ${parts.join(' ')}`);
+    }
 
     // Apps Script already posted the reply (and alerts) itself via /internal/notify.
     if (gasResult && gasResult.reply_delivered) {

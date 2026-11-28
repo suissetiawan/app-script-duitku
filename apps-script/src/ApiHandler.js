@@ -93,7 +93,10 @@ class ApiHandler {
     if (action === 'processEvent') {
       const startedAt = Date.now();
       const result = this.processEvent(envelope.payload.event, correlationId);
-      return this._deliverToChat(envelope.payload.event, result, correlationId, startedAt);
+      const delivered = this._deliverToChat(envelope.payload.event, result, correlationId, startedAt);
+      // Timings on every outcome (saved, clarification, error) so slow requests can be diagnosed.
+      delivered.timings = Object.assign({}, this._timings, { total_ms: Date.now() - startedAt });
+      return delivered;
     }
     if (action === 'slashCommand') {
       return this.handleSlashCommand(envelope.payload.command, correlationId);
@@ -110,6 +113,8 @@ class ApiHandler {
       return this._formatResponse(false, null, { code: 'INVALID_EVENT', message: 'Event object is required' }, correlationId);
     }
 
+    this._timings = {};
+    const loadStart = Date.now();
     const eventKey = `${event.channel}:${event.event_id || event.message_id || Date.now()}`;
     const accounts = this.repos && this.repos.Accounts ? this.repos.Accounts.listActive() : [];
     const categories = this.repos && this.repos.Categories ? this.repos.Categories.listActive() : [];
@@ -129,6 +134,7 @@ class ApiHandler {
       }
     }
 
+    this._timings.load_ms = Date.now() - loadStart;
     const aiStart = Date.now();
     // 1. AI Extraction
     let candidateData;
@@ -150,6 +156,7 @@ class ApiHandler {
         });
       }
     } catch (aiErr) {
+      this._timings.ai_ms = Date.now() - aiStart;
       let friendlyMsg = aiErr.message;
       if (aiErr.message && (aiErr.message.includes('429') || aiErr.message.includes('RESOURCE_EXHAUSTED') || aiErr.message.includes('Quota exceeded'))) {
         friendlyMsg = 'Numi lagi kehabisan kuota AI nih. Coba kirim lagi beberapa saat lagi ya.';
@@ -158,6 +165,7 @@ class ApiHandler {
     }
 
     const aiMs = Date.now() - aiStart;
+    this._timings.ai_ms = aiMs;
 
     // 2. Handle clarification required
     if (candidateData.needs_clarification || !candidateData.transactions || candidateData.transactions.length === 0) {
@@ -209,10 +217,13 @@ class ApiHandler {
       return this._formatResponse(false, null, { code: 'VALIDATION_FAILED', message: valErr.message }, correlationId);
     }
 
+    this._timings.save_ms = Date.now() - saveStart;
+
     // 4. Build Outbound Confirmation Text
     let replyText = this._formatConfirmationMessage(savedTransactions, accountsMap, categoriesMap);
 
     // 5. Daily-limit alerts. Never let this break the already-committed save.
+    const alertStart = Date.now();
     let notifications = [];
     if (this.notifications) {
       try {
@@ -235,7 +246,7 @@ class ApiHandler {
         text: replyText
       },
       notifications,
-      timings: { ai_ms: aiMs, save_ms: Date.now() - saveStart }
+      timings: Object.assign(this._timings, { alerts_ms: Date.now() - alertStart })
     }, null, correlationId);
   }
 
@@ -268,13 +279,8 @@ class ApiHandler {
     alerts.forEach(n => {
       try { notify.send(n); } catch (err) { console.error(`[${correlationId}] Alert not delivered: ${err && err.message}`); }
     });
-    if (result.data) {
-      result.data.notifications = [];
-      if (result.data.timings) {
-        result.data.timings.deliver_ms = Date.now() - deliverStart;
-        result.data.timings.total_ms = Date.now() - startedAt;
-      }
-    }
+    if (result.data) result.data.notifications = [];
+    this._timings = Object.assign(this._timings || {}, { deliver_ms: Date.now() - deliverStart });
     result.reply_delivered = true;
     return result;
   }
