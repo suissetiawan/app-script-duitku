@@ -55,7 +55,6 @@ export function SecuritySettings({ token, onTokenChange, onError }: Props) {
             <div className="grid gap-2">
               <Label>PIN baru</Label>
               <PinInput value={next} onChange={setNext} label="PIN baru" disabled={busy} />
-              <p className="text-xs text-muted-foreground">Hindari angka sama semua atau berurutan (000000, 123456).</p>
             </div>
             <div className="grid gap-2">
               <Label>Ulangi PIN baru</Label>

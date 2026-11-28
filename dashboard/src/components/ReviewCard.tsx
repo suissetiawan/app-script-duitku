@@ -44,11 +44,9 @@ export function ReviewCard({ token, month, onError }: Props) {
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div className="space-y-1.5">
           <CardTitle className="flex items-center gap-1.5 text-sm"><Sparkles className="size-4" /> Review AI</CardTitle>
-          <CardDescription>
-            {data
-              ? `${monthLabel(month)}${data.is_month_to_date ? ` · sampai tanggal ${data.days_counted}` : ''}`
-              : `Ringkasan dan saran untuk ${monthLabel(month)}, dari angka di dashboard.`}
-          </CardDescription>
+          {data && (
+            <CardDescription>{`${monthLabel(month)}${data.is_month_to_date ? ` · s.d. tgl ${data.days_counted}` : ''}`}</CardDescription>
+          )}
         </div>
         {data && (
           <Button variant="ghost" size="icon-sm" onClick={() => generate(true)} disabled={busy} aria-label="Buat ulang review">
@@ -81,7 +79,7 @@ export function ReviewCard({ token, month, onError }: Props) {
                 </ol>
               </div>
             )}
-            <p className="text-xs text-muted-foreground">Dibuat AI dari angka bulan ini; angka dihitung sistem, cek kembali sebelum mengambil keputusan.</p>
+            <p className="text-xs text-muted-foreground">Dibuat AI · cek kembali</p>
           </div>
         ) : (
           <div className="flex flex-col items-start gap-3">

@@ -86,7 +86,7 @@ export function TransactionsCard({ items, loading, filter, onFilterChange, onRev
             {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-10 w-full" />)}
           </div>
         ) : !items?.length ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">Tidak ada transaksi untuk filter ini.</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">Tidak ada transaksi.</p>
         ) : (
           <>
             {/* Mobile: stacked list */}

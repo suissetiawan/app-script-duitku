@@ -1,4 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatRupiah } from '@/lib/format'
@@ -26,11 +26,10 @@ export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Pengeluaran per kategori</CardTitle>
-        <CardDescription>Transaksi terkonfirmasi, tanpa transfer.</CardDescription>
+        <CardTitle className="text-sm">Per kategori</CardTitle>
       </CardHeader>
       <CardContent>
-        {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran bulan ini.</Empty> : (
+        {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran.</Empty> : (
           <ul className="space-y-4">
             {data.map(c => {
               const pct = total > 0 ? Math.round((c.amount / total) * 100) : 0
@@ -58,10 +57,9 @@ export function BudgetCard({ data, loading }: { data?: BudgetProgress[]; loading
     <Card>
       <CardHeader>
         <CardTitle className="text-sm">Anggaran</CardTitle>
-        <CardDescription>Realisasi dibanding rencana bulan ini.</CardDescription>
       </CardHeader>
       <CardContent>
-        {loading ? <Rows count={2} /> : !data?.length ? <Empty>Belum ada anggaran untuk bulan ini.</Empty> : (
+        {loading ? <Rows count={2} /> : !data?.length ? <Empty>Belum ada anggaran.</Empty> : (
           <ul className="space-y-4">
             {data.map(b => (
               <li key={b.budget_id} className="space-y-1.5">

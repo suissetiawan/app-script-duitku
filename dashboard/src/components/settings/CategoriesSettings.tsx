@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, humanMessage } from '@/lib/api'
 import { digitsOnly, formatRupiah, groupDigits } from '@/lib/format'
 import { isActive, type Category } from '@/lib/types'
-import { Chips, Field, SectionHeader } from './shared'
+import { Chips, Field, SectionHeader, SwitchRow } from './shared'
 
 const TYPES = [
   { value: 'expense', label: 'Pengeluaran' },
@@ -146,13 +146,9 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
               <Field id="cat-notes" label="Catatan untuk AI" hint="Opsional, maks. 300 karakter.">
                 <Textarea id="cat-notes" maxLength={300} rows={2} value={draft.ai_notes ?? ''} onChange={e => set({ ai_notes: e.target.value })} placeholder="Netflix, Spotify, iCloud dan langganan digital lain" />
               </Field>
-              <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
-                <span className="grid gap-0.5">
-                  <span className="text-sm font-medium">Aktif</span>
-                  <span className="text-xs text-muted-foreground">Kategori nonaktif tidak bisa dipilih AI.</span>
-                </span>
-                <Switch checked={isActive(draft.is_active)} onCheckedChange={v => set({ is_active: v })} />
-              </label>
+              <SwitchRow title="Aktif" tip="Kategori nonaktif tidak bisa dipilih AI.">
+                <Switch checked={isActive(draft.is_active)} onCheckedChange={v => set({ is_active: v })} aria-label="Aktif" />
+              </SwitchRow>
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </form>
           )}

@@ -331,10 +331,12 @@ describe('Slack reply delivery (processEventDirect)', () => {
   });
 
   test('Apps Script timeout is reported to Slack', async () => {
+    // Like real fetch: reject at once if the signal is already aborted (the forced
+    // 0 ms timer can fire before fetch is called), otherwise on the abort event.
     const m = mockFetch((url, init) => new Promise((_, reject) => {
-      init.signal.addEventListener('abort', () => {
-        const e = new Error('aborted'); e.name = 'AbortError'; reject(e);
-      });
+      const fail = () => { const e = new Error('aborted'); e.name = 'AbortError'; reject(e); };
+      if (init.signal.aborted) return fail();
+      init.signal.addEventListener('abort', fail);
     }));
     const realSetTimeout = globalThis.setTimeout;
     globalThis.setTimeout = (fn) => realSetTimeout(fn, 0); // fire the 25s timeout immediately

@@ -26,17 +26,18 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
   )
 }
 
+/** Label + control. Help text never sits under the field; it lives behind ⓘ (docs/DESIGN_RULES.md). */
 export function Field({ id, label, hint, tip, children, className }: {
   id: string; label: string; hint?: string; tip?: string; children: ReactNode; className?: string
 }) {
+  const help = tip || hint
   return (
     <div className={cn('grid gap-1.5', className)}>
       <div className="flex items-center gap-1">
         <Label htmlFor={id}>{label}</Label>
-        {tip && <InfoTip label={label}>{tip}</InfoTip>}
+        {help && <InfoTip label={label}>{help}</InfoTip>}
       </div>
       {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -53,14 +54,28 @@ export function Chips({ value }: { value?: string }) {
   )
 }
 
-export function SectionHeader({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+/** Section title only; an optional explanation goes behind ⓘ, never as a subtitle. */
+export function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="space-y-1">
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-1">
         <h2 className="text-sm font-semibold">{title}</h2>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        {description && <InfoTip label={title}>{description}</InfoTip>}
       </div>
       {action}
+    </div>
+  )
+}
+
+/** Switch row with a title; explanation behind ⓘ. */
+export function SwitchRow({ title, tip, children }: { title: string; tip?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+      <span className="flex items-center gap-1">
+        <span className="text-sm font-medium">{title}</span>
+        {tip && <InfoTip label={title}>{tip}</InfoTip>}
+      </span>
+      {children}
     </div>
   )
 }

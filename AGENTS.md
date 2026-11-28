@@ -14,6 +14,7 @@ Before implementation, read:
 5. `docs/AI_PROMPT_SPEC.md`
 6. `docs/IMPLEMENTATION_PLAN.md`
 7. `docs/TEST_PLAN.md`
+8. `docs/DESIGN_RULES.md` (for any dashboard/UI work)
 
 If documents conflict, stop and report the conflict. Do not silently invent a new product decision.
 
@@ -71,6 +72,7 @@ If documents conflict, stop and report the conflict. Do not silently invent a ne
 - Avoid unnecessary dependencies in Apps Script.
 - Keep Worker code typed and testable; prefer TypeScript.
 - Keep frontend responsive and accessible.
+- Dashboard UI must follow `docs/DESIGN_RULES.md`: minimal text, no explanatory subtitles or helper text under fields, and explanations behind an ⓘ tooltip.
 
 ## 6. AI integration rules
 

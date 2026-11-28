@@ -27,6 +27,10 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ### Diubah
 - Tombol tes laporan harian sekarang berlabel *Kirim laporan harian*.
+- **Dashboard lebih minimalis.** Subjudul penjelasan dan teks bantuan di bawah field dihapus; penjelasan yang masih perlu pindah ke ikon ⓘ. Aturannya dicatat di [docs/DESIGN_RULES.md](docs/DESIGN_RULES.md) dan dirujuk dari AGENTS.md.
+
+### Diperbaiki
+- Tes gateway *Apps Script timeout* kadang menggantung sehingga `npm run deploy:*` gateway tidak pernah selesai.
 
 ## [v1.1.0] - 2026-11-28
 

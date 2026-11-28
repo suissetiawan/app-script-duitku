@@ -105,14 +105,11 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
 
   return (
     <div className="space-y-4">
-      <SectionHeader
-        title="Notifikasi"
-        description="Laporan harian, laporan bulanan dengan review AI, dan alert batas pengeluaran per kategori, dikirim ke channel pilihan."
-      />
+      <SectionHeader title="Notifikasi" />
 
       {!status.gateway_configured && (
         <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
-          Script Property <span className="font-mono text-xs">GATEWAY_URL</span> belum diisi, jadi laporan belum bisa dikirim. Isi dengan URL Worker di Apps Script → Project Settings.
+          <span className="font-mono text-xs">GATEWAY_URL</span> belum diisi, laporan belum bisa dikirim.
         </p>
       )}
 

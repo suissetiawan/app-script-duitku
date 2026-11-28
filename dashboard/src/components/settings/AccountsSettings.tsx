@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api, humanMessage } from '@/lib/api'
 import { isActive, type Account, type AccountType } from '@/lib/types'
-import { Chips, Field, SectionHeader } from './shared'
+import { Chips, Field, SectionHeader, SwitchRow } from './shared'
 
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: 'bank', label: 'Bank' },
@@ -120,13 +120,9 @@ export function AccountsSettings({ token, accounts, onSaved, onError }: Props) {
               <Field id="acc-notes" label="Catatan untuk AI" hint="Opsional, maks. 300 karakter.">
                 <Textarea id="acc-notes" maxLength={300} rows={2} value={draft.ai_notes ?? ''} onChange={e => set({ ai_notes: e.target.value })} placeholder="Kantong khusus belanja bulanan" />
               </Field>
-              <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
-                <span className="grid gap-0.5">
-                  <span className="text-sm font-medium">Aktif</span>
-                  <span className="text-xs text-muted-foreground">Nonaktifkan alih-alih menghapus; transaksi lama tetap utuh.</span>
-                </span>
-                <Switch checked={isActive(draft.is_active)} onCheckedChange={v => set({ is_active: v })} />
-              </label>
+              <SwitchRow title="Aktif" tip="Nonaktifkan alih-alih menghapus; transaksi lama tetap utuh.">
+                <Switch checked={isActive(draft.is_active)} onCheckedChange={v => set({ is_active: v })} aria-label="Aktif" />
+              </SwitchRow>
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </form>
           )}

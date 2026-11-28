@@ -13,7 +13,7 @@ const OPTIONS: { value: ThemePref; label: string; icon: typeof Sun }[] = [
 export function AppearanceSettings({ theme, onChange }: { theme: ThemePref; onChange: (t: ThemePref) => void }) {
   return (
     <div className="space-y-4">
-      <SectionHeader title="Tampilan" description="Disimpan di browser ini." />
+      <SectionHeader title="Tampilan" />
       <div role="radiogroup" aria-label="Tema" className="grid grid-cols-3 gap-3 sm:max-w-md">
         {OPTIONS.map(o => {
           const selected = theme === o.value

@@ -34,7 +34,7 @@ export function TodayCard({ data, loading }: { data?: TodaySnapshot; loading: bo
               </p>
             </div>
             {rows.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Belum ada pengeluaran hari ini.</p>
+              <p className="text-sm text-muted-foreground">Belum ada pengeluaran.</p>
             ) : (
               <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
                 {rows.map(c => {
