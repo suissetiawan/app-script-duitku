@@ -58,7 +58,7 @@ Ada dua salinan lengkap aplikasi. Keduanya tidak berbagi data maupun secret:
 | Google Sheet | "Numi (Staging)", isi data uji | Sheet asli |
 | Apps Script | Project staging (`apps-script/.clasp.staging.json`) | Project production (`apps-script/.clasp.json`) |
 | Web App | ID di `APPS_SCRIPT_STAGING_DEPLOYMENT_ID` | ID di `APPS_SCRIPT_DEPLOYMENT_ID` |
-| Worker | `suis-finance-gateway-staging` | `suis-finance-gateway` |
+| Worker | `numi-staging` | `numi` |
 | Slack app | App staging (misalnya channel `#finance-test`) | App production |
 | Tanda di bot | Setiap balasan diawali `🧪 [STAGING]` | Tanpa label |
 | Tanda di dashboard | Badge **STAGING** dan judul tab `[STAGING]` | Tanpa badge |
@@ -98,7 +98,7 @@ Sudah dibuat:
 
 - Google Sheet "Numi (Staging)" beserta project Apps Script-nya.
 - Web App staging, dengan ID tersimpan di `.env`.
-- Worker `suis-finance-gateway-staging`, dengan secret `APPS_SCRIPT_WEBAPP_URL` dan `GATEWAY_SHARED_SECRET` sudah terisi.
+- Worker `numi-staging`, dengan secret `APPS_SCRIPT_WEBAPP_URL` dan `GATEWAY_SHARED_SECRET` sudah terisi.
 
 Yang perlu Anda selesaikan:
 
@@ -116,7 +116,7 @@ Yang perlu Anda selesaikan:
    npx wrangler secret put SLACK_SIGNING_SECRET --env staging   # Basic Information → Signing Secret
    ```
 
-4. **Lanjutkan setup Slack** seperti di [bagian 8](#8-setup-slack), dengan Request URL `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/events`. Setelah app di-install ke workspace, isi dua secret lainnya:
+4. **Lanjutkan setup Slack** seperti di [bagian 8](#8-setup-slack), dengan Request URL `https://numi-staging.<subdomain>.workers.dev/webhooks/slack/events`. Setelah app di-install ke workspace, isi dua secret lainnya:
 
    ```bash
    npx wrangler secret put SLACK_BOT_TOKEN --env staging        # xoxb- dari app staging
@@ -169,7 +169,7 @@ Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di
 | `DASHBOARD_PIN` | ya (dashboard) | PIN login dashboard, 6 digit. Tidak boleh angka sama semua atau berurutan. Setelah login, bisa diganti dari dashboard |
 | `DASHBOARD_SESSION_SECRET` | tidak | **Jangan diisi manual.** Dibuat otomatis saat login pertama. Hapus untuk mengeluarkan semua sesi |
 | `APP_ENV` | tidak | `staging` di project staging. Kosongkan di production |
-| `GATEWAY_URL` | ya (laporan) | URL Worker environment yang sama, misalnya `https://suis-finance-gateway.<subdomain>.workers.dev`. Dipakai untuk mengirim laporan harian |
+| `GATEWAY_URL` | ya (laporan) | URL Worker environment yang sama, misalnya `https://numi.<subdomain>.workers.dev`. Dipakai untuk mengirim laporan harian |
 | `GEMINI_MODEL` | tidak | Model utama. Kalau kosong, dipakai `gemini-3.1-flash-lite` |
 
 **Cara mengecek:** di editor Apps Script, pilih fungsi **`checkConfig`** dan klik **Run**. Log akan menampilkan status tiap property tanpa memperlihatkan nilainya:
@@ -266,9 +266,9 @@ Kalau Anda mengubah pengaturan Web App lewat browser (Deploy → Manage deployme
 Label versi ikut disimpan, sehingga `GET /health` menampilkan environment dan versi yang sedang live:
 
 ```bash
-curl https://suis-finance-gateway.<subdomain>.workers.dev/health
+curl https://numi.<subdomain>.workers.dev/health
 # {"status":"healthy","environment":"production","version":"v1.0.0 (a355dc1)", ...}
-curl https://suis-finance-gateway-staging.<subdomain>.workers.dev/health
+curl https://numi-staging.<subdomain>.workers.dev/health
 # {"status":"healthy","environment":"staging","version":"staging main@a355dc1-dirty", ...}
 ```
 
@@ -313,7 +313,27 @@ Beberapa versi butuh langkah sekali jalan di setiap environment. Lakukan setelah
 | --- | --- |
 | v1.1.0 | Isi Script Properties `DASHBOARD_PIN` dan `GATEWAY_URL`. Jalankan `checkConfig` lalu **Select all → Allow**. Jalankan `setupDatabaseSchema` |
 | v1.2.0 | Jalankan `setupDatabaseSchema` untuk membuat tab `AiReviews`. Pasang slash command di Slack app ([tutorial](#tutorial-memasang-numi-sekali-per-environment)) |
-| v1.3.0 | Rebrand ke **Numi**. Di Slack app: ganti nama slash command `/duit` atau `/duitku` → `/numi` (staging: `/numi-staging`), ganti **Display Name** jadi `Numi` dan ikon app ([bagian 8](#8-setup-slack)), lalu instal ulang app |
+| v1.3.0 | Rebrand ke **Numi**. Di Slack app: ganti nama slash command `/duit` atau `/duitku` → `/numi` (staging: `/numi-staging`), ganti **Display Name** jadi `Numi` dan ikon app ([bagian 8](#8-setup-slack)), lalu instal ulang app. **Pindah ke Worker baru `numi`** ([panduan](#pindah-ke-worker-numi-v130)) |
+
+### Pindah ke Worker `numi` (v1.3.0)
+
+Mulai v1.3.0, Worker bernama `numi` (staging: `numi-staging`), menggantikan `suis-finance-gateway`. Cloudflare membuat Worker **baru**, jadi secret tidak ikut pindah dan URL di Slack serta Apps Script harus diarahkan ulang. Worker lama tetap jalan sampai dihapus, jadi pindahnya bisa tanpa downtime.
+
+Lakukan per environment, mulai dari staging:
+
+1. **Deploy Worker baru:** `cd gateway && npm run deploy:staging` (production: `deploy:prod`). Ini membuat Worker `numi-staging` / `numi`.
+2. **Isi secret:** `npm run secrets:staging` (production: `secrets:prod`).
+   - Skrip menanyakan setiap secret satu per satu. Nilainya diketik langsung ke wrangler, tidak disimpan di file.
+   - Ambil nilainya dari tempat yang sama seperti saat setup awal ([bagian 4.2](#42-wrangler-secrets-cloudflare-worker)): Slack app untuk `SLACK_SIGNING_SECRET` dan `SLACK_BOT_TOKEN`, serta Script Properties Apps Script untuk `GATEWAY_SHARED_SECRET` (nilainya harus sama persis).
+   - Cek hasilnya: `curl https://numi-staging.<subdomain>.workers.dev/health`.
+3. **Arahkan Slack ke URL baru** (di Slack app yang sesuai):
+   - Event Subscriptions → Request URL: `https://numi-staging.<subdomain>.workers.dev/webhooks/slack/events` (harus *Verified*).
+   - Slash Commands → ✎ → Request URL: `https://numi-staging.<subdomain>.workers.dev/webhooks/slack/commands`.
+   - Instal ulang app kalau diminta.
+4. **Arahkan Apps Script:** Script Property `GATEWAY_URL` = `https://numi-staging.<subdomain>.workers.dev`.
+5. **Telegram (kalau dipakai):** daftarkan ulang webhook ke URL baru ([bagian 9](#9-setup-telegram-opsional)).
+6. **Tes:** kirim satu transaksi, `/numi-staging hari`, dan **Kirim laporan harian** dari dashboard.
+7. **Hapus Worker lama** setelah semuanya jalan: Cloudflare → Workers & Pages → `suis-finance-gateway-staging` (atau `suis-finance-gateway`) → Settings → Delete. Kalau dihapus lebih awal, Slack berhenti terkirim sampai langkah 3 selesai.
 
 ### Melihat versi yang sedang live
 
@@ -374,7 +394,7 @@ Di <https://api.slack.com/apps> → pilih app:
 1. **Socket Mode → OFF.** Ini paling penting. Kalau Socket Mode menyala, Slack tidak mengirim event ke Request URL, padahal URL-nya tetap tampil *Verified*, sehingga bot diam saja.
 2. **Event Subscriptions**
    - Enable Events: **On**
-   - Request URL: `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/events` (harus *Verified*)
+   - Request URL: `https://numi.<subdomain>.workers.dev/webhooks/slack/events` (harus *Verified*)
    - Subscribe to bot events:
      - `message.im` untuk DM ke bot
      - `message.channels` untuk channel publik
@@ -384,7 +404,7 @@ Di <https://api.slack.com/apps> → pilih app:
 4. **App Home:** centang *Allow users to send Slash commands and messages from the messages tab*.
 5. **Slash Commands → Create New Command** (untuk `/numi`, lihat [bagian 12](#12-laporan-dan-perintah-slack)):
    - Command: `/numi` di production. Di staging pakai nama lain, misalnya `/numi-staging`, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
-   - Request URL: `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` (staging: Worker staging)
+   - Request URL: `https://numi.<subdomain>.workers.dev/webhooks/slack/commands` (staging: Worker staging)
    - Short Description: `Cek pengeluaran, anggaran, dan review`
    - Usage Hint: `hari | minggu | bulan | anggaran | terakhir | review`
 6. **Basic Information → Display Information:**
@@ -428,7 +448,7 @@ Untuk **melihat** data tanpa mencatat apa pun, pakai `/numi` ([bagian 12](#perin
 
 ```bash
 curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
-  --data-urlencode "url=https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/telegram" \
+  --data-urlencode "url=https://numi.<subdomain>.workers.dev/webhooks/telegram" \
   --data-urlencode "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
 ```
 
@@ -440,8 +460,8 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 
 | Environment | Link pendek |
 | --- | --- |
-| Production | `https://suis-finance-gateway.<subdomain>.workers.dev/dashboard` |
-| Staging | `https://suis-finance-gateway-staging.<subdomain>.workers.dev/dashboard` |
+| Production | `https://numi.<subdomain>.workers.dev/dashboard` |
+| Staging | `https://numi-staging.<subdomain>.workers.dev/dashboard` |
 
 Link pendek ini hanya meneruskan (redirect) ke URL Web App Apps Script yang panjang. Simpan sebagai bookmark atau tambahkan ke layar utama HP.
 
@@ -623,8 +643,8 @@ Transfer dan transaksi yang dibatalkan tidak dihitung, sama seperti di dashboard
 ### Menyiapkan (sekali per environment)
 
 1. **Isi Script Property `GATEWAY_URL`** dengan URL Worker environment yang sama:
-   - production: `https://suis-finance-gateway.<subdomain>.workers.dev`
-   - staging: `https://suis-finance-gateway-staging.<subdomain>.workers.dev`
+   - production: `https://numi.<subdomain>.workers.dev`
+   - staging: `https://numi-staging.<subdomain>.workers.dev`
 2. **Beri izin baru ke Apps Script.** Fitur ini memakai trigger terjadwal. Setelah deploy, buka editor Apps Script, Run `checkConfig`, lalu klik **Select all → Allow**.
 3. **Undang bot ke channel tujuan:** `/invite @Numi`. Untuk kirim ke DM Anda sendiri, pakai user ID (`U…`).
 4. **Ambil ID channel:** di Slack, klik nama channel. ID-nya ada di bagian paling bawah, berawalan `C`.
@@ -667,7 +687,7 @@ Slash command didaftarkan di **pengaturan app Slack**, bukan di kode. Lakukan se
 | | Production | Staging |
 | --- | --- | --- |
 | Nama command | `/numi` | `/numi-staging` |
-| Request URL | `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` | `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/commands` |
+| Request URL | `https://numi.<subdomain>.workers.dev/webhooks/slack/commands` | `https://numi-staging.<subdomain>.workers.dev/webhooks/slack/commands` |
 
 Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
 
@@ -706,7 +726,7 @@ Bot menjawab "⏳ Sebentar…" dulu, lalu menggantinya dengan hasil dalam bebera
 
 Pastikan dulu Anda sedang menguji environment yang benar: balasan staging diawali `🧪 [STAGING]`.
 
-**Lewat dashboard (riwayat tersimpan):** Cloudflare → Workers & Pages → pilih `suis-finance-gateway` atau `suis-finance-gateway-staging` → **Observability**.
+**Lewat dashboard (riwayat tersimpan):** Cloudflare → Workers & Pages → pilih `numi` atau `numi-staging` → **Observability**.
 - Setiap request tampil beserta lognya, misalnya `[Slack] Reply posted` atau `Apps Script HTTP 200 in …ms`.
 - Klik **Live** untuk melihat event secara real-time.
 - Ketik di kotak pencarian untuk memfilter, misalnya `Reply failed` atau `Ignored`.

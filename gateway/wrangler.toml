@@ -1,4 +1,4 @@
-name = "suis-finance-gateway"
+name = "numi"
 main = "src/index.js"
 compatibility_date = "2024-11-20"
 
@@ -14,10 +14,10 @@ head_sampling_rate = 1
 ENVIRONMENT = "production"
 
 # ── Staging: npx wrangler <perintah> --env staging ───────────────────
-# Worker terpisah (suis-finance-gateway-staging) dengan secret sendiri.
+# Worker terpisah (numi-staging) dengan secret sendiri.
 # Vars tidak diwarisi dari production, jadi wajib ditulis ulang di sini.
 [env.staging]
-name = "suis-finance-gateway-staging"
+name = "numi-staging"
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
@@ -39,11 +39,11 @@ head_sampling_rate = 1
 # If you have Workers Paid, uncomment the queue blocks below:
 # [[queues.producers]]
 # binding = "INBOUND_QUEUE"
-# queue = "suis-finance-inbound"
+# queue = "numi-inbound"
 #
 # [[queues.consumers]]
-# queue = "suis-finance-inbound"
+# queue = "numi-inbound"
 # max_batch_size = 5
 # max_batch_timeout = 5
 # max_retries = 3
-# dead_letter_queue = "suis-finance-dlq"
+# dead_letter_queue = "numi-dlq"

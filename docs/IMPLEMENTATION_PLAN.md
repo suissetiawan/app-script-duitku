@@ -8,7 +8,7 @@
 Recommended monorepo:
 
 ```text
-suis-finance-tracker/
+numi/
 ├── docs/
 │   ├── PRD.md
 │   ├── ARCHITECTURE.md

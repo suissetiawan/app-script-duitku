@@ -16,7 +16,8 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Bot, laporan, alert, dan bantuan memakai tone Numi: *"Sip! Transaksinya sudah tercatat ✨"*, menyapa dengan "kamu", dan memakai 👀 untuk hal yang perlu diperhatikan. Prompt Gemini (pertanyaan klarifikasi dan review) ikut tone yang sama.
   - Dashboard memakai palet brand board (Blue Gray, Sage, Peach, Cream, Slate, plus warna semantik), font Plus Jakarta Sans dan Inter, logo `numi.`, dan maskot dompet di login, layar error, dan daftar kosong.
   - Aset baru di `docs/brand/`: brand board, maskot SVG, dan ikon app 1024 px untuk Slack.
-  - Nama infrastruktur (`suis-finance-gateway`, project Apps Script) tidak diganti, supaya URL dan deploy tetap jalan.
+  - **Worker berganti nama menjadi `numi`** (staging: `numi-staging`), jadi URL-nya `https://numi.<subdomain>.workers.dev`, dan link dashboard `…/dashboard`. Ini Worker baru: secret perlu diisi ulang (`npm run secrets:staging` / `secrets:prod`), serta URL di Slack dan `GATEWAY_URL` perlu diganti. Lihat HOW_TO §6 *Pindah ke Worker numi*.
+  - `GET /health` sekarang melaporkan `service: "numi-gateway"`.
 - Teks bantuan dan footer review memakai nama command yang diketik pemilik (`/numi`, `/numi-staging`).
 
 ### Ditambahkan

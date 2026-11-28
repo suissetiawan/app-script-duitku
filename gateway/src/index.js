@@ -87,7 +87,7 @@ const gateway = {
     if (url.pathname === '/health' && request.method === 'GET') {
       return new Response(JSON.stringify({
         status: 'healthy',
-        service: 'suis-finance-gateway',
+        service: 'numi-gateway',
         environment: isStaging(env) ? 'staging' : 'production',
         version: env.APP_VERSION || 'unversioned'
       }), {

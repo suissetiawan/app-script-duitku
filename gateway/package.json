@@ -1,5 +1,5 @@
 {
-  "name": "suis-finance-gateway",
+  "name": "numi-gateway",
   "version": "1.0.0",
   "description": "Numi - Cloudflare Worker Gateway",
   "main": "src/index.js",
@@ -14,7 +14,9 @@
     "versions:staging": "wrangler deployments list --env staging",
     "versions:prod": "wrangler deployments list",
     "logs:staging": "wrangler tail --env staging",
-    "logs:prod": "wrangler tail suis-finance-gateway"
+    "logs:prod": "wrangler tail",
+    "secrets:staging": "bash scripts/set-secrets.sh staging",
+    "secrets:prod": "bash scripts/set-secrets.sh production"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241120.0",

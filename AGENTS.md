@@ -73,7 +73,7 @@ If documents conflict, stop and report the conflict. Do not silently invent a ne
 - Avoid unnecessary dependencies in Apps Script.
 - Keep Worker code typed and testable; prefer TypeScript.
 - Keep frontend responsive and accessible.
-- Product name is **Numi** (lowercase wordmark `numi.`). All user-facing copy, including bot replies, Slack command help, notifications and dashboard text, follows the tone of voice in `docs/BRAND.md`: friendly, uses "kamu", and never blames the user. Do not rename infrastructure identifiers such as `suis-finance-gateway`.
+- Product name is **Numi** (lowercase wordmark `numi.`). All user-facing copy, including bot replies, Slack command help, notifications and dashboard text, follows the tone of voice in `docs/BRAND.md`: friendly, uses "kamu", and never blames the user. The Worker is `numi` (staging `numi-staging`); renaming a Worker creates a new one, so secrets and the Slack/Apps Script URLs must be moved (docs/HOW_TO.md §6).
 - Dashboard UI must follow `docs/DESIGN_RULES.md`: minimal text, no explanatory subtitles or helper text under fields, and explanations behind an ⓘ tooltip.
 
 ## 6. AI integration rules
