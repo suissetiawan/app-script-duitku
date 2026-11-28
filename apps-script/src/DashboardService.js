@@ -333,6 +333,37 @@ function getMonthlyReview(token, filters = {}) {
 }
 
 /**
+ * "Laporan" page: the same reports as the Slack /duit command, as data.
+ * period: 'today' | 'yesterday' | 'week' | 'month' (with filters.month = 'YYYY-MM').
+ */
+function getReport(token, filters = {}) {
+  _verifyOwnerAuthorization(token);
+  const reports = _dashGetReports();
+  const today = reports.today();
+  const shift = (ymd, days) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+  };
+  switch (filters.period) {
+    case 'today':
+      return Object.assign({ kind: 'day' }, reports.daySnapshot(today));
+    case 'yesterday':
+      return Object.assign({ kind: 'day' }, reports.daySnapshot(shift(today, -1)));
+    case 'week': {
+      const [y, m, d] = today.split('-').map(Number);
+      const offset = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; // Monday start
+      return Object.assign({ kind: 'period' }, reports.periodSummary(shift(today, -offset), today));
+    }
+    case 'month': {
+      const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) && filters.month <= today.slice(0, 7) ? filters.month : today.slice(0, 7);
+      return Object.assign({ kind: 'month' }, reports.monthlyFacts(month));
+    }
+    default:
+      throw new Error('INVALID_PERIOD: Periode laporan tidak dikenal.');
+  }
+}
+
+/**
  * Update transaction from Dashboard
  */
 function updateTransaction(token, input) {
@@ -410,6 +441,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getDashboardSummary,
     getOverview,
     getMonthlyReview,
+    getReport,
     OverviewCache,
     listTransactions,
     updateTransaction,

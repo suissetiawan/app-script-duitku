@@ -23,6 +23,10 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 - **Slash command `/duit` di Slack:** `hari`, `kemarin`, `minggu`, `bulan`, `bulan lalu`, `anggaran`, `terakhir`, `review`.
   - Jawabannya hanya terlihat oleh pemilik (ephemeral), hanya membaca data, dan hanya untuk `OWNER_SLACK_USER_ID`.
   - Endpoint baru di Worker: `POST /webhooks/slack/commands`.
+- **Tab Laporan di dashboard:** Hari ini, Kemarin, Minggu ini, dan Bulanan (bulan mana pun), dengan angka yang sama seperti `/duit`.
+  - Bulanan berisi perbandingan dengan bulan lalu, anggaran, pengeluaran terbesar, dan Review AI.
+  - Kartu Review AI pindah dari Ringkasan ke Laporan → Bulanan.
+- Tutorial langkah demi langkah memasang `/duit` di docs/HOW_TO.md.
 - Settings baru: `monthly_enabled`, `monthly_day`, `monthly_time`, `monthly_ai`. Trigger baru: `runMonthlyReport`.
 - **Review AI disimpan di tab baru `AiReviews`** dan dipakai ulang oleh dashboard, `/duit review`, dan laporan bulanan, untuk menghemat kuota Gemini.
   - Gemini dipanggil lagi hanya saat Anda membuat ulang: ↻ di dashboard atau `/duit review baru`.

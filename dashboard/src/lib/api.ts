@@ -1,4 +1,4 @@
-import type { Account, AppInfo, MonthlyReview, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
+import type { Account, AppInfo, MonthlyReview, Overview, Report, ReportPeriod, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
 import { mockApi } from './mock'
 
 /**
@@ -67,6 +67,8 @@ export const api = {
   sendTestReport: (token: string) => call<{ sent: boolean; date: string }>('sendTestReport', token),
   sendTestMonthlyReport: (token: string) =>
     call<{ sent: boolean; month: string; ai_error: string | null }>('sendTestMonthlyReport', token),
+  report: (token: string, period: ReportPeriod, month?: string) =>
+    call<Report>('getReport', token, { period, month }),
   /** savedOnly: return the saved review (or null) without calling Gemini. */
   monthlyReview: (token: string, month: string, opts: { fresh?: boolean; savedOnly?: boolean } = {}) =>
     call<MonthlyReview>('getMonthlyReview', token, { month, fresh: Boolean(opts.fresh), saved_only: Boolean(opts.savedOnly) }),

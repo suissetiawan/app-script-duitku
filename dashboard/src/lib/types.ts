@@ -71,6 +71,33 @@ export interface MonthlyReview {
   review: { summary: string; highlights: string[]; suggestions: string[]; generated_at: string; reused?: boolean } | null
 }
 
+export interface PeriodCategory { category_id: string; category_name: string; amount: number; share_pct: number }
+
+export interface MonthFacts {
+  month: string
+  month_label: string
+  is_month_to_date: boolean
+  days_counted: number
+  days_in_month: number
+  total_income: number
+  total_expense: number
+  net_cash_flow: number
+  savings_rate_pct: number
+  transaction_count: number
+  daily_average_expense: number
+  previous: { month: string; total_income: number; total_expense: number; expense_change_pct: number | null }
+  categories: (PeriodCategory & { previous_amount: number; change_pct: number | null })[]
+  budgets: { category_id: string; category_name: string; planned: number; actual: number; remaining: number; used_pct: number; is_over: boolean }[]
+  over_limit_days: { category_name: string; days: number }[]
+  top_expenses: { date: string; amount: number; description: string; category_name: string }[]
+}
+
+export type ReportPeriod = 'today' | 'yesterday' | 'week' | 'month'
+export type Report =
+  | ({ kind: 'day' } & TodaySnapshot)
+  | { kind: 'period'; from: string; to: string; total_expense: number; total_income: number; transaction_count: number; categories: PeriodCategory[] }
+  | ({ kind: 'month' } & MonthFacts)
+
 /** One round trip for the overview page (getOverview on the server). */
 export interface Overview {
   month: string

@@ -240,3 +240,41 @@ describe('Dashboard: today card and AI review', () => {
     assert.throws(() => DashboardService.getMonthlyReview(token, { month: '2026-11', fresh: true }), (e) => /AI_UNAVAILABLE: Kuota/.test(e.message) && !/key=abc/.test(e.message));
   });
 });
+
+describe('Dashboard: Laporan page (getReport)', () => {
+  let token;
+  beforeEach(() => {
+    let secret = null;
+    DashboardAuth.deps = {
+      config: { get: (n) => (n === 'DASHBOARD_PIN' ? '480913' : null) }, auth: AuthSecurity, cache: null,
+      getSecret: () => secret, setSecret: (v) => { secret = v; }, setPin: () => {}, randomHex: () => 'f'.repeat(64)
+    };
+    token = DashboardAuth.login('480913').token;
+  });
+  afterEach(() => { DashboardAuth.deps = null; });
+
+  test('same numbers as /duit for today, yesterday, week and month', () => {
+    add('a', TODAY, 'expense', 'cat_food', 70000);
+    add('b', '2026-11-27', 'expense', 'cat_coffee', 40000);
+    add('c', '2026-11-23', 'expense', 'cat_transport', 10000); // Monday
+    add('d', '2026-11-22', 'expense', 'cat_food', 7000);       // previous week
+    add('e', '2026-10-05', 'expense', 'cat_food', 90000);
+    const today = DashboardService.getReport(token, { period: 'today' });
+    assert.equal(today.kind, 'day');
+    assert.equal(today.total_expense, 70000);
+    assert.equal(DashboardService.getReport(token, { period: 'yesterday' }).date, '2026-11-27');
+    const week = DashboardService.getReport(token, { period: 'week' });
+    assert.deepEqual([week.kind, week.from, week.to, week.total_expense], ['period', '2026-11-23', TODAY, 120000]);
+    assert.equal(week.categories[0].category_name, 'Makan');
+    assert.match(run('minggu'), /Rp120\.000/);
+    const oct = DashboardService.getReport(token, { period: 'month', month: '2026-10' });
+    assert.deepEqual([oct.kind, oct.month, oct.total_expense, oct.is_month_to_date], ['month', '2026-10', 90000, false]);
+  });
+
+  test('future or malformed month falls back to this month; unknown period and no session are rejected', () => {
+    assert.equal(DashboardService.getReport(token, { period: 'month', month: '2027-05' }).month, '2026-11');
+    assert.equal(DashboardService.getReport(token, { period: 'month', month: 'x' }).month, '2026-11');
+    assert.throws(() => DashboardService.getReport(token, { period: 'year' }), /INVALID_PERIOD/);
+    assert.throws(() => DashboardService.getReport('bad', { period: 'today' }), /UNAUTHORIZED/);
+  });
+});

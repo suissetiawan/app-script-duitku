@@ -153,6 +153,7 @@ Dashboard functions exposed through `google.script.run`:
   - `fresh: true` regenerates.
   - `saved_only: true` never calls Gemini and returns `review: null` when nothing is saved.
   - Throws `AI_UNAVAILABLE` when Gemini fails.
+- `getReport(token, { period, month? })` → the **Laporan** page. Same numbers as `/duit`. `period` is `today` or `yesterday` (→ `{ kind: 'day', ...daySnapshot }`), `week` (→ `{ kind: 'period', from, to, total_expense, total_income, transaction_count, categories }`, Monday to today), or `month` (→ `{ kind: 'month', ...monthlyFacts }`). A future or malformed month falls back to this month. An unknown period throws `INVALID_PERIOD`.
 - `sendTestMonthlyReport(token)` → `{ sent, month, ai_error }` (last month, regardless of schedule)
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`

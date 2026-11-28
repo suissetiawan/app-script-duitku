@@ -4,7 +4,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
 import { BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { KpiCards } from '@/components/KpiCards'
-import { ReviewCard } from '@/components/ReviewCard'
+import { ReportsPage } from '@/components/ReportsPage'
 import { TodayCard } from '@/components/TodayCard'
 import { LoginScreen } from '@/components/LoginScreen'
 import { SettingsPage } from '@/components/SettingsPage'
@@ -121,7 +121,9 @@ export default function App() {
         onLogout={() => logout('Anda sudah keluar.')}
       />
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6">
-        {view === 'settings' ? (
+        {view === 'reports' ? (
+          <ReportsPage token={token} onError={handleError} />
+        ) : view === 'settings' ? (
           <SettingsPage
             token={token}
             onTokenChange={t => { session.set(t); setToken(t) }}
@@ -137,7 +139,6 @@ export default function App() {
               <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loading && !summary} />
               <BudgetCard data={summary?.budget_progress} loading={loading && !summary} />
             </div>
-            <ReviewCard token={token} month={month} onError={handleError} />
             <TransactionsCard
               items={items}
               loading={loading && !items}

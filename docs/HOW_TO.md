@@ -431,15 +431,29 @@ Bot chat tidak terpengaruh oleh login dashboard.
 
 ### Isi dashboard
 
-Dari atas ke bawah:
+Dashboard punya tiga tab: **Ringkasan**, **Laporan**, dan **Pengaturan**.
+
+**Ringkasan**, dari atas ke bawah:
 
 - **Hari ini:** pengeluaran hari ini per kategori, dengan bar batas harian. Kartu ini selalu menampilkan hari ini, apa pun bulan yang dipilih.
 - Ringkasan bulan, pengeluaran per kategori, dan anggaran untuk bulan yang dipilih.
-- **Review AI:** klik **Buat review** untuk ringkasan dan saran AI bulan yang dipilih.
-  - Hasilnya disimpan di tab `AiReviews` dan dipakai ulang di dashboard, `/duit review`, dan laporan bulanan, jadi kuota Gemini tidak terpakai lagi.
-  - Saat membuka bulan yang sudah punya review, review tersimpan langsung tampil dengan tanggal pembuatannya.
-  - Ikon ↻ membuat ulang review dengan data terbaru.
 - Daftar transaksi.
+
+**Laporan** berisi laporan yang sama dengan perintah `/duit` di Slack, dengan angka yang sama:
+
+| Pilihan | Isi | Sama dengan |
+| --- | --- | --- |
+| Hari ini | Total dan per kategori, dengan batas harian | `/duit hari` |
+| Kemarin | Sama, untuk kemarin | `/duit kemarin` |
+| Minggu ini | Sejak Senin sampai hari ini | `/duit minggu` |
+| Bulanan | Pilih bulan mana pun dengan ‹ ›. Berisi total dibanding bulan lalu, pemasukan, selisih, tabungan, rata-rata per hari, per kategori (▲▼ dibanding bulan lalu), anggaran, pengeluaran terbesar, dan **Review AI** | `/duit bulan`, `/duit bulan lalu`, `/duit review` |
+
+**Review AI** (di Laporan → Bulanan):
+
+- Klik **Buat review** untuk ringkasan dan saran AI bulan yang dipilih.
+- Hasilnya disimpan di tab `AiReviews` dan dipakai ulang di dashboard, `/duit review`, dan laporan bulanan, jadi kuota Gemini tidak terpakai lagi.
+- Bulan yang sudah punya review langsung menampilkannya, dengan tanggal pembuatan.
+- Ikon ↻ membuat ulang review dengan data terbaru.
 
 Pilih bulan lewat tombol ‹ › atau klik nama bulan untuk membuka pemilih bulan. Ikon ↻ memuat ulang data langsung dari Sheet.
 
@@ -602,7 +616,43 @@ Cek keuangan tanpa membuka dashboard atau spreadsheet. Jawaban hanya terlihat ol
 | `/duit review` | Review dan saran AI bulan ini (`/duit review lalu` untuk bulan lalu). Memakai review tersimpan kalau ada |
 | `/duit review baru` | Membuat ulang review dengan data terbaru (memakai kuota Gemini) |
 
-Cara memasang ada di [bagian 8](#8-setup-slack), langkah 5. Di staging, nama command-nya misalnya `/duit-staging` dan jawabannya diawali `🧪 [STAGING]`.
+Kalau Slack menjawab *"/duit is not a valid command"*, command-nya belum dipasang. Ikuti tutorial di bawah.
+
+### Tutorial: memasang `/duit` (sekali per environment)
+
+Slash command didaftarkan di **pengaturan app Slack**, bukan di kode. Lakukan sekali untuk app production dan sekali untuk app staging.
+
+| | Production | Staging |
+| --- | --- | --- |
+| Nama command | `/duit` | `/duit-staging` |
+| Request URL | `https://suis-finance-gateway.<subdomain>.workers.dev/webhooks/slack/commands` | `https://suis-finance-gateway-staging.<subdomain>.workers.dev/webhooks/slack/commands` |
+
+Nama staging harus berbeda, karena dua app di workspace yang sama tidak boleh memakai command yang sama.
+
+1. **Buka pengaturan app.** Masuk ke <https://api.slack.com/apps> lalu klik app yang sesuai (production atau staging).
+2. **Buat command.** Di menu kiri, pilih **Features → Slash Commands**, lalu klik **Create New Command**.
+3. **Isi formulir:**
+   - **Command:** nama dari tabel di atas
+   - **Request URL:** URL dari tabel di atas, persis sama, termasuk `/webhooks/slack/commands`
+   - **Short Description:** `Cek pengeluaran, anggaran, dan review`
+   - **Usage Hint:** `hari | minggu | bulan | anggaran | terakhir | review`
+   - Biarkan *Escape channels, users, and links* tidak dicentang.
+4. **Simpan:** klik **Save** di kanan bawah.
+5. **Instal ulang app.** Slack menampilkan banner kuning *"You've changed the permission scopes… please reinstall your app"*. Klik **reinstall your app**, lalu **Allow**. Kalau banner tidak muncul, buka **Settings → Install App → Reinstall to Workspace**.
+6. **Tes di Slack.** Ketik `/` lalu nama command. Command-nya muncul di daftar saran beserta *Usage Hint*. Coba:
+   - `/duit` untuk melihat daftar perintah;
+   - `/duit hari` untuk pengeluaran hari ini.
+
+   Jawaban diawali "⏳ Sebentar…", lalu diganti hasilnya dalam beberapa detik. Di staging, jawaban diawali `🧪 [STAGING]`.
+
+**Kalau gagal:**
+
+| Gejala | Penyebab | Solusi |
+| --- | --- | --- |
+| *"/duit is not a valid command"* dan command tidak muncul di saran | Command belum dibuat atau app belum diinstal ulang | Ulangi langkah 2–5 di app yang benar |
+| *"dispatch_failed"* | Request URL salah atau Worker belum di-deploy | Cek URL di langkah 3, lalu cek `curl <worker-url>/health` |
+| *"Perintah ini hanya untuk pemilik akun"* | `OWNER_SLACK_USER_ID` di Worker kosong atau bukan ID Anda | `npx wrangler secret put OWNER_SLACK_USER_ID` (tambah `--env staging` untuk staging) dengan member ID Anda (`U…`, dari profil Slack → ⋯ → *Copy member ID*) |
+| "⏳ Sebentar…" tidak pernah berganti | Apps Script lambat atau error | Lihat log Worker di Observability, cari `[slash]` |
 
 Bot menjawab "⏳ Sebentar…" dulu, lalu menggantinya dengan hasil dalam beberapa detik. Kalau Apps Script lebih dari 25 detik, muncul pesan *Server terlalu lama merespons*.
 

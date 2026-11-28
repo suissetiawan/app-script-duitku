@@ -145,23 +145,34 @@ const ReportService = {
 
   // ── Week (/duit minggu) ────────────────────────────────────────────────
 
-  formatPeriod(title, from, to) {
+  /** Totals and per-category spending for any date range (inclusive). */
+  periodSummary(from, to) {
     const { calc } = ReportService._d();
-    const money = ReportService._money;
     const catById = ReportService._categoryMap();
     const s = calc.calculateSummary(ReportService._rows(from, to));
+    const categories = Object.keys(s.expense_by_category || {})
+      .map(id => ({
+        category_id: id,
+        category_name: ReportService._catName(catById, id),
+        amount: s.expense_by_category[id],
+        share_pct: s.total_expense > 0 ? Math.round((s.expense_by_category[id] / s.total_expense) * 100) : 0
+      }))
+      .sort((a, b) => b.amount - a.amount);
+    return { from, to, total_expense: s.total_expense, total_income: s.total_income, transaction_count: s.active_transaction_count, categories };
+  },
+
+  formatPeriod(title, from, to) {
+    const money = ReportService._money;
+    const p = ReportService.periodSummary(from, to);
     const lines = [`📅 *${title}*`];
-    if (!s.active_transaction_count) {
+    if (!p.transaction_count) {
       lines.push('Belum ada transaksi tercatat.');
       return lines.join('\n');
     }
-    lines.push(`Pengeluaran: *${money(s.total_expense)}* · Pemasukan: ${money(s.total_income)} · ${s.active_transaction_count} transaksi`);
-    const rows = Object.keys(s.expense_by_category || {})
-      .map(id => ({ id, amount: s.expense_by_category[id] }))
-      .sort((a, b) => b.amount - a.amount);
-    if (rows.length) {
+    lines.push(`Pengeluaran: *${money(p.total_expense)}* · Pemasukan: ${money(p.total_income)} · ${p.transaction_count} transaksi`);
+    if (p.categories.length) {
       lines.push('');
-      rows.forEach(r => lines.push(`• ${ReportService._catName(catById, r.id)} — ${money(r.amount)}`));
+      p.categories.forEach(c => lines.push(`• ${c.category_name} — ${money(c.amount)}`));
     }
     return lines.join('\n');
   },

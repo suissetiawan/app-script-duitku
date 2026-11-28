@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import type { ThemePref } from '@/lib/theme'
 import { MonthPicker } from './MonthPicker'
 
-export type View = 'overview' | 'settings'
+export type View = 'overview' | 'reports' | 'settings'
 
 interface Props {
   env: 'production' | 'staging'
@@ -39,6 +39,7 @@ export function AppHeader(p: Props) {
           <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="hidden sm:flex">
             <TabsList>
               <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+              <TabsTrigger value="reports">Laporan</TabsTrigger>
               <TabsTrigger value="settings">Pengaturan</TabsTrigger>
             </TabsList>
           </Tabs>
@@ -88,6 +89,7 @@ export function AppHeader(p: Props) {
         <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="w-full">
           <TabsList className="w-full">
             <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+            <TabsTrigger value="reports">Laporan</TabsTrigger>
             <TabsTrigger value="settings">Pengaturan</TabsTrigger>
           </TabsList>
         </Tabs>

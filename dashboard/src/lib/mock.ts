@@ -1,4 +1,4 @@
-import type { Account, AppInfo, MonthlyReview, Overview, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
+import type { Account, AppInfo, MonthlyReview, Overview, Report, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
@@ -86,6 +86,39 @@ export const mockApi = {
     return delay({ settings: notifications, schedule: { scheduled: input.report_enabled, time: input.report_time } })
   },
   sendTestReport: () => delay({ sent: true, date: '2026-11-28' }, 800),
+  getReport: (_t: string, f: { period: string; month?: string }): Promise<Report> => {
+    const cats = [
+      { category_id: 'cat_food', category_name: 'Food & Beverage', amount: 118000, share_pct: 72 },
+      { category_id: 'cat_transport', category_name: 'Transportation', amount: 45000, share_pct: 28 }
+    ]
+    if (f.period === 'today' || f.period === 'yesterday') {
+      return delay({ kind: 'day', date: f.period === 'today' ? '2026-11-28' : '2026-11-27', total_expense: 163000, total_income: 0, transaction_count: 3,
+        categories: [
+          { category_id: 'cat_food', category_name: 'Food & Beverage', amount: 118000, daily_limit: 100000, is_over_limit: true },
+          { category_id: 'cat_transport', category_name: 'Transportation', amount: 45000, daily_limit: 0, is_over_limit: false }
+        ] })
+    }
+    if (f.period === 'week') return delay({ kind: 'period', from: '2026-11-23', to: '2026-11-28', total_expense: 412000, total_income: 0, transaction_count: 9, categories: cats })
+    const month = f.month || '2026-11'
+    return delay({
+      kind: 'month', month, month_label: 'November 2026', is_month_to_date: month === '2026-11', days_counted: 28, days_in_month: 30,
+      total_income: 9300000, total_expense: 183000, net_cash_flow: 9117000, savings_rate_pct: 98, transaction_count: 6, daily_average_expense: 6536,
+      previous: { month: '2026-10', total_income: 9300000, total_expense: 240000, expense_change_pct: -24 },
+      categories: [
+        { category_id: 'cat_transport', category_name: 'Transportation', amount: 120000, share_pct: 66, previous_amount: 90000, change_pct: 33 },
+        { category_id: 'cat_food', category_name: 'Food & Beverage', amount: 63000, share_pct: 34, previous_amount: 150000, change_pct: -58 }
+      ],
+      budgets: [
+        { category_id: 'cat_transport', category_name: 'Transportation', planned: 100000, actual: 120000, remaining: -20000, used_pct: 120, is_over: true },
+        { category_id: 'cat_food', category_name: 'Food & Beverage', planned: 1500000, actual: 63000, remaining: 1437000, used_pct: 4, is_over: false }
+      ],
+      over_limit_days: [{ category_name: 'Food & Beverage', days: 2 }],
+      top_expenses: [
+        { date: '2026-11-22', amount: 120000, description: 'Bensin dan parkir', category_name: 'Transportation' },
+        { date: '2026-11-27', amount: 45000, description: 'Makan siang', category_name: 'Food & Beverage' }
+      ]
+    })
+  },
   sendTestMonthlyReport: () => delay({ sent: true, month: '2026-10', ai_error: null }, 1500),
   getMonthlyReview: (_t: string, filters: { month: string; saved_only?: boolean }): Promise<MonthlyReview> => filters.saved_only
     ? delay({ month: filters.month, review: null }, 200)
