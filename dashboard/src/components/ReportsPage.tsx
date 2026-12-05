@@ -6,12 +6,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MonthPicker } from '@/components/MonthPicker'
 import { ReviewCard } from '@/components/ReviewCard'
 import { api } from '@/lib/api'
-import { formatRupiah, shortDate, toMonthKey } from '@/lib/format'
+import { formatRupiah, isCustomPayday, periodForDate, shortDate, shortRange } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Report, ReportPeriod } from '@/lib/types'
+import type { PeriodConfig, Report, ReportPeriod } from '@/lib/types'
 
 interface Props {
   token: string
+  periodConfig?: PeriodConfig
   onError: (err: unknown, title: string) => void
 }
 
@@ -51,13 +52,19 @@ function Loading() {
 }
 
 /** Same reports as the Slack /numi command, laid out for the screen. */
-export function ReportsPage({ token, onError }: Props) {
+export function ReportsPage({ token, periodConfig, onError }: Props) {
   const [period, setPeriod] = useState<ReportPeriod>('today')
-  const [month, setMonth] = useState(() => toMonthKey(new Date()))
+  const [month, setMonth] = useState(() => periodForDate(new Date(), periodConfig))
   const [report, setReport] = useState<Report>()
   const [loading, setLoading] = useState(false)
   const cache = useRef(new Map<string, Report>())
-  const key = period === 'month' ? `month:${month}` : period
+  const cfgKey = `${periodConfig?.mode ?? 'monthly'}:${periodConfig?.payday_day ?? 25}`
+  const key = period === 'month' ? `month:${month}:${cfgKey}` : `${period}:${cfgKey}`
+  const customPayday = isCustomPayday(periodConfig)
+
+  useEffect(() => {
+    setMonth(periodForDate(new Date(), periodConfig))
+  }, [periodConfig])
 
   useEffect(() => {
     let alive = true
@@ -75,10 +82,14 @@ export function ReportsPage({ token, onError }: Props) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={period} onValueChange={v => setPeriod(v as ReportPeriod)}>
           <TabsList className="w-full sm:w-auto">
-            {PERIODS.map(p => <TabsTrigger key={p.value} value={p.value}>{p.label}</TabsTrigger>)}
+            {PERIODS.map(p => (
+              <TabsTrigger key={p.value} value={p.value}>
+                {p.value === 'month' && customPayday ? 'Periode' : p.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
-        {period === 'month' && <MonthPicker value={month} onChange={setMonth} />}
+        {period === 'month' && <MonthPicker value={month} onChange={setMonth} period={periodConfig} />}
       </div>
 
       {!report ? (loading ? <Loading /> : null) : (
@@ -89,14 +100,18 @@ export function ReportsPage({ token, onError }: Props) {
                 <p className="text-xs text-muted-foreground">
                   {report.kind === 'day' && shortDate(report.date)}
                   {report.kind === 'period' && `${shortDate(report.from)} – ${shortDate(report.to)}`}
-                  {report.kind === 'month' && (report.is_month_to_date ? `${report.month_label} · s.d. tgl ${report.days_counted}` : report.month_label)}
+                  {report.kind === 'month' && (
+                    report.period_mode === 'payday' && (report.payday_day ?? 1) > 1 && report.period_from && report.period_to
+                      ? `${report.month_label} · ${shortRange(report.period_from, report.is_month_to_date && report.counted_to ? report.counted_to : report.period_to)} · ${report.is_month_to_date ? `hari ${report.days_counted}/${report.days_in_month}` : `${report.days_in_month} hari`}`
+                      : (report.is_month_to_date ? `${report.month_label} · s.d. tgl ${report.days_counted}` : report.month_label)
+                  )}
                 </p>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <p className="text-2xl font-semibold tabular-nums tracking-tight">{formatRupiah(report.total_expense)}</p>
                   <p className="text-xs text-muted-foreground">
                     {report.transaction_count} transaksi
                     {report.kind === 'month' && report.previous.expense_change_pct !== null && (
-                      <> · <Change pct={report.previous.expense_change_pct} suffix=" vs bln lalu" /></>
+                      <> · <Change pct={report.previous.expense_change_pct} suffix={report.period_mode === 'payday' && (report.payday_day ?? 1) > 1 ? ' vs periode lalu' : ' vs bln lalu'} /></>
                     )}
                   </p>
                 </div>
@@ -232,7 +247,7 @@ export function ReportsPage({ token, onError }: Props) {
             )}
           </div>
 
-          {report.kind === 'month' && <ReviewCard token={token} month={report.month} onError={onError} />}
+          {report.kind === 'month' && <ReviewCard token={token} month={report.month} period={periodConfig} onError={onError} />}
         </div>
       )}
     </div>

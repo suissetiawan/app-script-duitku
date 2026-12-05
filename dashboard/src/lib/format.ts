@@ -1,3 +1,5 @@
+import type { PeriodConfig } from './types'
+
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 })
 
 /** Rupiah from an integer amount. Money is never treated as a float. */
@@ -32,6 +34,53 @@ export function shortDate(date: string): string {
   if (!match) return date || '–'
   const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(d)
+}
+
+export function daysInMonth(month: string): number {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+
+export function shiftDateYmd(ymd: string, delta: number): string {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10)
+}
+
+export function isCustomPayday(period?: Partial<PeriodConfig>): boolean {
+  return period?.mode === 'payday' && Number(period.payday_day) > 1
+}
+
+export function periodRange(month: string, period?: Partial<PeriodConfig>): { from: string; to: string; days: number } {
+  const day = Number(period?.payday_day) || 1
+  if (period?.mode !== 'payday' || day <= 1) {
+    const days = daysInMonth(month)
+    return { from: `${month}-01`, to: `${month}-${String(days).padStart(2, '0')}`, days }
+  }
+  const prevMonth = shiftMonth(month, -1)
+  const startDay = Math.min(day, daysInMonth(prevMonth))
+  const from = `${prevMonth}-${String(startDay).padStart(2, '0')}`
+  const nextStartDay = Math.min(day, daysInMonth(month))
+  const to = shiftDateYmd(`${month}-${String(nextStartDay).padStart(2, '0')}`, -1)
+  const [fy, fm, fd] = from.split('-').map(Number)
+  const [ty, tm, td] = to.split('-').map(Number)
+  const days = Math.floor((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000) + 1
+  return { from, to, days }
+}
+
+export function periodForDate(dateOrYmd: Date | string, period?: Partial<PeriodConfig>): string {
+  const ymd = typeof dateOrYmd === 'string'
+    ? dateOrYmd.slice(0, 10)
+    : `${dateOrYmd.getFullYear()}-${String(dateOrYmd.getMonth() + 1).padStart(2, '0')}-${String(dateOrYmd.getDate()).padStart(2, '0')}`
+  const calMonth = ymd.slice(0, 7)
+  if (!isCustomPayday(period)) return calMonth
+  const nextPeriod = shiftMonth(calMonth, 1)
+  const nextStart = periodRange(nextPeriod, period).from
+  return ymd >= nextStart ? nextPeriod : calMonth
+}
+
+/** "25 Nov–24 Des" */
+export function shortRange(from: string, to: string): string {
+  return `${shortDate(from)}–${shortDate(to)}`
 }
 
 /** Keeps digits only, without leading zeros, for rupiah inputs. */

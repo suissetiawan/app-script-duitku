@@ -5,8 +5,8 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
-import { digitsOnly as digits, formatRupiah, groupDigits as grouped, toMonthKey } from '@/lib/format'
-import { isActive, type Category } from '@/lib/types'
+import { digitsOnly as digits, formatRupiah, groupDigits as grouped, isCustomPayday, periodForDate } from '@/lib/format'
+import { isActive, type Category, type PeriodConfig } from '@/lib/types'
 import { MonthPicker } from '../MonthPicker'
 import { SectionHeader } from './shared'
 
@@ -14,11 +14,13 @@ import { SectionHeader } from './shared'
 interface Props {
   token: string
   categories: Category[]
+  period?: PeriodConfig
   onError: (err: unknown, title: string) => void
 }
 
-export function BudgetsSettings({ token, categories, onError }: Props) {
-  const [month, setMonth] = useState(() => toMonthKey(new Date()))
+export function BudgetsSettings({ token, categories, period, onError }: Props) {
+  const [month, setMonth] = useState(() => periodForDate(new Date(), period))
+  const payday = isCustomPayday(period)
   const [values, setValues] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -63,9 +65,9 @@ export function BudgetsSettings({ token, categories, onError }: Props) {
   return (
     <div className="space-y-4">
       <SectionHeader
-        title="Anggaran bulanan"
+        title={payday ? 'Anggaran periode' : 'Anggaran bulanan'}
         description="Rencana pengeluaran per kategori. Kosongkan atau isi 0 kalau tidak dianggarkan."
-        action={<MonthPicker value={month} onChange={setMonth} />}
+        action={<MonthPicker value={month} onChange={setMonth} period={period} />}
       />
       <Card className="py-0">
         {loading ? (

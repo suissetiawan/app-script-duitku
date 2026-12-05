@@ -89,10 +89,11 @@ function formatReportDate(ymd) {
   return `${DAY_NAMES[weekday]}, ${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
 
-/** "2026-12-01" → "2026-11" */
-function _notifyPrevMonth(ymd) {
-  const [y, m] = ymd.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+/** "2026-12-01" → "2026-11" (or previous payday period when payday mode is active). */
+function _notifyPrevPeriod(ymd, repos, utils) {
+  const cfg = utils.Periods.readConfig(repos);
+  const current = utils.Periods.periodForDate(ymd, cfg);
+  return utils.Periods.shiftMonth(current, -1);
 }
 
 function shiftDate(ymd, days) {
@@ -250,7 +251,7 @@ const NotificationService = {
 
   /** Builds the Slack-formatted daily report for a date (YYYY-MM-DD). */
   buildDailyReport(date) {
-    const { repos, calc } = NotificationService._d();
+    const { repos, calc, utils } = NotificationService._d();
     const money = NotificationService._money;
     const dayTxns = repos.Transactions.list({ from_date: date, to_date: date });
     const day = calc.calculateSummary(dayTxns);
@@ -279,14 +280,18 @@ const NotificationService = {
       }
     }
 
-    const month = date.slice(0, 7);
-    const monthSummary = calc.calculateSummary(repos.Transactions.list({ from_date: `${month}-01`, to_date: `${month}-31` }));
-    const planned = (repos.Budgets ? repos.Budgets.listByMonth(month) : [])
+    const periodCfg = utils.Periods.readConfig(repos);
+    const periodMonth = utils.Periods.periodForDate(date, periodCfg);
+    const range = utils.Periods.getRange(periodMonth, periodCfg);
+    const monthSummary = calc.calculateSummary(repos.Transactions.list({ from_date: range.from, to_date: range.to }));
+    const planned = (repos.Budgets ? repos.Budgets.listByMonth(periodMonth) : [])
       .reduce((sum, b) => sum + _int(b.planned_amount), 0);
+    const isPayday = utils.Periods.isCustomPayday(periodCfg);
+    const shortRange = isPayday ? utils.Periods.formatShortRange(range.from, range.to) : '';
     lines.push('');
     lines.push(planned > 0
-      ? `Bulan ini: ${money(monthSummary.total_expense)} dari anggaran ${money(planned)} (${Math.round((monthSummary.total_expense / planned) * 100)}%)`
-      : `Pengeluaran bulan ini: ${money(monthSummary.total_expense)}`);
+      ? `${isPayday ? `Periode ini (${shortRange})` : 'Bulan ini'}: ${money(monthSummary.total_expense)} dari anggaran ${money(planned)} (${Math.round((monthSummary.total_expense / planned) * 100)}%)`
+      : `${isPayday ? `Pengeluaran periode ini (${shortRange})` : 'Pengeluaran bulan ini'}: ${money(monthSummary.total_expense)}`);
     return lines.join('\n');
   },
 
@@ -335,7 +340,7 @@ const NotificationService = {
     const d = NotificationService._d();
     const settings = NotificationService.getSettings();
     if (!settings.monthly_enabled) return { sent: false, reason: 'disabled' };
-    const month = _notifyPrevMonth(NotificationService._today());
+    const month = _notifyPrevPeriod(NotificationService._today(), d.repos, d.utils);
     if (d.props && d.props.getProperty(NOTIFY_LAST_MONTHLY_PROPERTY) === month) return { sent: false, reason: 'already_sent', month };
     const report = d.reports.buildMonthly(month, { withAi: settings.monthly_ai, source: 'monthly_report' });
     NotificationService.send({ channel: settings.notify_channel, target: settings.notify_target, text: report.text, kind: 'monthly_report' });
@@ -349,7 +354,7 @@ const NotificationService = {
     d.dashAuth.verify(token);
     const settings = NotificationService.getSettings();
     if (!settings.notify_target) throw new NotifyError('Isi dan simpan ID channel Slack dulu.');
-    const month = _notifyPrevMonth(NotificationService._today());
+    const month = _notifyPrevPeriod(NotificationService._today(), d.repos, d.utils);
     const report = d.reports.buildMonthly(month, { withAi: settings.monthly_ai, source: 'monthly_report' });
     NotificationService.send({ channel: settings.notify_channel, target: settings.notify_target, text: report.text, kind: 'monthly_report_test' });
     return { sent: true, month, ai_error: report.review && report.review.error ? report.review.error : null };

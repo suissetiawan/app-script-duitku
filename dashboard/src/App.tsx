@@ -10,9 +10,9 @@ import { LoginScreen } from '@/components/LoginScreen'
 import { SettingsPage } from '@/components/SettingsPage'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isAppsScript, session } from '@/lib/api'
-import { toMonthKey } from '@/lib/format'
+import { periodForDate } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
-import type { AppInfo, Overview, TodaySnapshot, Transaction } from '@/lib/types'
+import type { AppInfo, Overview, PeriodConfig, TodaySnapshot, Transaction } from '@/lib/types'
 
 export default function App() {
   const [env, setEnv] = useState<AppInfo['env']>('production')
@@ -22,7 +22,8 @@ export default function App() {
   const [loginNotice, setLoginNotice] = useState<string | null>(null)
   const [view, setView] = useState<View>('overview')
   const { theme, setTheme } = useTheme()
-  const [month, setMonth] = useState(() => toMonthKey(new Date()))
+  const [periodConfig, setPeriodConfig] = useState<PeriodConfig>({ mode: 'monthly', payday_day: 25 })
+  const [month, setMonth] = useState<string | null>(null)
   const [filter, setFilter] = useState<TypeFilter>('all')
   const [overview, setOverview] = useState<Overview>()
   const [loading, setLoading] = useState(false)
@@ -44,6 +45,7 @@ export default function App() {
   const logout = useCallback((notice: string | null = null) => {
     session.clear()
     setToken(null)
+    setMonth(null)
     setOverview(undefined)
     setToday(undefined)
     cacheRef.current.clear()
@@ -59,13 +61,17 @@ export default function App() {
   const loadOverview = useCallback(async (fresh = false) => {
     if (!token) return
     const target = month
-    setOverview(cacheRef.current.get(target)) // undefined → skeleton, never another month's numbers
+    setOverview(target ? cacheRef.current.get(target) : undefined) // undefined → skeleton, never another month's numbers
     setLoading(true)
     try {
-      const data = await api.overview(token, target, fresh)
-      cacheRef.current.set(target, data)
+      const data = await api.overview(token, target ?? undefined, fresh)
+      cacheRef.current.set(data.month, data)
       if (data.today) setToday(data.today)
-      if (monthRef.current === target) setOverview(data)
+      if (data.period) setPeriodConfig({ mode: data.period.mode, payday_day: data.period.payday_day })
+      if (monthRef.current === target) {
+        if (!target) setMonth(data.month)
+        setOverview(data)
+      }
     } catch (err) {
       handleError(err, 'Gagal memuat data')
     } finally {
@@ -114,21 +120,27 @@ export default function App() {
         onViewChange={setView}
         theme={theme}
         onThemeChange={setTheme}
-        month={month}
+        month={month ?? periodForDate(new Date(), periodConfig)}
         onMonthChange={setMonth}
+        period={periodConfig}
         onRefresh={() => loadOverview(true)}
         refreshing={loading}
         onLogout={() => logout('Sampai jumpa! Kamu sudah keluar 👋')}
       />
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6">
         {view === 'reports' ? (
-          <ReportsPage token={token} onError={handleError} />
+          <ReportsPage token={token} periodConfig={periodConfig} onError={handleError} />
         ) : view === 'settings' ? (
           <SettingsPage
             token={token}
             onTokenChange={t => { session.set(t); setToken(t) }}
             theme={theme}
             onThemeChange={setTheme}
+            onPeriodSaved={next => {
+              setPeriodConfig(next)
+              cacheRef.current.clear()
+              setMonth(periodForDate(new Date(), next))
+            }}
             onError={handleError}
           />
         ) : (

@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NumiLogo } from '@/components/brand'
 import { cn } from '@/lib/utils'
 import type { ThemePref } from '@/lib/theme'
+import type { PeriodConfig } from '@/lib/types'
 import { MonthPicker } from './MonthPicker'
 
 export type View = 'overview' | 'reports' | 'settings'
@@ -19,6 +20,7 @@ interface Props {
   onViewChange: (v: View) => void
   month: string
   onMonthChange: (m: string) => void
+  period?: PeriodConfig
   onRefresh: () => void
   refreshing: boolean
   theme: ThemePref
@@ -48,7 +50,7 @@ export function AppHeader(p: Props) {
 
         {p.view === 'overview' && (
           <div className="hidden md:block">
-            <MonthPicker value={p.month} onChange={p.onMonthChange} />
+            <MonthPicker value={p.month} onChange={p.onMonthChange} period={p.period} />
           </div>
         )}
 
@@ -94,11 +96,11 @@ export function AppHeader(p: Props) {
             <TabsTrigger value="settings">Pengaturan</TabsTrigger>
           </TabsList>
         </Tabs>
-        {p.view === 'overview' && <MonthPicker value={p.month} onChange={p.onMonthChange} />}
+        {p.view === 'overview' && <MonthPicker value={p.month} onChange={p.onMonthChange} period={p.period} />}
       </div>
       {p.view === 'overview' && (
         <div className="hidden justify-center border-t px-4 py-2 sm:flex md:hidden">
-          <MonthPicker value={p.month} onChange={p.onMonthChange} />
+          <MonthPicker value={p.month} onChange={p.onMonthChange} period={p.period} />
         </div>
       )}
     </header>

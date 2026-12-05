@@ -4,48 +4,50 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, humanMessage } from '@/lib/api'
-import { monthLabel, shortDate } from '@/lib/format'
-import type { MonthlyReview } from '@/lib/types'
+import { monthLabel, shortDate, shortRange } from '@/lib/format'
+import type { MonthlyReview, PeriodConfig } from '@/lib/types'
 
 interface Props {
   token: string
   month: string
+  period?: PeriodConfig
   onError: (err: unknown, title: string) => void
 }
 
 /**
- * AI review of the selected month. Opening a month loads the saved review (no
+ * AI review of the selected month/period. Opening a month loads the saved review (no
  * Gemini call); "Buat review" generates one and the server saves it to the sheet;
- * ↻ regenerates. Kept in memory per month while the page is open.
+ * ↻ regenerates. Kept in memory per month+period while the page is open.
  */
-export function ReviewCard({ token, month, onError }: Props) {
-  const [byMonth, setByMonth] = useState<Record<string, MonthlyReview>>({})
+export function ReviewCard({ token, month, period, onError }: Props) {
+  const [byKey, setByKey] = useState<Record<string, MonthlyReview>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [checked, setChecked] = useState<Record<string, boolean>>({})
-  const data = byMonth[month]?.review ? byMonth[month] : undefined
+  const cacheKey = `${month}:${period?.mode ?? 'monthly'}:${period?.payday_day ?? 25}`
+  const data = byKey[cacheKey]?.review ? byKey[cacheKey] : undefined
   const review = data?.review
 
   useEffect(() => {
     setError(null)
-    if (checked[month]) return
+    if (checked[cacheKey]) return
     let alive = true
     api.monthlyReview(token, month, { savedOnly: true })
       .then(res => {
         if (!alive) return
-        setChecked(c => ({ ...c, [month]: true }))
-        if (res.review) setByMonth(m => ({ ...m, [month]: res }))
+        setChecked(c => ({ ...c, [cacheKey]: true }))
+        if (res.review) setByKey(m => ({ ...m, [cacheKey]: res }))
       })
       .catch(() => { /* the button still works */ })
     return () => { alive = false }
-  }, [token, month, checked])
+  }, [token, month, cacheKey, checked])
 
   async function generate(fresh: boolean) {
     setBusy(true)
     setError(null)
     try {
       const res = await api.monthlyReview(token, month, { fresh })
-      setByMonth(m => ({ ...m, [month]: res }))
+      setByKey(m => ({ ...m, [cacheKey]: res }))
     } catch (err) {
       if (/AI_UNAVAILABLE/.test(String((err as Error)?.message))) setError(humanMessage(err))
       else onError(err, 'Review gagal dibuat')
@@ -54,6 +56,10 @@ export function ReviewCard({ token, month, onError }: Props) {
     }
   }
 
+  const periodDesc = data?.period_mode === 'payday' && (data.payday_day ?? 1) > 1 && data.period_from
+    ? shortRange(data.period_from, data.is_month_to_date && data.counted_to ? data.counted_to : (data.period_to ?? data.period_from))
+    : (data?.is_month_to_date && data.days_counted ? `s.d. tgl ${data.days_counted}` : monthLabel(month))
+
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-3">
@@ -61,7 +67,7 @@ export function ReviewCard({ token, month, onError }: Props) {
           <CardTitle className="flex items-center gap-1.5 text-sm"><Sparkles className="size-4" /> Review AI</CardTitle>
           {review && (
             <CardDescription>
-              {`${data?.is_month_to_date && data.days_counted ? `s.d. tgl ${data.days_counted}` : monthLabel(month)} · dibuat ${shortDate(review.generated_at)}`}
+              {`${periodDesc} · dibuat ${shortDate(review.generated_at)}`}
             </CardDescription>
           )}
         </div>

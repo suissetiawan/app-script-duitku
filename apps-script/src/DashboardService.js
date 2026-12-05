@@ -84,9 +84,13 @@ function getDashboardSummary(token, filters = {}) {
  */
 function _buildSummary(repos, filters = {}, pre = {}) {
   const utils = _dashGetUtils();
-  const currentMonth = filters.month || (utils ? utils.Dates.toMonthString(new Date()) : '2026-11');
-  const fromDate = filters.from_date || `${currentMonth}-01`;
-  const toDate = filters.to_date || `${currentMonth}-31`;
+  const reports = _dashGetReports();
+  const today = pre.today || (reports && reports.today ? reports.today() : (utils ? utils.Dates.todayDate() : '2026-11-28'));
+  const periodCfg = pre.periodConfig || (utils && utils.Periods ? utils.Periods.readConfig(repos) : { mode: 'monthly', payday_day: 25 });
+  const currentMonth = filters.month || (utils && utils.Periods ? utils.Periods.periodForDate(today, periodCfg) : today.slice(0, 7));
+  const range = utils && utils.Periods ? utils.Periods.getRange(currentMonth, periodCfg) : { from: `${currentMonth}-01`, to: `${currentMonth}-31`, days: 30 };
+  const fromDate = filters.from_date || range.from;
+  const toDate = filters.to_date || range.to;
 
   // Fetch all transactions in range
   const allTxns = pre.transactions || (repos && repos.Transactions ? repos.Transactions.list({ from_date: fromDate, to_date: toDate }) : []);
@@ -160,6 +164,13 @@ function _buildSummary(repos, filters = {}, pre = {}) {
     month: currentMonth,
     from_date: fromDate,
     to_date: toDate,
+    period: {
+      mode: periodCfg.mode,
+      payday_day: periodCfg.payday_day,
+      from: fromDate,
+      to: toDate,
+      days: range.days
+    },
     summary,
     expense_by_category: expenseByCategoryNamed,
     expense_by_account: expenseByAccountNamed,
@@ -269,26 +280,30 @@ function getOverview(token, filters = {}) {
   _verifyOwnerAuthorization(token);
   const utils = _dashGetUtils();
   const reports = _dashGetReports();
+  const repos = _getRepos();
   const today = reports.today();
-  const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) ? filters.month : today.slice(0, 7);
-  // Today's date is part of the key so the "today" card rolls over at midnight.
-  const key = `overview:v2:${month}:${today}:${_dataVersion()}`;
+  const periodCfg = utils && utils.Periods ? utils.Periods.readConfig(repos) : { mode: 'monthly', payday_day: 25 };
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(filters.month || ''))
+    ? filters.month
+    : (utils && utils.Periods ? utils.Periods.periodForDate(today, periodCfg) : today.slice(0, 7));
+  // Today's date & period config are part of the key so midnight rollover and cycle changes never serve stale data.
+  const key = `overview:v3:${month}:${periodCfg.mode}:${periodCfg.payday_day}:${today}:${_dataVersion()}`;
 
   if (!filters.fresh) {
     const hit = OverviewCache.get(key);
     if (hit) return Object.assign(hit, { cached: true });
   }
 
-  const repos = _getRepos();
-  const fromDate = `${month}-01`;
-  const toDate = `${month}-31`;
-  // One sheet read serves the selected month and today (which may be another month).
+  const range = utils && utils.Periods ? utils.Periods.getRange(month, periodCfg) : { from: `${month}-01`, to: `${month}-31`, days: 30 };
+  const fromDate = range.from;
+  const toDate = range.to;
+  // One sheet read serves the selected period and today (which may be another period).
   const allRows = repos && repos.Transactions ? repos.Transactions.list({}) : [];
   const transactions = allRows.filter(t => t.date >= fromDate && t.date <= toDate);
   const categories = repos && repos.Categories ? repos.Categories.listAll() : [];
   const accounts = repos && repos.Accounts ? repos.Accounts.listAll() : [];
 
-  const summary = _buildSummary(repos, { month }, { transactions, categories, accounts });
+  const summary = _buildSummary(repos, { month }, { transactions, categories, accounts, periodConfig: periodCfg, today });
   const todaySnapshot = reports.daySnapshot(today, { transactions: allRows, categories, accounts });
 
   const catMap = {};
@@ -309,6 +324,13 @@ function getOverview(token, filters = {}) {
 
   const result = {
     month,
+    period: {
+      mode: periodCfg.mode,
+      payday_day: periodCfg.payday_day,
+      from: fromDate,
+      to: toDate,
+      days: range.days
+    },
     summary,
     transactions: { items, total: transactions.length, truncated: transactions.length > items.length },
     today: todaySnapshot,
@@ -325,8 +347,23 @@ function getOverview(token, filters = {}) {
 function getMonthlyReview(token, filters = {}) {
   _verifyOwnerAuthorization(token);
   const reports = _dashGetReports();
-  const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) ? filters.month : reports.today().slice(0, 7);
-  const shape = (review) => ({ month, is_month_to_date: Boolean(review.is_month_to_date), days_counted: review.days_counted || null, review });
+  const today = reports.today();
+  const current = reports.currentPeriod ? reports.currentPeriod(today) : today.slice(0, 7);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(filters.month || '')) ? filters.month : current;
+  const cfg = reports.periodConfig ? reports.periodConfig() : { mode: 'monthly', payday_day: 25 };
+  const range = reports.periodRange ? reports.periodRange(month) : { from: `${month}-01`, to: `${month}-31` };
+  const countedTo = month === current ? today : range.to;
+  const shape = (review) => ({
+    month,
+    period_mode: cfg.mode,
+    payday_day: cfg.payday_day,
+    period_from: range.from,
+    period_to: range.to,
+    counted_to: countedTo,
+    is_month_to_date: Boolean(review.is_month_to_date),
+    days_counted: review.days_counted || null,
+    review
+  });
   // Opening the card only shows what is saved; Gemini runs on "Buat review" / regenerate.
   if (filters.saved_only) {
     const saved = reports.savedReview(month);
@@ -366,7 +403,8 @@ function getReport(token, filters = {}) {
       return Object.assign({ kind: 'period' }, reports.periodSummary(shift(today, -offset), today));
     }
     case 'month': {
-      const month = /^\d{4}-\d{2}$/.test(String(filters.month || '')) && filters.month <= today.slice(0, 7) ? filters.month : today.slice(0, 7);
+      const current = reports.currentPeriod ? reports.currentPeriod(today) : today.slice(0, 7);
+      const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(filters.month || '')) && filters.month <= current ? filters.month : current;
       return Object.assign({ kind: 'month' }, reports.monthlyFacts(month));
     }
     default:

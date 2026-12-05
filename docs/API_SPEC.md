@@ -148,7 +148,7 @@ Dashboard functions exposed through `google.script.run`:
 - `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
 - `dashboardLogin(pin)` → `{ token, expires_at }`
 - `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)
-- `getOverview(token, { month, fresh? })` → `{ month, summary, transactions: { items, total, truncated }, today, generated_at, cached }` (the overview page's only data call; see below). `summary.expense_by_account` = `[{ account_id, account_name, amount, share_pct }]` (confirmed expenses by paying account; transfers and reversals excluded; sums to `total_expense`). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }], accounts }` and is always today (Asia/Jakarta), whatever month is selected.
+- `getOverview(token, { month?, fresh? })` → `{ month, period, summary, transactions: { items, total, truncated }, today, generated_at, cached }` (the overview page's only data call; see below). When `month` is omitted, uses the active period for today (`period_mode` / `payday_day`). `summary.expense_by_account` = `[{ account_id, account_name, amount, share_pct }]` (confirmed expenses by paying account; transfers and reversals excluded; sums to `total_expense`). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }], accounts }` and is always today (Asia/Jakarta), whatever month is selected.
 - `getMonthlyReview(token, { month, fresh?, saved_only? })` → `{ month, is_month_to_date, days_counted, review: { summary, highlights[], suggestions[], generated_at, reused } | null }`.
   - Returns the saved review from `AiReviews` when there is one; otherwise generates and saves one.
   - `fresh: true` regenerates.
@@ -189,7 +189,8 @@ Settings functions (`SettingsService.js`):
   - Name must be unique. Aliases must be unique among active accounts.
   - Digit runs of 8 or more are rejected, so account and card numbers are never stored.
 - `saveCategory(token, input)`: `category_type` is immutable after creation, and the name is unique within its type. `daily_limit` must be an integer number of rupiah ≥ 0 and applies to expense categories only (0 = no limit).
-- `getSettings(token)` also returns `notifications` (settings above) and `notification_status` (`trigger_installed`, `gateway_configured`, `last_report_date`).
+- `getSettings(token)` also returns `notifications` (settings above), `notification_status` (`trigger_installed`, `gateway_configured`, `last_report_date`), and `period` (`{ mode: 'monthly' | 'payday', payday_day: 1..31 }`).
+- `savePeriodSettings(token, { mode, payday_day })`: `mode` ∈ `monthly`, `payday`; `payday_day` integer `1..31`.
 - `listBudgetSettings(token, month)`
 - `saveBudgetSetting(token, { month, category_id, planned_amount })`: integer rupiah ≥ 0, expense categories only.
 

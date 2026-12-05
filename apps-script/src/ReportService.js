@@ -86,6 +86,22 @@ const ReportService = {
     return d.today ? d.today() : d.utils.Dates.todayDate();
   },
 
+  periodConfig() {
+    const d = ReportService._d();
+    return d.utils.Periods.readConfig(d.repos);
+  },
+
+  currentPeriod(todayYmd) {
+    const d = ReportService._d();
+    const ymd = todayYmd || ReportService.today();
+    return d.utils.Periods.periodForDate(ymd, ReportService.periodConfig());
+  },
+
+  periodRange(month) {
+    const d = ReportService._d();
+    return d.utils.Periods.getRange(month, ReportService.periodConfig());
+  },
+
   _money(n) {
     return ReportService._d().utils.Money.formatIdr(n);
   },
@@ -206,20 +222,24 @@ const ReportService = {
    * number of days, so "naik/turun" compares like with like.
    */
   monthlyFacts(month) {
-    const { repos, calc } = ReportService._d();
+    const { repos, calc, utils } = ReportService._d();
     const today = ReportService.today();
-    const isCurrent = today.slice(0, 7) === month;
-    const totalDays = daysInMonth(month);
-    const daysCounted = isCurrent ? Number(today.slice(8, 10)) : totalDays;
-    const to = `${month}-${String(daysCounted).padStart(2, '0')}`;
-    const prevMonth = shiftMonth(month, -1);
-    const prevDays = Math.min(daysCounted, daysInMonth(prevMonth));
-    const prevTo = isCurrent ? `${prevMonth}-${String(prevDays).padStart(2, '0')}` : `${prevMonth}-31`;
+    const cfg = ReportService.periodConfig();
+    const curPeriod = utils.Periods.periodForDate(today, cfg);
+    const range = utils.Periods.getRange(month, cfg);
+    const isCurrent = curPeriod === month;
+    const totalDays = range.days;
+    const daysCounted = isCurrent ? Math.max(1, utils.Periods.diffDaysInclusive(range.from, today)) : totalDays;
+    const to = isCurrent ? today : range.to;
+    const prevMonth = utils.Periods.shiftMonth(month, -1);
+    const prevRange = utils.Periods.getRange(prevMonth, cfg);
+    const prevDays = Math.min(daysCounted, prevRange.days);
+    const prevTo = isCurrent ? utils.Periods.shiftDate(prevRange.from, prevDays - 1) : prevRange.to;
 
     const catById = ReportService._categoryMap();
-    const txns = repos.Transactions.list({ from_date: `${month}-01`, to_date: to });
+    const txns = repos.Transactions.list({ from_date: range.from, to_date: to });
     const cur = calc.calculateSummary(txns);
-    const prev = calc.calculateSummary(repos.Transactions.list({ from_date: `${prevMonth}-01`, to_date: prevTo }));
+    const prev = calc.calculateSummary(repos.Transactions.list({ from_date: prevRange.from, to_date: prevTo }));
 
     const ids = Object.keys(Object.assign({}, cur.expense_by_category, prev.expense_by_category));
     const categories = ids.map(id => {
@@ -275,6 +295,11 @@ const ReportService = {
     return {
       month,
       month_label: formatReportMonth(month),
+      period_mode: cfg.mode,
+      payday_day: cfg.payday_day,
+      period_from: range.from,
+      period_to: range.to,
+      counted_to: to,
       is_month_to_date: isCurrent,
       days_counted: daysCounted,
       days_in_month: totalDays,
@@ -300,8 +325,9 @@ const ReportService = {
 
   /** Aggregates only: what the AI is allowed to see. */
   _aiFacts(f) {
+    const isPayday = f.period_mode === 'payday' && f.payday_day > 1;
     return {
-      bulan: f.month_label,
+      bulan: isPayday ? `${f.month_label} (periode gajian ${f.period_from} s.d. ${f.period_to})` : f.month_label,
       sampai_hari_ke: f.is_month_to_date ? f.days_counted : null,
       jumlah_hari_bulan: f.days_in_month,
       pemasukan: f.total_income,
@@ -319,9 +345,12 @@ const ReportService = {
     };
   },
 
-  /** "2026-11:mtd" while the month is running, "2026-11:full" once it is over. */
+  /** "2026-11:mtd" while the month/period is running, "2026-11:full" once it is over. */
   reviewId(month) {
-    return `${month}:${ReportService.today().slice(0, 7) === month ? 'mtd' : 'full'}`;
+    const { utils } = ReportService._d();
+    const cfg = ReportService.periodConfig();
+    const scope = ReportService.currentPeriod() === month ? 'mtd' : 'full';
+    return utils.Periods.isCustomPayday(cfg) ? `${month}:p${cfg.payday_day}:${scope}` : `${month}:${scope}`;
   },
 
   _reviewStore() {
@@ -382,11 +411,17 @@ const ReportService = {
   /** Slack text for a month. `review` may be null (AI off) or { error }. */
   formatMonthly(f, review, opts = {}) {
     const cmd = opts.command || '/numi';
+    const { utils } = ReportService._d();
     const money = ReportService._money;
     const pct = (n) => (n === null || n === undefined ? '' : n > 0 ? ` (▲${n}%)` : n < 0 ? ` (▼${Math.abs(n)}%)` : ' (=)');
-    const title = f.is_month_to_date
-      ? `📊 *${f.month_label}* — sampai tanggal ${f.days_counted}`
-      : `📊 *Rekap bulanan — ${f.month_label}*`;
+    const isPayday = f.period_mode === 'payday' && f.payday_day > 1;
+    const title = isPayday
+      ? (f.is_month_to_date
+        ? `📊 *${f.month_label}* (${utils.Periods.formatShortRange(f.period_from, f.counted_to)}) · hari ke-${f.days_counted}/${f.days_in_month}`
+        : `📊 *Rekap periode — ${f.month_label}* (${utils.Periods.formatShortRange(f.period_from, f.period_to)})`)
+      : (f.is_month_to_date
+        ? `📊 *${f.month_label}* — sampai tanggal ${f.days_counted}`
+        : `📊 *Rekap bulanan — ${f.month_label}*`);
     const lines = [title];
     if (!f.transaction_count) {
       lines.push('Belum ada transaksi yang tercatat.');
@@ -395,7 +430,8 @@ const ReportService = {
     lines.push(`Pengeluaran: *${money(f.total_expense)}*${pct(f.previous.expense_change_pct)} · Pemasukan: ${money(f.total_income)}`);
     lines.push(`Selisih: ${money(f.net_cash_flow)}${f.total_income > 0 ? ` · Tabungan ${f.savings_rate_pct}%` : ''} · Rata-rata ${money(f.daily_average_expense)}/hari`);
     if (f.previous.expense_change_pct !== null) {
-      lines.push(`_▲▼ dibanding ${f.is_month_to_date ? 'periode yang sama ' : ''}bulan lalu_`);
+      const prevLabel = isPayday ? 'periode lalu' : 'bulan lalu';
+      lines.push(`_▲▼ dibanding ${f.is_month_to_date ? 'periode yang sama ' : ''}${prevLabel}_`);
     }
 
     const cats = f.categories.filter(c => c.amount > 0).slice(0, 8);

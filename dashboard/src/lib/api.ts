@@ -1,4 +1,4 @@
-import type { Account, AppInfo, MonthlyReview, Overview, Report, ReportPeriod, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
+import type { Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, ReportPeriod, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
 import { mockApi } from './mock'
 
 /**
@@ -64,6 +64,8 @@ export const api = {
   budgets: (token: string, month: string) => call<Budget[]>('listBudgetSettings', token, month),
   saveNotifications: (token: string, input: NotificationSettings) =>
     call<{ settings: NotificationSettings; schedule: { scheduled: boolean; time?: string; monthly?: { scheduled: boolean; day?: number; time?: string } } }>('saveNotificationSettings', token, input),
+  savePeriod: (token: string, input: PeriodConfig) =>
+    call<PeriodConfig>('savePeriodSettings', token, input),
   sendTestReport: (token: string) => call<{ sent: boolean; date: string }>('sendTestReport', token),
   sendTestMonthlyReport: (token: string) =>
     call<{ sent: boolean; month: string; ai_error: string | null }>('sendTestMonthlyReport', token),
@@ -74,8 +76,8 @@ export const api = {
     call<MonthlyReview>('getMonthlyReview', token, { month, fresh: Boolean(opts.fresh), saved_only: Boolean(opts.savedOnly) }),
   saveBudget: (token: string, month: string, categoryId: string, amount: number) =>
     call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount }),
-  overview: (token: string, month: string, fresh = false) =>
-    call<Overview>('getOverview', token, { month, fresh }),
+  overview: (token: string, month?: string, fresh = false) =>
+    call<Overview>('getOverview', token, { ...(month ? { month } : {}), fresh }),
   summary: (token: string, month: string) => call<DashboardSummary>('getDashboardSummary', token, { month }),
   transactions: (token: string, month: string, type?: string) =>
     call<TransactionPage>('listTransactions', token, {

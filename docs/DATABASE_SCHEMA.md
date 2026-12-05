@@ -167,6 +167,8 @@ Suggested settings:
 - `monthly_day = 1`: day of month, 1–28
 - `monthly_time = 08:00`: WIB, whole hours
 - `monthly_ai = TRUE`: include the AI review and suggestions
+- `period_mode = monthly`: `monthly` (calendar month) or `payday` (cycle starting on `payday_day` of the previous month through the day before `payday_day` of the ending month, named after the ending month)
+- `payday_day = 25`: day of month, 1–31 (clamped to month length), used when `period_mode = payday`
 
 Values are written with a leading apostrophe, so Sheets keeps them as text instead of turning `21:30` into a time or `TRUE` into a boolean.
 
@@ -242,7 +244,7 @@ Saved AI reviews, reused until the owner regenerates them (dashboard ↻ or `/nu
 
 | Column | Type | Required | Notes |
 |---|---|---:|---|
-| review_id | string | yes | PK, `YYYY-MM:mtd` (month still running) or `YYYY-MM:full` (complete month) |
+| review_id | string | yes | PK, `YYYY-MM:mtd` / `YYYY-MM:full` (monthly), or `YYYY-MM:p<day>:mtd` / `YYYY-MM:p<day>:full` (payday) |
 | month | string | yes | `YYYY-MM`, stored as text |
 | scope | enum | yes | `mtd` or `full` |
 | days_counted | integer | no | For `mtd`: the day of the month the review covers |

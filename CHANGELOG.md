@@ -10,6 +10,12 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Ditambahkan
+- **Mode periode gajian (`period_mode` & `payday_day`)** yang bisa diatur di **Pengaturan → Periode**:
+  - Pilihan mode **Bulanan** (tgl 1–akhir bulan) atau **Tanggal gajian** (tgl 1–31, otomatis menyesuaikan panjang bulan termasuk Februari).
+  - Penamaan periode mengikuti bulan berakhirnya (misalnya tanggal gajian 25: `25 Nov – 24 Des` dihitung sebagai periode **Desember**).
+  - Berlaku seragam di Dashboard (Ringkasan & Pemilih Periode), Anggaran, Laporan & Review AI, notifikasi harian/bulanan, dan command `/numi` di Slack (`bulan`, `bulan lalu`, `budget`, `review`).
+
 ## [v1.3.0] - 2026-11-28
 
 ### Diubah

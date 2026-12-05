@@ -3,17 +3,21 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { monthLabel, monthName, shiftMonth, toMonthKey } from '@/lib/format'
+import { isCustomPayday, monthLabel, monthName, periodForDate, periodRange, shiftMonth, shortRange } from '@/lib/format'
+import type { PeriodConfig } from '@/lib/types'
 
 interface Props {
   value: string
   onChange: (month: string) => void
+  period?: PeriodConfig
 }
 
-export function MonthPicker({ value, onChange }: Props) {
+export function MonthPicker({ value, onChange, period }: Props) {
   const [open, setOpen] = useState(false)
   const [year, setYear] = useState(() => Number(value.slice(0, 4)))
-  const current = toMonthKey(new Date())
+  const current = periodForDate(new Date(), period)
+  const payday = isCustomPayday(period)
+  const range = payday ? periodRange(value, period) : null
 
   function pick(monthIndex: number) {
     onChange(`${year}-${String(monthIndex + 1).padStart(2, '0')}`)
@@ -35,7 +39,7 @@ export function MonthPicker({ value, onChange }: Props) {
         <PopoverTrigger
           render={<Button variant="outline" className="min-w-36 justify-center font-medium tabular-nums capitalize" />}
         >
-          {monthLabel(value)}
+          {range ? `${monthLabel(value, 'short')} · ${shortRange(range.from, range.to)}` : monthLabel(value)}
         </PopoverTrigger>
         <PopoverContent align="center" className="w-64 p-3">
           <div className="mb-2 flex items-center justify-between">

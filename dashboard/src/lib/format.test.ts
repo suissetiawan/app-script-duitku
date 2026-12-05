@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { digitsOnly, formatRupiah, groupDigits, halfHourTimes, monthLabel, percent, shiftMonth, shortDate, toMonthKey } from './format'
+import {
+  digitsOnly, formatRupiah, groupDigits, halfHourTimes, isCustomPayday,
+  monthLabel, percent, periodForDate, periodRange, shiftMonth, shortDate, shortRange, toMonthKey
+} from './format'
 import { humanMessage } from './api'
 
 describe('formatRupiah', () => {
@@ -61,5 +64,35 @@ describe('input helpers', () => {
     expect(t[0]).toBe('00:00')
     expect(t[43]).toBe('21:30')
     expect(t[47]).toBe('23:30')
+  })
+})
+
+describe('payday period helpers', () => {
+  test('monthly mode and payday day=1 match calendar month', () => {
+    expect(isCustomPayday({ mode: 'monthly', payday_day: 25 })).toBe(false)
+    expect(isCustomPayday({ mode: 'payday', payday_day: 1 })).toBe(false)
+    expect(periodRange('2026-02', { mode: 'monthly', payday_day: 25 })).toEqual({
+      from: '2026-02-01', to: '2026-02-28', days: 28
+    })
+  })
+
+  test('payday day=25 computes range and active period by ending month', () => {
+    const cfg = { mode: 'payday' as const, payday_day: 25 }
+    expect(isCustomPayday(cfg)).toBe(true)
+    expect(periodRange('2026-12', cfg)).toEqual({ from: '2026-11-25', to: '2026-12-24', days: 30 })
+    expect(periodRange('2026-01', cfg)).toEqual({ from: '2025-12-25', to: '2026-01-24', days: 31 })
+    expect(periodForDate('2026-11-24', cfg)).toBe('2026-11')
+    expect(periodForDate('2026-11-25', cfg)).toBe('2026-12')
+    expect(periodForDate('2026-12-24', cfg)).toBe('2026-12')
+    expect(periodForDate('2026-12-25', cfg)).toBe('2027-01')
+    expect(shortRange('2026-11-25', '2026-12-24')).toContain('–')
+  })
+
+  test('payday day=31 clamps across February without gaps', () => {
+    const cfg = { mode: 'payday' as const, payday_day: 31 }
+    expect(periodRange('2026-02', cfg)).toEqual({ from: '2026-01-31', to: '2026-02-27', days: 28 })
+    expect(periodRange('2026-03', cfg)).toEqual({ from: '2026-02-28', to: '2026-03-30', days: 31 })
+    expect(periodForDate('2026-02-27', cfg)).toBe('2026-02')
+    expect(periodForDate('2026-02-28', cfg)).toBe('2026-03')
   })
 })

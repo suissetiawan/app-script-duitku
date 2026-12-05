@@ -1,4 +1,16 @@
 export type TxnType = 'income' | 'expense' | 'transfer'
+export type PeriodMode = 'monthly' | 'payday'
+
+export interface PeriodConfig {
+  mode: PeriodMode
+  payday_day: number
+}
+
+export interface PeriodInfo extends PeriodConfig {
+  from: string
+  to: string
+  days?: number
+}
 
 export interface Summary {
   total_income: number
@@ -49,6 +61,7 @@ export interface Transaction {
 
 export interface DashboardSummary {
   month: string
+  period?: PeriodInfo
   summary: Summary
   expense_by_category: CategoryAmount[]
   expense_by_account?: AccountAmount[]
@@ -74,6 +87,11 @@ export interface TodaySnapshot {
 
 export interface MonthlyReview {
   month: string
+  period_mode?: PeriodMode
+  payday_day?: number
+  period_from?: string
+  period_to?: string
+  counted_to?: string
   is_month_to_date?: boolean
   days_counted?: number | null
   /** null when nothing is saved yet (saved_only lookup). */
@@ -85,6 +103,11 @@ export interface PeriodCategory { category_id: string; category_name: string; am
 export interface MonthFacts {
   month: string
   month_label: string
+  period_mode?: PeriodMode
+  payday_day?: number
+  period_from?: string
+  period_to?: string
+  counted_to?: string
   is_month_to_date: boolean
   days_counted: number
   days_in_month: number
@@ -111,6 +134,7 @@ export type Report =
 /** One round trip for the overview page (getOverview on the server). */
 export interface Overview {
   month: string
+  period?: PeriodInfo
   summary: DashboardSummary
   transactions: { items: Transaction[]; total: number; truncated: boolean }
   today?: TodaySnapshot
@@ -187,6 +211,7 @@ export interface Settings {
   config: ConfigItem[]
   notifications: NotificationSettings
   notification_status: NotificationStatus
+  period?: PeriodConfig
 }
 
 export interface Budget {

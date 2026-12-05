@@ -10,6 +10,10 @@
 const ACCOUNT_TYPES = ['bank', 'cash', 'credit_card', 'ewallet', 'investment', 'other'];
 const CATEGORY_TYPES = ['expense', 'income'];
 const SETTINGS_LIMITS = { name: 60, institution: 60, aliases: 400, keywords: 600, notes: 300 };
+const PERIOD_SETTING_DESCRIPTIONS = {
+  period_mode: 'Mode periode monitoring: monthly atau payday',
+  payday_day: 'Tanggal gajian (1-31) untuk mode payday'
+};
 
 function _setDeps() {
   const g = (name, file, pick) => {
@@ -81,7 +85,7 @@ const SettingsService = {
   notifications: null,
 
   getSettings(token) {
-    const { auth, config, repos, notifications } = _setDeps();
+    const { auth, config, utils, repos, notifications } = _setDeps();
     auth.verify(token);
     const { known } = config.report();
     return {
@@ -90,7 +94,8 @@ const SettingsService = {
       categories: repos.Categories.listAll().map(_strip),
       config: known.map(k => ({ name: k.name, required: k.required, status: k.status, description: k.description })),
       notifications: notifications.getSettings(),
-      notification_status: notifications.status()
+      notification_status: notifications.status(),
+      period: utils.Periods.readConfig(repos)
     };
   },
 
@@ -221,6 +226,34 @@ const SettingsService = {
       _audit(repos, 'budget', saved.budget_id, !before, before ? _strip(before) : null, _strip(saved));
       return _strip(saved);
     });
+  },
+
+  savePeriodSettings(token, input) {
+    const { auth, utils, repos } = _setDeps();
+    auth.verify(token);
+    if (!input || typeof input !== 'object') throw new SettingsError('Data periode kosong.');
+    const mode = String(input.mode || '').trim().toLowerCase();
+    if (mode !== 'monthly' && mode !== 'payday') {
+      throw new SettingsError('Mode periode harus "monthly" atau "payday".');
+    }
+    const paydayDay = Number(input.payday_day);
+    if (!Number.isInteger(paydayDay) || paydayDay < 1 || paydayDay > 31) {
+      throw new SettingsError('Tanggal gajian harus antara 1 sampai 31.');
+    }
+    if (!repos.Settings || typeof repos.Settings.setValues !== 'function') {
+      throw new SettingsError('Sheet Settings tidak tersedia.');
+    }
+
+    return _withLock(() => {
+      const before = utils.Periods.readConfig(repos);
+      const next = { mode, payday_day: paydayDay };
+      repos.Settings.setValues(
+        { period_mode: next.mode, payday_day: String(next.payday_day) },
+        PERIOD_SETTING_DESCRIPTIONS
+      );
+      _audit(repos, 'settings', 'period', false, before, next);
+      return next;
+    });
   }
 };
 
@@ -230,7 +263,8 @@ function saveAccount(token, input) { return SettingsService.saveAccount(token, i
 function saveCategory(token, input) { return SettingsService.saveCategory(token, input); }
 function listBudgetSettings(token, month) { return SettingsService.listBudgets(token, month); }
 function saveBudgetSetting(token, input) { return SettingsService.saveBudget(token, input); }
+function savePeriodSettings(token, input) { return SettingsService.savePeriodSettings(token, input); }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { SettingsService, getSettings, saveAccount, saveCategory, listBudgetSettings, saveBudgetSetting, ACCOUNT_TYPES };
+  module.exports = { SettingsService, getSettings, saveAccount, saveCategory, listBudgetSettings, saveBudgetSetting, savePeriodSettings, ACCOUNT_TYPES };
 }

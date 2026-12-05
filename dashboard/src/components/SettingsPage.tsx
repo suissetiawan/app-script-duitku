@@ -3,19 +3,21 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/lib/api'
 import type { ThemePref } from '@/lib/theme'
-import type { Settings } from '@/lib/types'
+import type { PeriodConfig, Settings } from '@/lib/types'
 import { AccountsSettings } from './settings/AccountsSettings'
 import { AppearanceSettings } from './settings/AppearanceSettings'
 import { BudgetsSettings } from './settings/BudgetsSettings'
 import { CategoriesSettings } from './settings/CategoriesSettings'
 import { NotificationsSettings } from './settings/NotificationsSettings'
+import { PeriodSettings } from './settings/PeriodSettings'
 import { SecuritySettings } from './settings/SecuritySettings'
 import { SystemSettings } from './settings/SystemSettings'
 
-type Section = 'accounts' | 'categories' | 'budgets' | 'notifications' | 'security' | 'appearance' | 'system'
+type Section = 'accounts' | 'categories' | 'period' | 'budgets' | 'notifications' | 'security' | 'appearance' | 'system'
 const SECTIONS: { value: Section; label: string }[] = [
   { value: 'accounts', label: 'Rekening' },
   { value: 'categories', label: 'Kategori' },
+  { value: 'period', label: 'Periode' },
   { value: 'budgets', label: 'Anggaran' },
   { value: 'notifications', label: 'Notifikasi' },
   { value: 'security', label: 'Keamanan' },
@@ -28,10 +30,11 @@ interface Props {
   onTokenChange: (t: string) => void
   theme: ThemePref
   onThemeChange: (t: ThemePref) => void
+  onPeriodSaved?: (next: PeriodConfig) => void
   onError: (err: unknown, title: string) => void
 }
 
-export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onError }: Props) {
+export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPeriodSaved, onError }: Props) {
   const [section, setSection] = useState<Section>('accounts')
   const [data, setData] = useState<Settings | null>(null)
 
@@ -63,8 +66,15 @@ export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onErr
         <AccountsSettings token={token} accounts={data.accounts} onSaved={load} onError={onError} />
       ) : section === 'categories' ? (
         <CategoriesSettings token={token} categories={data.categories} onSaved={load} onError={onError} />
+      ) : section === 'period' ? (
+        <PeriodSettings
+          token={token}
+          value={data.period ?? { mode: 'monthly', payday_day: 25 }}
+          onSaved={next => { onPeriodSaved?.(next); load() }}
+          onError={onError}
+        />
       ) : section === 'budgets' ? (
-        <BudgetsSettings token={token} categories={data.categories} onError={onError} />
+        <BudgetsSettings token={token} categories={data.categories} period={data.period} onError={onError} />
       ) : section === 'notifications' ? (
         <NotificationsSettings token={token} value={data.notifications} status={data.notification_status} onSaved={load} onError={onError} />
       ) : (

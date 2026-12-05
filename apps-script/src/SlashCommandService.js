@@ -74,7 +74,7 @@ const SlashCommandService = {
     const { cmd, rest } = SlashCommandService._parse(input && input.text);
     const name = (input && /^\/[a-z0-9_-]{1,32}$/i.test(input.name || '')) ? input.name : DEFAULT_SLASH_COMMAND;
     const today = d.reports.today();
-    const month = today.slice(0, 7);
+    const month = d.reports.currentPeriod ? d.reports.currentPeriod(today) : today.slice(0, 7);
     const last = rest.some(w => w === 'lalu' || w === 'kemarin' || w === 'last');
     const fresh = rest.some(w => w === 'baru' || w === 'ulang' || w === 'new');
 
@@ -129,9 +129,13 @@ const SlashCommandService = {
     const d = SlashCommandService._d();
     const money = (n) => d.utils.Money.formatIdr(n);
     const f = d.reports.monthlyFacts(month);
-    const lines = [`🎯 *Anggaran ${f.month_label}* — sampai tanggal ${f.days_counted}`];
+    const isPayday = f.period_mode === 'payday' && f.payday_day > 1;
+    const suffix = isPayday
+      ? `(${d.utils.Periods.formatShortRange(f.period_from, f.is_month_to_date ? f.counted_to : f.period_to)}) · hari ke-${f.days_counted}/${f.days_in_month}`
+      : `— sampai tanggal ${f.days_counted}`;
+    const lines = [`🎯 *Anggaran ${f.month_label}* ${suffix}`];
     if (!f.budgets.length) {
-      lines.push('Belum ada anggaran bulan ini. Atur di dashboard → Pengaturan → Anggaran.');
+      lines.push(`Belum ada anggaran ${isPayday ? 'periode' : 'bulan'} ini. Atur di dashboard → Pengaturan → Anggaran.`);
       return lines.join('\n');
     }
     const daysLeft = Math.max(1, f.days_in_month - f.days_counted + (f.is_month_to_date ? 1 : 0));

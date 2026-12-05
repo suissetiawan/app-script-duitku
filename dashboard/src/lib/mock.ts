@@ -1,4 +1,5 @@
-import type { Account, AppInfo, MonthlyReview, Overview, Report, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
+import type { Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
+import { periodForDate, periodRange } from './format'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
@@ -26,6 +27,7 @@ let notifications: NotificationSettings = {
   report_enabled: true, report_time: '21:00', report_day: 'today', alerts_enabled: true, notify_channel: 'slack', notify_target: 'C0123ABCD',
   monthly_enabled: true, monthly_day: 1, monthly_time: '08:00', monthly_ai: true
 }
+let periodConfig: PeriodConfig = { mode: 'monthly', payday_day: 25 }
 const budgets: Budget[] = [{ budget_id: 'b1', month: '2026-11', category_id: 'cat_food', planned_amount: 1500000 }]
 
 const delay = <T,>(v: T, ms = 350) => new Promise<T>(r => setTimeout(() => r(v), ms))
@@ -51,9 +53,11 @@ export const mockApi = {
       { budget_id: 'b2', category_id: 'cat_transport', category_name: 'Transportation', planned_amount: 100000, actual_spending: 120000, remaining_amount: -20000, percentage_used: 120, is_over_budget: true }
     ]
   }),
-  getOverview: async (_t: string, filters: { month: string }): Promise<Overview> => {
+  getOverview: async (_t: string, filters: { month?: string }): Promise<Overview> => {
     const summary = await mockApi.getDashboardSummary()
-    const items = filters.month === '2026-11' ? txns.map(x => ({ ...x })) : []
+    const month = filters.month || periodForDate('2026-11-28', periodConfig)
+    const range = periodRange(month, periodConfig)
+    const items = txns.filter(t => t.date >= range.from && t.date <= range.to).map(x => ({ ...x }))
     const today = {
       date: '2026-11-28', total_expense: 163000, total_income: 0, transaction_count: 3,
       categories: [
@@ -62,7 +66,8 @@ export const mockApi = {
         { category_id: 'cat_coffee', category_name: 'Kopi', amount: 0, daily_limit: 30000, is_over_limit: false }
       ]
     }
-    return delay({ month: filters.month, summary: { ...summary, month: filters.month }, transactions: { items, total: items.length, truncated: false }, today, generated_at: new Date().toISOString() }, 600)
+    const period = { ...periodConfig, ...range }
+    return delay({ month, period, summary: { ...summary, month, period }, transactions: { items, total: items.length, truncated: false }, today, generated_at: new Date().toISOString() }, 600)
   },
   listTransactions: (_t: string, filters: { type?: string }): Promise<TransactionPage> => {
     const items = filters.type ? txns.filter(t => t.type === filters.type) : txns
@@ -84,8 +89,13 @@ export const mockApi = {
       { name: 'GEMINI_MODEL', required: false, status: 'DEFAULT', description: 'Model Gemini utama.' }
     ],
     notifications,
-    notification_status: { trigger_installed: notifications.report_enabled, gateway_configured: true, last_report_date: '2026-11-27|today' }
+    notification_status: { trigger_installed: notifications.report_enabled, gateway_configured: true, last_report_date: '2026-11-27|today' },
+    period: periodConfig
   }),
+  savePeriodSettings: (_t: string, input: PeriodConfig) => {
+    periodConfig = { ...input }
+    return delay(periodConfig)
+  },
   saveNotificationSettings: (_t: string, input: NotificationSettings) => {
     notifications = { ...input }
     return delay({ settings: notifications, schedule: { scheduled: input.report_enabled, time: input.report_time } })
@@ -107,9 +117,12 @@ export const mockApi = {
       { account_id: 'acc_cash', account_name: 'Cash', amount: 120000, share_pct: 66 },
       { account_id: 'acc_bca_debit', account_name: 'BCA Debit', amount: 63000, share_pct: 34 }
     ], })
-    const month = f.month || '2026-11'
+    const month = f.month || periodForDate('2026-11-28', periodConfig)
+    const range = periodRange(month, periodConfig)
     return delay({
-      kind: 'month', month, month_label: 'November 2026', is_month_to_date: month === '2026-11', days_counted: 28, days_in_month: 30,
+      kind: 'month', month, month_label: 'November 2026', period_mode: periodConfig.mode, payday_day: periodConfig.payday_day,
+      period_from: range.from, period_to: range.to, counted_to: '2026-11-28',
+      is_month_to_date: month === periodForDate('2026-11-28', periodConfig), days_counted: 28, days_in_month: range.days,
       total_income: 9300000, total_expense: 183000, net_cash_flow: 9117000, savings_rate_pct: 98, transaction_count: 6, daily_average_expense: 6536,
       previous: { month: '2026-10', total_income: 9300000, total_expense: 240000, expense_change_pct: -24 },
       categories: [
