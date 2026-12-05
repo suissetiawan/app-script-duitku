@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -10,11 +10,14 @@ interface Props {
   value: string
   onChange: (month: string) => void
   period?: PeriodConfig
+  compactOnMobile?: boolean
+  className?: string
 }
 
-export function MonthPicker({ value, onChange, period }: Props) {
+export function MonthPicker({ value, onChange, period, compactOnMobile, className }: Props) {
   const [open, setOpen] = useState(false)
   const [year, setYear] = useState(() => Number(value.slice(0, 4)))
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
   const current = periodForDate(new Date(), period)
   const payday = isCustomPayday(period)
   const range = payday ? periodRange(value, period) : null
@@ -25,8 +28,30 @@ export function MonthPicker({ value, onChange, period }: Props) {
   }
 
   return (
-    <div className="flex items-center gap-1">
-      <Button variant="ghost" size="icon" aria-label="Bulan sebelumnya" onClick={() => onChange(shiftMonth(value, -1))}>
+    <div
+      onTouchStart={e => {
+        if (e.touches.length !== 1) return
+        touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      }}
+      onTouchEnd={e => {
+        const start = touchStart.current
+        touchStart.current = null
+        if (!start || e.changedTouches.length !== 1) return
+        const dx = e.changedTouches[0].clientX - start.x
+        const dy = e.changedTouches[0].clientY - start.y
+        if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          onChange(shiftMonth(value, dx > 0 ? -1 : 1))
+        }
+      }}
+      className={cn('flex items-center touch-pan-y', compactOnMobile ? 'gap-0.5 sm:gap-1' : 'gap-1', className)}
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Bulan sebelumnya"
+        className={compactOnMobile ? 'size-8 sm:size-9' : undefined}
+        onClick={() => onChange(shiftMonth(value, -1))}
+      >
         <ChevronLeft />
       </Button>
       <Popover
@@ -37,9 +62,26 @@ export function MonthPicker({ value, onChange, period }: Props) {
         }}
       >
         <PopoverTrigger
-          render={<Button variant="outline" className="min-w-36 justify-center font-medium tabular-nums capitalize" />}
+          render={
+            <Button
+              variant="outline"
+              className={cn(
+                'justify-center font-medium tabular-nums capitalize',
+                compactOnMobile ? 'h-8 min-w-22 px-2.5 text-xs sm:h-9 sm:min-w-36 sm:px-3 sm:text-sm' : 'min-w-36'
+              )}
+            />
+          }
         >
-          {range ? `${monthLabel(value, 'short')} · ${shortRange(range.from, range.to)}` : monthLabel(value)}
+          {compactOnMobile ? (
+            <>
+              <span className="sm:hidden">{monthLabel(value, 'short')}</span>
+              <span className="hidden sm:inline">
+                {range ? `${monthLabel(value, 'short')} · ${shortRange(range.from, range.to)}` : monthLabel(value)}
+              </span>
+            </>
+          ) : (
+            range ? `${monthLabel(value, 'short')} · ${shortRange(range.from, range.to)}` : monthLabel(value)
+          )}
         </PopoverTrigger>
         <PopoverContent align="center" className="w-64 p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -71,7 +113,13 @@ export function MonthPicker({ value, onChange, period }: Props) {
           </div>
         </PopoverContent>
       </Popover>
-      <Button variant="ghost" size="icon" aria-label="Bulan berikutnya" onClick={() => onChange(shiftMonth(value, 1))}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Bulan berikutnya"
+        className={compactOnMobile ? 'size-8 sm:size-9' : undefined}
+        onClick={() => onChange(shiftMonth(value, 1))}
+      >
         <ChevronRight />
       </Button>
     </div>

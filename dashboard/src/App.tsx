@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,9 @@ import { BottomNav } from '@/components/BottomNav'
 import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { DailyTrendCard } from '@/components/DailyTrendCard'
 import { KpiCards } from '@/components/KpiCards'
+import { MonthPicker } from '@/components/MonthPicker'
 import { PaceCard } from '@/components/PaceCard'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { ReportsPage } from '@/components/ReportsPage'
 import { TodayCard } from '@/components/TodayCard'
 import { LoginScreen } from '@/components/LoginScreen'
@@ -16,7 +18,7 @@ import { SettingsPage } from '@/components/SettingsPage'
 import { TransactionDialog } from '@/components/TransactionDialog'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isMockMode, session } from '@/lib/api'
-import { periodForDate } from '@/lib/format'
+import { formatFriendlyGreeting, periodForDate } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
 import type { AppInfo, Overview, PeriodConfig, TodaySnapshot, Transaction, TransactionInput } from '@/lib/types'
 
@@ -43,7 +45,10 @@ export default function App() {
   // switches render instantly while a fresh copy loads in the background.
   const cacheRef = useRef(new Map<string, Overview>())
   const monthRef = useRef(month)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const viewRefreshRef = useRef<(() => Promise<void>) | null>(null)
   useEffect(() => { monthRef.current = month }, [month])
+  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }) }, [view])
 
   useEffect(() => {
     api.appInfo().then(info => {
@@ -156,29 +161,30 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-svh overflow-x-clip bg-muted/40">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-muted/40 sm:static sm:block sm:min-h-svh sm:overflow-x-clip sm:overflow-y-visible">
       <AppHeader
         env={env}
         view={view}
         onViewChange={setView}
         theme={theme}
         onThemeChange={setTheme}
-        month={month ?? periodForDate(new Date(), periodConfig)}
-        onMonthChange={m => { setMonth(m); setCatFilter(null); setAccFilter(null) }}
-        period={periodConfig}
-        onRefresh={() => loadOverview(true)}
-        refreshing={loading}
         onLogout={() => logout('Sampai jumpa! Kamu sudah keluar 👋')}
       />
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain sm:overflow-visible">
+        <PullToRefresh
+          scrollRef={scrollRef}
+          onRefresh={() => (view === 'overview' ? loadOverview(true) : (viewRefreshRef.current?.() ?? Promise.resolve()))}
+        />
+        <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
         {view === 'reports' ? (
-          <ReportsPage token={token} periodConfig={periodConfig} onError={handleError} />
+          <ReportsPage token={token} periodConfig={periodConfig} refreshRef={viewRefreshRef} onError={handleError} />
         ) : view === 'settings' ? (
           <SettingsPage
             token={token}
             onTokenChange={t => { session.set(t); setToken(t) }}
             theme={theme}
             onThemeChange={setTheme}
+            refreshRef={viewRefreshRef}
             onPeriodSaved={next => {
               setPeriodConfig(next)
               cacheRef.current.clear()
@@ -188,6 +194,16 @@ export default function App() {
           />
         ) : (
           <>
+            <HomeGreeting
+              action={(
+                <MonthPicker
+                  value={month ?? periodForDate(new Date(), periodConfig)}
+                  onChange={m => { setMonth(m); setCatFilter(null); setAccFilter(null) }}
+                  period={periodConfig}
+                  compactOnMobile
+                />
+              )}
+            />
             <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
               <TodayCard data={today} loading={loading} />
               <PaceCard
@@ -219,6 +235,7 @@ export default function App() {
             <TransactionsCard
               items={items}
               loading={loading && !items}
+              periodKey={month ?? undefined}
               filter={filter}
               onFilterChange={setFilter}
               search={search}
@@ -230,7 +247,8 @@ export default function App() {
             />
           </>
         )}
-      </main>
+        </main>
+      </div>
       {view === 'overview' && (overview?.accounts?.length ?? 0) > 0 && (
         <Button
           onClick={() => setTxnDialog({ open: true, editing: null })}
@@ -250,6 +268,30 @@ export default function App() {
       />
       <BottomNav view={view} onViewChange={setView} />
       <Toaster position="top-center" theme={theme} />
+    </div>
+  )
+}
+
+function HomeGreeting({ action }: { action?: ReactNode }) {
+  const [greeting, setGreeting] = useState(() => formatFriendlyGreeting())
+
+  useEffect(() => {
+    const id = setInterval(() => setGreeting(formatFriendlyGreeting()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+
+  return (
+    <div className="space-y-1 px-0.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="truncate font-heading text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+            {greeting.title}
+          </h1>
+          <p className="hidden text-sm text-muted-foreground sm:block">{greeting.message}</p>
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
+      <p className="text-[13px] text-muted-foreground sm:hidden">{greeting.message}</p>
     </div>
   )
 }

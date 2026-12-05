@@ -1,17 +1,19 @@
+import type { ReactNode } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { RupiahText } from '@/components/RupiahText'
 import { cn } from '@/lib/utils'
-import { formatRupiah, percent } from '@/lib/format'
+import { percent } from '@/lib/format'
 import type { Summary } from '@/lib/types'
 
 export function KpiCards({ summary, loading }: { summary?: Summary; loading: boolean }) {
   const net = summary?.net_cash_flow ?? 0
-  const items = [
-    { label: 'Pemasukan', value: formatRupiah(summary?.total_income), tone: '' },
-    { label: 'Pengeluaran', value: formatRupiah(summary?.total_expense), tone: '' },
+  const items: { label: string; value: ReactNode; tone: string }[] = [
+    { label: 'Pemasukan', value: <RupiahText amount={summary?.total_income} />, tone: '' },
+    { label: 'Pengeluaran', value: <RupiahText amount={summary?.total_expense} />, tone: '' },
     {
       label: 'Arus kas bersih',
-      value: formatRupiah(net),
+      value: <RupiahText amount={net} />,
       tone: net > 0 ? 'text-success' : net < 0 ? 'text-destructive' : ''
     },
     { label: 'Rasio tabungan', value: percent(summary?.savings_rate ?? 0), tone: '' }
@@ -26,7 +28,7 @@ export function KpiCards({ summary, loading }: { summary?: Summary; loading: boo
             {loading ? (
               <Skeleton className="h-6 w-24" />
             ) : (
-              <p className={cn('truncate text-xl font-semibold tabular-nums tracking-tight', item.tone)}>
+              <p className={cn('text-xl font-semibold tabular-nums tracking-tight', item.tone)}>
                 {item.value}
               </p>
             )}

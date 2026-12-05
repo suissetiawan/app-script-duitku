@@ -11,7 +11,8 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { api, humanMessage } from '@/lib/api'
-import { digitsOnly, formatRupiah, groupDigits } from '@/lib/format'
+import { digitsOnly, groupDigits } from '@/lib/format'
+import { RupiahText } from '@/components/RupiahText'
 import { isActive, type Category } from '@/lib/types'
 import { Chips, Field, SectionHeader, SwitchRow } from './shared'
 
@@ -89,7 +90,7 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
                   </div>
                   <Chips value={c.keywords} />
                   {Number(c.daily_limit) > 0 && (
-                    <p className="text-xs text-muted-foreground tabular-nums">Batas {formatRupiah(Number(c.daily_limit))}/hari</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">Batas <RupiahText amount={Number(c.daily_limit)} />/hari</p>
                   )}
                   {c.ai_notes && <p className="text-xs text-muted-foreground">{c.ai_notes}</p>}
                 </div>

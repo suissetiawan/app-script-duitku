@@ -1,4 +1,5 @@
-import { LogOut, Monitor, Moon, RefreshCw, Settings, Sun, User } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { LogOut, Monitor, Moon, Settings, Sun, User } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -7,10 +8,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NumiLogo } from '@/components/brand'
-import { cn } from '@/lib/utils'
+import { formatHeaderStatus } from '@/lib/format'
 import type { ThemePref } from '@/lib/theme'
-import type { PeriodConfig } from '@/lib/types'
-import { MonthPicker } from './MonthPicker'
 
 export type View = 'overview' | 'reports' | 'settings'
 
@@ -18,20 +17,36 @@ interface Props {
   env: 'production' | 'staging'
   view: View
   onViewChange: (v: View) => void
-  month: string
-  onMonthChange: (m: string) => void
-  period?: PeriodConfig
-  onRefresh: () => void
-  refreshing: boolean
   theme: ThemePref
   onThemeChange: (t: ThemePref) => void
   onLogout: () => void
 }
 
+function HeaderClockPill() {
+  const [status, setStatus] = useState(() => formatHeaderStatus())
+
+  useEffect(() => {
+    const id = setInterval(() => setStatus(formatHeaderStatus()), 15_000)
+    return () => clearInterval(id)
+  }, [])
+
+  return (
+    <div
+      aria-label={`${status.date}, ${status.time}`}
+      className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium whitespace-nowrap tabular-nums shadow-2xs sm:px-3 sm:text-xs"
+    >
+      <span className="text-muted-foreground">{status.date}</span>
+      <span aria-hidden className="size-1 rounded-full bg-brand-peach" />
+      <span className="text-foreground">{status.clock}</span>
+      <span className="hidden text-muted-foreground sm:inline">WIB</span>
+    </div>
+  )
+}
+
 export function AppHeader(p: Props) {
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+    <header className="shrink-0 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:sticky sm:top-0 sm:z-30">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-4">
           <div className="flex items-center gap-2">
             <NumiLogo className="text-xl" />
@@ -48,18 +63,8 @@ export function AppHeader(p: Props) {
           </Tabs>
         </div>
 
-        {p.view === 'overview' && (
-          <div className="hidden md:block">
-            <MonthPicker value={p.month} onChange={p.onMonthChange} period={p.period} />
-          </div>
-        )}
-
-        <div className="flex items-center gap-1">
-          {p.view === 'overview' && (
-            <Button variant="ghost" size="icon" aria-label="Muat ulang" onClick={p.onRefresh} disabled={p.refreshing}>
-              <RefreshCw className={cn(p.refreshing && 'animate-spin')} />
-            </Button>
-          )}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <HeaderClockPill />
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Menu akun" />}>
               <User />
@@ -86,13 +91,6 @@ export function AppHeader(p: Props) {
           </DropdownMenu>
         </div>
       </div>
-
-      {/* Mobile & tablet: month picker sits cleanly below top bar; main navigation lives in BottomNav on mobile */}
-      {p.view === 'overview' && (
-        <div className="flex justify-center border-t px-4 py-2 md:hidden">
-          <MonthPicker value={p.month} onChange={p.onMonthChange} period={p.period} />
-        </div>
-      )}
     </header>
   )
 }

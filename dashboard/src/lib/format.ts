@@ -9,6 +9,43 @@ export function formatRupiah(amount: number | string | undefined | null): string
   return `${sign}Rp${idr.format(Math.abs(Math.trunc(n)))}`
 }
 
+const COMPACT_UNITS = [
+  { divisor: 1_000_000_000_000, suffix: 'T' },
+  { divisor: 1_000_000_000, suffix: 'M' },
+  { divisor: 1_000_000, suffix: 'jt' },
+  { divisor: 1_000, suffix: 'rb' }
+] as const
+
+/**
+ * Compact display for large integer rupiah (`Rp253,2 jt`, `Rp1,5 M`, `Rp2 T`),
+ * leaving smaller amounts exact. Display-only; pair with full `formatRupiah` detail on hover/tap.
+ */
+export function formatCompactRupiah(
+  amount: number | string | undefined | null,
+  compactFrom = 1_000_000
+): string {
+  const raw = typeof amount === 'number' ? Math.trunc(amount) : parseInt(String(amount ?? 0), 10) || 0
+  const abs = Math.abs(raw)
+  if (abs < compactFrom) return formatRupiah(raw)
+
+  const sign = raw < 0 ? '−' : ''
+  for (let i = 0; i < COMPACT_UNITS.length; i++) {
+    const { divisor, suffix } = COMPACT_UNITS[i]
+    if (abs < divisor) continue
+    const scale = abs >= divisor * 100 ? 10 : 100
+    const scaled = Math.round((abs * scale) / divisor)
+    if (scaled >= 1000 * scale && i > 0) {
+      return `${sign}Rp1 ${COMPACT_UNITS[i - 1].suffix}`
+    }
+    const whole = Math.floor(scaled / scale)
+    const frac = scaled % scale
+    if (frac === 0) return `${sign}Rp${idr.format(whole)} ${suffix}`
+    const fracStr = String(frac).padStart(scale === 100 ? 2 : 1, '0').replace(/0+$/, '')
+    return `${sign}Rp${idr.format(whole)},${fracStr} ${suffix}`
+  }
+  return formatRupiah(raw)
+}
+
 /** "2026-11" for the given date (local time). */
 export function toMonthKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -100,4 +137,55 @@ export function halfHourTimes(): string[] {
 
 export function percent(fraction: number): string {
   return `${Math.round((fraction || 0) * 100)}%`
+}
+
+function jakartaHour(now: Date): number {
+  return Number(
+    new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', hour: 'numeric', hour12: false }).format(now)
+  ) % 24
+}
+
+export function greetingForHour(hour: number): { title: string; message: string } {
+  if (hour >= 4 && hour <= 10) {
+    return { title: 'Selamat pagi 👋', message: 'Yuk mulai hari ini dengan catatan yang rapi ✨' }
+  }
+  if (hour >= 11 && hour <= 14) {
+    return { title: 'Selamat siang 👋', message: 'Sempatin catat transaksi siangmu ya ✨' }
+  }
+  if (hour >= 15 && hour <= 17) {
+    return { title: 'Selamat sore 👋', message: 'Biar Numi bantu jagain catatan keuanganmu hari ini ✨' }
+  }
+  return { title: 'Selamat malam 👋', message: 'Saatnya rehat, yuk intip ringkasanmu hari ini ✨' }
+}
+
+export function formatFriendlyGreeting(now: Date = new Date()): { title: string; message: string } {
+  return greetingForHour(jakartaHour(now))
+}
+
+/**
+ * Short Indonesian date and 24h time in explicit `Asia/Jakarta` timezone
+ * (matching Numi backend timezone). Example: `date: "Sab, 5 Des"`, `clock: "21:08"`, `time: "21:08 WIB"`.
+ */
+export function formatHeaderStatus(now: Date = new Date()): {
+  date: string
+  clock: string
+  time: string
+} {
+  const date = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  }).format(now)
+  const clock = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).format(now).replace('.', ':')
+  return {
+    date,
+    clock,
+    time: `${clock} WIB`
+  }
 }

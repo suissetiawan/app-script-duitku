@@ -13,9 +13,10 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 ### Ditambahkan
 - **Fase 2 — Peningkatan Dashboard PWA**:
   - **Catat & Edit transaksi langsung dari PWA**: dialog transaksi (`Keluar`, `Masuk`, `Transfer`), tombol `+ Catat` (dan FAB di mobile), serta menu **Edit transaksi** dengan validasi server penuh (`createTransaction` + `updateTransaction`).
-  - **Pencarian & filter transaksi**: kotak pencarian teks di daftar transaksi serta klik kategori/rekening di kartu breakdown untuk memfilter transaksi.
+  - **Pencarian, filter & pagination transaksi**: kotak pencarian teks, klik kategori/rekening di kartu breakdown untuk memfilter transaksi, dan pagination (10 transaksi per halaman) di daftar transaksi mobile maupun desktop.
   - **Kartu Pace periode & Tren harian**: memantau ritme hari berjalan vs pemakaian anggaran + jatah aman/hari (`PaceCard`), serta grafik batang pengeluaran harian per periode (`DailyTrendCard`).
   - **Salin anggaran periode lalu**: tombol satu klik di Pengaturan → Anggaran.
+  - **Tanggal & jam pill di header + sapaan ramah & pemilih periode di beranda**: chip tanggal & jam `Asia/Jakarta` tampil di samping ikon akun di `AppHeader`, sapaan ramah (*Selamat pagi/siang/sore/malam*) sejajar dengan `MonthPicker` (mendukung swipe kiri/kanan di mobile) di bagian atas Ringkasan sehingga header tetap 1 baris ringkas, dan ikon refresh header dihapus karena sudah digantikan *pull-to-refresh* mobile.
 - **Fase 1 — Peningkatan Slack slash command `/numi`**:
   - Pencarian & rincian: `/numi cari <kata>`, `/numi kategori [nama]`, `/numi rekening [nama]`.
   - Monitoring pace periode gajian: `/numi jatah` (alias `pace`) untuk cek % periode berjalan vs % anggaran terpakai dan jatah aman per hari.
@@ -38,6 +39,13 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Berlaku seragam di Dashboard (Ringkasan & Pemilih Periode), Anggaran, Laporan & Review AI, notifikasi harian/bulanan, dan command `/numi` di Slack (`bulan`, `bulan lalu`, `budget`, `review`).
 
 ### Diperbaiki
+- **App-shell mobile anti-bounce, anti-zoom, pull-to-refresh & tab Pengaturan horizontal-only**:
+  - Mengunci viewport mobile (`html, body` `overscroll-behavior: none`, `touch-action: pan-x pan-y`, `maximum-scale=1.0, user-scalable=no`, plus `fixed inset-0` app shell dengan area konten `overscroll-y-contain`) agar tidak ikut tertarik atau ter-zoom secara tidak sengaja saat disentuh di HP.
+  - Menambahkan gestur *pull-to-refresh* khusus mobile (`PullToRefresh`) di bagian atas Ringkasan, Laporan, dan Pengaturan.
+  - Bar tab di Pengaturan dikunci ke gulir horizontal saja (`touch-pan-x`, `overflow-y-hidden`, `overscroll-y-none`, scrollbar disembunyikan).
+- **Tampilan angka ringkas (`RupiahText` & `formatCompactRupiah`) + layout `PaceCard`**:
+  - Nominal display `>= Rp1.000.000` diringkas ke satuan Indonesia (`jt`, `M`, `T`, dan `rb` bila diperlukan) di semua komponen Dashboard tanpa garis bawah tambahan; hover (desktop) atau tap (mobile) membuka popover angka penuh (dicatat juga di [docs/DESIGN_RULES.md](docs/DESIGN_RULES.md)).
+  - Tata letak `PaceCard` dirapikan menjadi hierarki metrik utama → progress bar → baris info kiri–kanan.
 - **Overflow horizontal di Pengaturan mobile**: menambahkan `flex-wrap` di `SectionHeader`, `min-w-0` pada `SettingsPage`, `w-36 sm:w-40` pada input nominal anggaran, serta `overflow-x-clip` di wrapper utama agar pemilih periode anggaran dan tab pengaturan tidak terpotong di layar sempit.
 - **`Input` padding override**: memastikan `pl-*` / `pr-*` kustom pada komponen `Input` tidak tertimpa kelas `pl-3` / `pr-3` bawaan sehingga ikon pencarian di daftar transaksi tidak bertumpuk dengan teks placeholder.
 

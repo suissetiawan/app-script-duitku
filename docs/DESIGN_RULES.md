@@ -27,7 +27,10 @@ Applies to every screen in `dashboard/`. The brand is **Numi** ([BRAND.md](BRAND
    - `warning` only for something the user has to act on.
    - No decorative colors.
 4. **Typography.** Use Plus Jakarta Sans (`font-heading`) for the logo and titles, and Inter for body text and numbers. Avoid extra weights and sizes.
-5. **Numbers use `tabular-nums`.** The main number in a card is the largest element.
+5. **Numbers use `tabular-nums` and compact display (`RupiahText`).** The main number in a card is the largest element.
+   - Display amounts `>= Rp1.000.000` use Indonesian compact notation via `RupiahText` / `formatCompactRupiah` (`jt`, `M`, `T`, and `rb` for smaller compact thresholds), while amounts below `Rp1.000.000` stay exact.
+   - Never add underlines or extra visual marks under numbers; hovering (desktop) or tapping (mobile) a compacted amount opens a popover with the exact Rupiah (`formatRupiah`), similar to YouTube counters.
+   - Form inputs and destructive confirmation dialogs (such as reversal confirmation) keep exact digits/Rupiah.
 6. **Spacing does the separating:** prefer `space-y-*` and `gap-*` over borders. Use at most one `Separator` between groups in a form.
 7. **Icons are minimal.** Use them only for actions (↻, ⋯, send) and for ⓘ. Card titles get no icon, except the AI feature (✦) so it stands apart from the computed numbers.
 8. **Mobile first.** Everything works at a 390 px width without horizontal scrolling. Tables become lists of cards.

@@ -1,8 +1,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { RupiahText } from '@/components/RupiahText'
 import { InfoTip } from '@/components/settings/shared'
-import { formatRupiah, shortRange } from '@/lib/format'
+import { shortRange } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { BudgetProgress, PeriodInfo, PeriodProgress } from '@/lib/types'
 
@@ -39,9 +40,13 @@ export function PaceCard({ period, progress, budgets, totalExpense, loading }: P
   const isOver = hasBudget && remaining < 0
   const isFast = hasBudget && !isOver && progress.is_current && usedPct > progress.elapsed_pct + 10
 
+  const heroAmount = hasBudget && progress.is_current
+    ? (isOver ? remaining : safeDaily)
+    : dailyAvg
+
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
         <div className="flex items-center gap-1">
           <CardTitle className="text-base sm:text-sm">Pace periode</CardTitle>
           <InfoTip label="Pace periode">
@@ -53,29 +58,15 @@ export function PaceCard({ period, progress, budgets, totalExpense, loading }: P
         </span>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <p className="text-[13px] text-muted-foreground sm:text-xs">
-              {hasBudget && progress.is_current
-                ? (isOver ? 'Anggaran terlewati' : 'Jatah aman/hari')
-                : 'Rata-rata/hari'}
-            </p>
-            <p className={cn('text-2xl font-semibold tabular-nums tracking-tight', isOver && 'text-destructive')}>
-              {hasBudget && progress.is_current
-                ? (isOver ? `−${formatRupiah(-remaining)}` : formatRupiah(safeDaily))
-                : formatRupiah(dailyAvg)}
-            </p>
-          </div>
-          <div className="text-right text-[13px] text-muted-foreground tabular-nums sm:text-xs">
-            <p>Hari ke-{progress.days_counted} dari {progress.days_in_month} ({progress.elapsed_pct}%)</p>
-            {hasBudget ? (
-              <p className={cn(isOver ? 'text-destructive' : isFast ? 'text-warning' : '')}>
-                Anggaran {usedPct}%{progress.is_current && !isOver ? ` · sisa ${progress.days_left} hari` : ''}
-              </p>
-            ) : (
-              <p>Total {formatRupiah(totalExpense)}</p>
-            )}
-          </div>
+        <div>
+          <p className="text-[13px] text-muted-foreground sm:text-xs">
+            {hasBudget && progress.is_current
+              ? (isOver ? 'Anggaran terlewati' : 'Jatah aman/hari')
+              : 'Rata-rata/hari'}
+          </p>
+          <p className={cn('mt-0.5 text-2xl font-semibold tabular-nums tracking-tight', isOver && 'text-destructive')}>
+            <RupiahText amount={heroAmount} />
+          </p>
         </div>
 
         <div className="relative">
@@ -93,6 +84,17 @@ export function PaceCard({ period, progress, budgets, totalExpense, loading }: P
               style={{ left: `${Math.min(99, Math.max(1, progress.elapsed_pct))}%` }}
               className="pointer-events-none absolute -top-0.5 h-3 w-0.5 rounded-full bg-foreground/60"
             />
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] text-muted-foreground tabular-nums sm:text-xs">
+          <span>Hari ke-{progress.days_counted}/{progress.days_in_month} ({progress.elapsed_pct}%)</span>
+          {hasBudget ? (
+            <span className={cn(isOver ? 'text-destructive' : isFast ? 'text-warning' : '')}>
+              Anggaran {usedPct}%{progress.is_current && !isOver ? ` · sisa ${progress.days_left} hari` : ''}
+            </span>
+          ) : (
+            <span>Total <RupiahText amount={totalExpense} /></span>
           )}
         </div>
       </CardContent>

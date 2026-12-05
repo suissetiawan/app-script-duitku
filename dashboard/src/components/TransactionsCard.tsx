@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ArrowRight, MoreHorizontal, Pencil, Plus, Search, Undo2, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowRight, ChevronLeft, ChevronRight, MoreHorizontal, Pencil, Plus, Search, Undo2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,7 +7,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { formatRupiah, shortDate } from '@/lib/format'
+import { RupiahText } from '@/components/RupiahText'
+import { shortDate } from '@/lib/format'
+import { paginate } from '@/lib/pagination'
 import { NumiMascot } from '@/components/brand'
 import { cn } from '@/lib/utils'
 import type { Transaction } from '@/lib/types'
@@ -17,10 +19,10 @@ export type TypeFilter = 'all' | 'expense' | 'income' | 'transfer'
 
 const TYPE_LABEL: Record<string, string> = { expense: 'Pengeluaran', income: 'Pemasukan', transfer: 'Transfer' }
 
-function signedAmount(t: Transaction) {
-  if (t.type === 'income') return `+${formatRupiah(t.amount)}`
-  if (t.type === 'expense') return `−${formatRupiah(t.amount)}`
-  return formatRupiah(t.amount)
+function amountPrefix(t: Transaction) {
+  if (t.type === 'income') return '+'
+  if (t.type === 'expense') return '−'
+  return ''
 }
 
 function amountTone(t: Transaction) {
@@ -64,9 +66,12 @@ function RowMenu({ t, onEdit, onReverse }: { t: Transaction; onEdit?: (t: Transa
   )
 }
 
+const PAGE_SIZE = 10
+
 interface Props {
   items?: Transaction[]
   loading: boolean
+  periodKey?: string
   filter: TypeFilter
   onFilterChange: (f: TypeFilter) => void
   search: string
@@ -78,9 +83,17 @@ interface Props {
 }
 
 export function TransactionsCard({
-  items, loading, filter, onFilterChange, search, onSearchChange, activeChips, onAdd, onEdit, onReverse
+  items, loading, periodKey, filter, onFilterChange, search, onSearchChange, activeChips, onAdd, onEdit, onReverse
 }: Props) {
   const [target, setTarget] = useState<Transaction | null>(null)
+  const [page, setPage] = useState(1)
+  const chipsKey = activeChips?.map(c => c.label).join('|') ?? ''
+
+  useEffect(() => {
+    setPage(1)
+  }, [periodKey, filter, search, chipsKey])
+
+  const paged = paginate(items ?? [], page, PAGE_SIZE)
 
   return (
     <Card>
@@ -156,7 +169,7 @@ export function TransactionsCard({
           <>
             {/* Mobile: stacked list */}
             <ul className="divide-y md:hidden">
-              {items.map(t => (
+              {paged.items.map(t => (
                 <li key={t.transaction_id} className={cn('flex items-center gap-3 px-4 py-3.5', t.status === 'reversed' && 'opacity-60')}>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="truncate text-[15px] font-medium">{t.description || TYPE_LABEL[t.type]}</p>
@@ -165,7 +178,9 @@ export function TransactionsCard({
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className={cn('text-[15px] font-medium tabular-nums', amountTone(t))}>{signedAmount(t)}</p>
+                    <p className={cn('text-[15px] font-medium tabular-nums', amountTone(t))}>
+                      <RupiahText amount={t.amount} prefix={amountPrefix(t)} />
+                    </p>
                     {t.status === 'reversed' && <p className="text-xs text-muted-foreground">Dibatalkan</p>}
                   </div>
                   <RowMenu t={t} onEdit={onEdit} onReverse={setTarget} />
@@ -187,7 +202,7 @@ export function TransactionsCard({
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {items.map(t => (
+                  {paged.items.map(t => (
                     <tr key={t.transaction_id} className={cn('hover:bg-muted/40', t.status === 'reversed' && 'opacity-60')}>
                       <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground tabular-nums">{shortDate(t.date)}</td>
                       <td className="max-w-64 px-4 py-2.5">
@@ -198,13 +213,48 @@ export function TransactionsCard({
                       </td>
                       <td className="px-4 py-2.5 text-muted-foreground">{t.type === 'transfer' ? 'Transfer' : (t.category_name || '–')}</td>
                       <td className="px-4 py-2.5 text-muted-foreground">{accountText(t)}</td>
-                      <td className={cn('px-4 py-2.5 text-right whitespace-nowrap tabular-nums', amountTone(t))}>{signedAmount(t)}</td>
+                      <td className={cn('px-4 py-2.5 text-right whitespace-nowrap tabular-nums', amountTone(t))}>
+                        <RupiahText amount={t.amount} prefix={amountPrefix(t)} />
+                      </td>
                       <td className="px-4 py-1.5 text-right"><RowMenu t={t} onEdit={onEdit} onReverse={setTarget} /></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+
+            {paged.totalPages > 1 && (
+              <div className="flex items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground tabular-nums">
+                <span>
+                  {paged.from}–{paged.to} dari {paged.total}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Halaman sebelumnya"
+                    disabled={paged.page <= 1}
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <span className="min-w-12 text-center font-medium text-foreground">
+                    {paged.page} / {paged.totalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Halaman berikutnya"
+                    disabled={paged.page >= paged.totalPages}
+                    onClick={() => setPage(p => Math.min(paged.totalPages, p + 1))}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </CardContent>

@@ -6,7 +6,8 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
-import { digitsOnly as digits, formatRupiah, groupDigits as grouped, isCustomPayday, periodForDate, shiftMonth } from '@/lib/format'
+import { digitsOnly as digits, groupDigits as grouped, isCustomPayday, periodForDate, shiftMonth } from '@/lib/format'
+import { RupiahText } from '@/components/RupiahText'
 import { isActive, type Category, type PeriodConfig } from '@/lib/types'
 import { MonthPicker } from '../MonthPicker'
 import { SectionHeader } from './shared'
@@ -122,7 +123,7 @@ export function BudgetsSettings({ token, categories, period, onError }: Props) {
       </Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <p className="text-sm text-muted-foreground tabular-nums">Total {formatRupiah(total)}</p>
+          <p className="text-sm text-muted-foreground tabular-nums">Total <RupiahText amount={total} /></p>
           <Button type="button" variant="outline" size="sm" onClick={copyFromPrevious} disabled={loading || busy || copying}>
             <Copy />
             {copying ? 'Menyalin…' : 'Salin periode lalu'}

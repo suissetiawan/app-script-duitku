@@ -94,7 +94,7 @@ export function LoginScreen({ env, notice, onLoggedIn }: Props) {
   const mood: MascotMood = busy ? 'thinking' : error ? 'sad' : 'happy'
 
   return (
-    <main className="relative flex min-h-svh w-full flex-col overflow-hidden bg-card md:items-center md:justify-center md:bg-background md:p-8">
+    <main className="fixed inset-0 flex flex-col overflow-y-auto overscroll-none bg-card sm:relative sm:min-h-svh sm:w-full sm:overflow-hidden md:items-center md:justify-center md:bg-background md:p-8">
       {/* Decorative pastel corner shapes & floating dots (Numi brand palette) */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-24 -left-24 size-64 rounded-full bg-brand-blue/15 md:size-88" />

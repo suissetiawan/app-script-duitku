@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import {
-  digitsOnly, formatRupiah, groupDigits, halfHourTimes, isCustomPayday,
-  monthLabel, percent, periodForDate, periodRange, shiftMonth, shortDate, shortRange, toMonthKey
+  digitsOnly, formatCompactRupiah, formatFriendlyGreeting, formatHeaderStatus, formatRupiah,
+  greetingForHour, groupDigits, halfHourTimes, isCustomPayday, monthLabel, percent, periodForDate,
+  periodRange, shiftMonth, shortDate, shortRange, toMonthKey
 } from './format'
 import { humanMessage } from './api'
 
@@ -20,6 +21,27 @@ describe('formatRupiah', () => {
   })
   test('never shows fractional rupiah', () => {
     expect(formatRupiah(1500.7)).toBe('Rp1.500')
+  })
+})
+
+describe('formatCompactRupiah', () => {
+  test('leaves values below compactFrom exact', () => {
+    expect(formatCompactRupiah(0)).toBe('Rp0')
+    expect(formatCompactRupiah(500_000)).toBe('Rp500.000')
+    expect(formatCompactRupiah(-999_999)).toBe('−Rp999.999')
+  })
+  test('compacts jt, M, T, and rb with Indonesian units', () => {
+    expect(formatCompactRupiah(5_000_000)).toBe('Rp5 jt')
+    expect(formatCompactRupiah(1_250_000)).toBe('Rp1,25 jt')
+    expect(formatCompactRupiah(23_018_455)).toBe('Rp23,02 jt')
+    expect(formatCompactRupiah(253_203_000)).toBe('Rp253,2 jt')
+    expect(formatCompactRupiah(-253_203_000)).toBe('−Rp253,2 jt')
+    expect(formatCompactRupiah(1_500_000_000)).toBe('Rp1,5 M')
+    expect(formatCompactRupiah(2_000_000_000_000)).toBe('Rp2 T')
+    expect(formatCompactRupiah(250_000, 1_000)).toBe('Rp250 rb')
+  })
+  test('promotes to next unit when rounding hits 1000', () => {
+    expect(formatCompactRupiah(999_990_000)).toBe('Rp1 M')
   })
 })
 
@@ -94,5 +116,25 @@ describe('payday period helpers', () => {
     expect(periodRange('2026-03', cfg)).toEqual({ from: '2026-02-28', to: '2026-03-30', days: 31 })
     expect(periodForDate('2026-02-27', cfg)).toBe('2026-02')
     expect(periodForDate('2026-02-28', cfg)).toBe('2026-03')
+  })
+})
+
+describe('header status & greeting helpers (Asia/Jakarta)', () => {
+  test('greetingForHour covers morning, afternoon, evening, and night with friendly copy', () => {
+    expect(greetingForHour(6).title).toContain('Selamat pagi')
+    expect(greetingForHour(12).title).toContain('Selamat siang')
+    expect(greetingForHour(16).title).toContain('Selamat sore')
+    expect(greetingForHour(21).title).toContain('Selamat malam')
+    expect(greetingForHour(2).title).toContain('Selamat malam')
+  })
+  test('formatHeaderStatus and formatFriendlyGreeting use Asia/Jakarta', () => {
+    // 2026-12-05T14:08:00Z = 21:08 WIB on Sab, 5 Des 2026
+    const sample = new Date('2026-12-05T14:08:00Z')
+    const status = formatHeaderStatus(sample)
+    const greeting = formatFriendlyGreeting(sample)
+    expect(status.clock).toBe('21:08')
+    expect(status.time).toBe('21:08 WIB')
+    expect(status.date).toMatch(/5/)
+    expect(greeting.title).toContain('Selamat malam')
   })
 })

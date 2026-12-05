@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type MutableRefObject } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/lib/api'
@@ -31,10 +31,11 @@ interface Props {
   theme: ThemePref
   onThemeChange: (t: ThemePref) => void
   onPeriodSaved?: (next: PeriodConfig) => void
+  refreshRef?: MutableRefObject<(() => Promise<void>) | null>
   onError: (err: unknown, title: string) => void
 }
 
-export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPeriodSaved, onError }: Props) {
+export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPeriodSaved, refreshRef, onError }: Props) {
   const [section, setSection] = useState<Section>('accounts')
   const [data, setData] = useState<Settings | null>(null)
 
@@ -44,12 +45,16 @@ export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPer
   }, [token, onError])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (refreshRef) refreshRef.current = load
+    return () => { if (refreshRef) refreshRef.current = null }
+  }, [refreshRef, load])
 
   return (
     <div className="min-w-0 space-y-6">
       <Tabs value={section} onValueChange={v => setSection(v as Section)} className="w-full min-w-0">
-        {/* Scrolls sideways on narrow phones instead of wrapping */}
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        {/* Horizontal-only scroll on narrow phones; never pan or bounce vertically */}
+        <div className="-mx-4 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none touch-pan-x px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
           <TabsList>
             {SECTIONS.map(s => <TabsTrigger key={s.value} value={s.value}>{s.label}</TabsTrigger>)}
           </TabsList>

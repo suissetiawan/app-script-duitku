@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { RupiahText } from '@/components/RupiahText'
 import { formatRupiah, shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { DailyTrendPoint } from '@/lib/types'
@@ -36,7 +37,7 @@ export function DailyTrendCard({ data, loading }: Props) {
         <CardTitle className="text-base sm:text-sm">Tren harian</CardTitle>
         {shown && max > 0 && (
           <span className="text-[13px] text-muted-foreground tabular-nums sm:text-xs">
-            {shortDate(shown.date)} · {formatRupiah(shown.amount)}
+            {shortDate(shown.date)} · <RupiahText amount={shown.amount} />
           </span>
         )}
       </CardHeader>

@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MonthPicker } from '@/components/MonthPicker'
 import { ReviewCard } from '@/components/ReviewCard'
+import { RupiahText } from '@/components/RupiahText'
 import { api } from '@/lib/api'
-import { formatRupiah, isCustomPayday, periodForDate, shortDate, shortRange } from '@/lib/format'
+import { isCustomPayday, periodForDate, shortDate, shortRange } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { PeriodConfig, Report, ReportPeriod } from '@/lib/types'
 
 interface Props {
   token: string
   periodConfig?: PeriodConfig
+  refreshRef?: MutableRefObject<(() => Promise<void>) | null>
   onError: (err: unknown, title: string) => void
 }
 
@@ -30,7 +32,7 @@ function Change({ pct, suffix = '' }: { pct: number | null | undefined; suffix?:
   return <span className={cn('tabular-nums', tone)}>{pct > 0 ? '▲' : pct < 0 ? '▼' : '='}{Math.abs(pct)}%{suffix}</span>
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   return (
     <div className="space-y-0.5">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -52,7 +54,7 @@ function Loading() {
 }
 
 /** Same reports as the Slack /numi command, laid out for the screen. */
-export function ReportsPage({ token, periodConfig, onError }: Props) {
+export function ReportsPage({ token, periodConfig, refreshRef, onError }: Props) {
   const [period, setPeriod] = useState<ReportPeriod>('today')
   const [month, setMonth] = useState(() => periodForDate(new Date(), periodConfig))
   const [report, setReport] = useState<Report>()
@@ -66,16 +68,29 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
     setMonth(periodForDate(new Date(), periodConfig))
   }, [periodConfig])
 
-  useEffect(() => {
-    let alive = true
-    setReport(cache.current.get(key))
+  const latestKeyRef = useRef(key)
+  useEffect(() => { latestKeyRef.current = key }, [key])
+
+  const load = useCallback(async (force = false) => {
+    if (force) cache.current.delete(key)
+    else setReport(cache.current.get(key))
     setLoading(true)
-    api.report(token, period, period === 'month' ? month : undefined)
-      .then(r => { cache.current.set(key, r); if (alive) setReport(r) })
-      .catch(err => { if (alive) onError(err, 'Gagal memuat laporan') })
-      .finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
+    try {
+      const r = await api.report(token, period, period === 'month' ? month : undefined)
+      cache.current.set(key, r)
+      if (latestKeyRef.current === key) setReport(r)
+    } catch (err) {
+      if (latestKeyRef.current === key) onError(err, 'Gagal memuat laporan')
+    } finally {
+      if (latestKeyRef.current === key) setLoading(false)
+    }
   }, [token, period, month, key, onError])
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (refreshRef) refreshRef.current = () => load(true)
+    return () => { if (refreshRef) refreshRef.current = null }
+  }, [refreshRef, load])
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -107,7 +122,9 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
                   )}
                 </p>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <p className="text-3xl font-semibold tabular-nums tracking-tight sm:text-2xl">{formatRupiah(report.total_expense)}</p>
+                  <p className="text-3xl font-semibold tabular-nums tracking-tight sm:text-2xl">
+                    <RupiahText amount={report.total_expense} />
+                  </p>
                   <p className="text-[13px] text-muted-foreground sm:text-xs">
                     {report.transaction_count} transaksi
                     {report.kind === 'month' && report.previous.expense_change_pct !== null && (
@@ -118,17 +135,17 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
               </div>
               {report.kind === 'month' ? (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <Stat label="Pemasukan" value={formatRupiah(report.total_income)} />
+                  <Stat label="Pemasukan" value={<RupiahText amount={report.total_income} />} />
                   <Stat
                     label="Selisih"
-                    value={formatRupiah(report.net_cash_flow)}
+                    value={<RupiahText amount={report.net_cash_flow} />}
                     tone={report.net_cash_flow > 0 ? 'text-success' : report.net_cash_flow < 0 ? 'text-destructive' : ''}
                   />
                   <Stat label="Tabungan" value={report.total_income > 0 ? `${report.savings_rate_pct}%` : '–'} />
-                  <Stat label="Rata-rata/hari" value={formatRupiah(report.daily_average_expense)} />
+                  <Stat label="Rata-rata/hari" value={<RupiahText amount={report.daily_average_expense} />} />
                 </div>
               ) : report.total_income > 0 ? (
-                <Stat label="Pemasukan" value={formatRupiah(report.total_income)} />
+                <Stat label="Pemasukan" value={<RupiahText amount={report.total_income} />} />
               ) : null}
             </CardContent>
           </Card>
@@ -153,9 +170,9 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
                             <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                               <span className="truncate">{c.category_name}</span>
                               <span className={cn('shrink-0 tabular-nums', over && 'text-destructive')}>
-                                {formatRupiah(c.amount)}
+                                <RupiahText amount={c.amount} />
                                 {limit > 0
-                                  ? <span className="text-muted-foreground"> / {formatRupiah(limit)}</span>
+                                  ? <span className="text-muted-foreground"> / <RupiahText amount={limit} /></span>
                                   : <span className="text-muted-foreground"> · {pct}%</span>}
                                 {'change_pct' in c && typeof c.change_pct === 'number' && <> <Change pct={c.change_pct} /></>}
                               </span>
@@ -188,7 +205,9 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
                       <li key={a.account_id} className="space-y-1.5">
                         <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                           <span className="truncate">{a.account_name}</span>
-                          <span className="shrink-0 tabular-nums">{formatRupiah(a.amount)} <span className="text-muted-foreground">· {a.share_pct}%</span></span>
+                          <span className="shrink-0 tabular-nums">
+                            <RupiahText amount={a.amount} /> <span className="text-muted-foreground">· {a.share_pct}%</span>
+                          </span>
                         </div>
                         <Progress value={a.share_pct} aria-label={`${a.account_name} ${a.share_pct}%`} />
                       </li>
@@ -217,7 +236,10 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
                               className={cn(b.is_over && '[&_[data-slot=progress-indicator]]:bg-destructive')}
                             />
                             <p className="text-xs text-muted-foreground tabular-nums">
-                              {formatRupiah(b.actual)} / {formatRupiah(b.planned)} · {b.is_over ? `lebih ${formatRupiah(-b.remaining)}` : `sisa ${formatRupiah(b.remaining)}`}
+                              <RupiahText amount={b.actual} /> / <RupiahText amount={b.planned} /> ·{' '}
+                              {b.is_over
+                                ? <>lebih <RupiahText amount={-b.remaining} /></>
+                                : <>sisa <RupiahText amount={b.remaining} /></>}
                             </p>
                           </li>
                         ))}
@@ -236,7 +258,7 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
                               {t.description || t.category_name}
                               <span className="text-xs text-muted-foreground"> · {shortDate(t.date)}</span>
                             </span>
-                            <span className="shrink-0 tabular-nums">{formatRupiah(t.amount)}</span>
+                            <span className="shrink-0 tabular-nums"><RupiahText amount={t.amount} /></span>
                           </li>
                         ))}
                       </ul>
