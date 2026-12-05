@@ -1,0 +1,3 @@
+# Salin ke .dev.vars untuk tes lokal dengan: npx wrangler pages dev dist-pages
+APPS_SCRIPT_WEBAPP_URL=https://script.google.com/macros/s/REPLACE_WITH_DEPLOYMENT_ID/exec
+GATEWAY_SHARED_SECRET=replace-with-same-secret-as-apps-script

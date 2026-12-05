@@ -1,6 +1,6 @@
 /**
- * Numi - Dashboard Web Service
- * Serves HTML Service and handles server calls via google.script.run
+ * Numi - Dashboard Service
+ * Handles dashboard read/write RPC calls from the Cloudflare Pages PWA via ApiHandler.
  */
 
 function _dashGetTxService() {
@@ -44,19 +44,6 @@ function _getRepos() {
 function _verifyOwnerAuthorization(token) {
   const mod = (typeof DashboardAuth !== 'undefined') ? DashboardAuth : require('./DashboardAuth.js').DashboardAuth;
   return mod.verify(token);
-}
-
-/**
- * HTTP GET entrypoint for Apps Script Web App
- */
-function doGet(e) {
-  // Dashboard.html is a static single-file build of dashboard/ (React + shadcn/ui).
-  // It contains no data; everything is fetched through token-checked functions below.
-  const env = _dashConfig().appEnv();
-  return HtmlService.createHtmlOutputFromFile('Dashboard')
-    .setTitle(env === 'staging' ? '[Staging] Numi' : 'Numi')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
 function _dashConfig() {
@@ -485,7 +472,6 @@ function saveBudget(token, input) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     setRepositories,
-    doGet,
     getAppInfo,
     getDashboardSummary,
     getOverview,

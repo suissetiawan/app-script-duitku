@@ -71,7 +71,7 @@ export function TransactionsCard({ items, loading, filter, onFilterChange, onRev
   return (
     <Card>
       <CardHeader className="gap-3 sm:flex sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle className="text-sm">Transaksi</CardTitle>
+        <CardTitle className="text-base sm:text-sm">Transaksi</CardTitle>
         <Tabs value={filter} onValueChange={v => onFilterChange(v as TypeFilter)}>
           <TabsList className="w-full sm:w-fit">
             <TabsTrigger value="all">Semua</TabsTrigger>
@@ -96,15 +96,15 @@ export function TransactionsCard({ items, loading, filter, onFilterChange, onRev
             {/* Mobile: stacked list */}
             <ul className="divide-y md:hidden">
               {items.map(t => (
-                <li key={t.transaction_id} className={cn('flex items-center gap-3 px-4 py-3', t.status === 'reversed' && 'opacity-60')}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{t.description || TYPE_LABEL[t.type]}</p>
-                    <p className="truncate text-xs text-muted-foreground">
+                <li key={t.transaction_id} className={cn('flex items-center gap-3 px-4 py-3.5', t.status === 'reversed' && 'opacity-60')}>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="truncate text-[15px] font-medium">{t.description || TYPE_LABEL[t.type]}</p>
+                    <p className="truncate text-[13px] text-muted-foreground">
                       {shortDate(t.date)} · {t.type === 'transfer' ? accountPlain(t) : `${t.category_name || '–'} · ${accountPlain(t)}`}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className={cn('text-sm font-medium tabular-nums', amountTone(t))}>{signedAmount(t)}</p>
+                    <p className={cn('text-[15px] font-medium tabular-nums', amountTone(t))}>{signedAmount(t)}</p>
                     {t.status === 'reversed' && <p className="text-xs text-muted-foreground">Dibatalkan</p>}
                   </div>
                   <RowMenu t={t} onReverse={setTarget} />

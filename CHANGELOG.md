@@ -10,7 +10,14 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
-### Ditambahkan
+### Diubah
+- **Dashboard dipindahkan ke Cloudflare Pages + PWA** (UI `Dashboard.html` dan `doGet` dihapus dari Apps Script):
+  - `dashboard/` kini mem-build SPA PWA langsung ke `dist-pages/` dengan proxy same-origin `POST /api/rpc` (`dashboard/functions/api/rpc.js`) ke `action: "dashboardCall"` di `ApiHandler.js`.
+  - Aset PWA (`manifest.webmanifest`, app-shell `sw.js`, dan ikon `180/192/512 px` dari `docs/brand/numi-app-icon.png`) serta script `npm run deploy:pages:staging|prod`.
+  - `GET /` dan `GET /dashboard` di Worker `gateway` mengarahkan ke `DASHBOARD_URL`.
+- **Tampilan mobile ditingkatkan**:
+  - Bottom navigation bar (`Ringkasan`, `Laporan`, `Pengaturan`) khusus layar mobile dengan area sentuh minimal 56–60 px dan safe-area inset.
+  - Ukuran teks, ikon, input (`16px` untuk mencegah auto-zoom iOS), select, tab, dan tombol diperbesar pada layar mobile agar lebih mudah dibaca dan disentuh.
 - **Mode periode gajian (`period_mode` & `payday_day`)** yang bisa diatur di **Pengaturan → Periode**:
   - Pilihan mode **Bulanan** (tgl 1–akhir bulan) atau **Tanggal gajian** (tgl 1–31, otomatis menyesuaikan panjang bulan termasuk Februari).
   - Penamaan periode mengikuti bulan berakhirnya (misalnya tanggal gajian 25: `25 Nov – 24 Des` dihitung sebagai periode **Desember**).

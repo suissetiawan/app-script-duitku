@@ -37,6 +37,16 @@ function _apiConfig() {
   return require('./Config.js').Config;
 }
 
+const DASHBOARD_ALLOWED_FNS = [
+  'getAppInfo', 'dashboardLogin', 'dashboardChangePin',
+  'getOverview', 'getDashboardSummary', 'getMonthlyReview', 'getReport',
+  'listTransactions', 'updateTransaction', 'reverseTransaction',
+  'listAccounts', 'listCategories', 'listBudgets', 'saveBudget',
+  'getSettings', 'saveAccount', 'saveCategory', 'listBudgetSettings',
+  'saveBudgetSetting', 'savePeriodSettings',
+  'saveNotificationSettings', 'sendTestReport', 'sendTestMonthlyReport'
+];
+
 class ApiHandler {
   constructor(options = {}) {
     const geminiMod = _apiGetGemini();
@@ -50,6 +60,7 @@ class ApiHandler {
     this.utils = options.utils || _apiGetUtils();
     this.notifications = options.notifications !== undefined ? options.notifications : _apiGetNotifications();
     this.slashCommands = options.slashCommands || null;
+    this.dashboardFns = options.dashboardFns || null;
   }
 
   getSharedSecret() {
@@ -100,6 +111,9 @@ class ApiHandler {
     }
     if (action === 'slashCommand') {
       return this.handleSlashCommand(envelope.payload.command, correlationId);
+    }
+    if (action === 'dashboardCall') {
+      return this.handleDashboardCall(envelope.payload, correlationId);
     }
 
     return this._formatResponse(false, null, { code: 'UNKNOWN_ACTION', message: `Unknown action: ${action}` }, correlationId);
@@ -302,6 +316,46 @@ class ApiHandler {
     } catch (err) {
       console.error(`[${correlationId}] Slash command failed: ${err && err.message}`);
       return this._formatResponse(false, null, { code: 'COMMAND_FAILED', message: 'Data belum bisa diambil. Coba lagi sebentar.' }, correlationId);
+    }
+  }
+
+  /**
+   * Dashboard RPC bridge for Cloudflare Pages proxy.
+   * Only allowlisted dashboard functions can run; every sensitive function still enforces
+   * DashboardAuth.verify(token) inside its own implementation.
+   */
+  handleDashboardCall(payload, correlationId) {
+    const fn = payload && typeof payload.fn === 'string' ? payload.fn : '';
+    if (DASHBOARD_ALLOWED_FNS.indexOf(fn) === -1) {
+      return this._formatResponse(false, null, { code: 'UNKNOWN_FUNCTION', message: 'Fungsi dashboard tidak dikenal.' }, correlationId);
+    }
+    const args = payload && payload.args !== undefined ? payload.args : [];
+    if (!Array.isArray(args) || args.length > 5) {
+      return this._formatResponse(false, null, { code: 'INVALID_ARGS', message: 'Argumen dashboard tidak valid.' }, correlationId);
+    }
+    let target = this.dashboardFns && typeof this.dashboardFns[fn] === 'function' ? this.dashboardFns[fn] : null;
+    if (!target && typeof globalThis !== 'undefined' && typeof globalThis[fn] === 'function') {
+      target = globalThis[fn];
+    }
+    if (!target && typeof require !== 'undefined') {
+      const mods = ['./DashboardService.js', './DashboardAuth.js', './SettingsService.js', './NotificationService.js'];
+      for (let i = 0; i < mods.length && !target; i++) {
+        const mod = require(mods[i]);
+        if (mod && typeof mod[fn] === 'function') target = mod[fn];
+      }
+    }
+    if (typeof target !== 'function') {
+      return this._formatResponse(false, null, { code: 'FUNCTION_UNAVAILABLE', message: `Fungsi ${fn} belum tersedia.` }, correlationId);
+    }
+    try {
+      const result = target.apply(null, args);
+      return this._formatResponse(true, result, null, correlationId);
+    } catch (err) {
+      const msg = String((err && err.message) || err || 'Terjadi kesalahan.');
+      const match = /^([A-Z_]+):\s*(.+)$/.exec(msg);
+      const code = match ? match[1] : 'DASHBOARD_ERROR';
+      console.error(`[${correlationId}] Dashboard call ${fn} failed (${code}): ${msg.slice(0, 200)}`);
+      return this._formatResponse(false, null, { code, message: msg }, correlationId);
     }
   }
 

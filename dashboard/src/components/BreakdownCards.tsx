@@ -19,14 +19,14 @@ function Rows({ count = 3 }: { count?: number }) {
 }
 
 function Empty({ children }: { children: string }) {
-  return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>
+  return <p className="py-6 text-center text-[15px] text-muted-foreground sm:text-sm">{children}</p>
 }
 
 export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]; total: number; loading: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Per kategori</CardTitle>
+        <CardTitle className="text-base sm:text-sm">Per kategori</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran.</Empty> : (
@@ -35,7 +35,7 @@ export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]
               const pct = total > 0 ? Math.round((c.amount / total) * 100) : 0
               return (
                 <li key={c.category_id} className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                     <span className="truncate">{c.category_name}</span>
                     <span className="shrink-0 tabular-nums">
                       {formatRupiah(c.amount)} <span className="text-muted-foreground">· {pct}%</span>
@@ -57,14 +57,14 @@ export function AccountCard({ data, loading }: { data?: AccountAmount[]; loading
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Per rekening</CardTitle>
+        <CardTitle className="text-base sm:text-sm">Per rekening</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran.</Empty> : (
           <ul className="space-y-4">
             {data.map(a => (
               <li key={a.account_id} className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-3 text-sm">
+                <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                   <span className="truncate">{a.account_name}</span>
                   <span className="shrink-0 tabular-nums">
                     {formatRupiah(a.amount)} <span className="text-muted-foreground">· {a.share_pct}%</span>
@@ -84,14 +84,14 @@ export function BudgetCard({ data, loading }: { data?: BudgetProgress[]; loading
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Anggaran</CardTitle>
+        <CardTitle className="text-base sm:text-sm">Anggaran</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? <Rows count={2} /> : !data?.length ? <Empty>Belum ada anggaran.</Empty> : (
           <ul className="space-y-4">
             {data.map(b => (
               <li key={b.budget_id} className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-3 text-sm">
+                <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                   <span className="truncate">{b.category_name}</span>
                   <span className={cn('shrink-0 tabular-nums', b.is_over_budget && 'text-destructive')}>
                     {b.percentage_used}%
@@ -102,7 +102,7 @@ export function BudgetCard({ data, loading }: { data?: BudgetProgress[]; loading
                   aria-label={`${b.category_name} ${b.percentage_used}%`}
                   className={cn(b.is_over_budget && '[&_[data-slot=progress-indicator]]:bg-destructive')}
                 />
-                <p className="text-xs text-muted-foreground tabular-nums">
+                <p className="text-[13px] text-muted-foreground tabular-nums sm:text-xs">
                   {formatRupiah(b.actual_spending)} dari {formatRupiah(b.planned_amount)}
                   {' · '}
                   {b.remaining_amount >= 0 ? `sisa ${formatRupiah(b.remaining_amount)}` : `lebih ${formatRupiah(-b.remaining_amount)}`}

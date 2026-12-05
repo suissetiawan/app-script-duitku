@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
+import { BottomNav } from '@/components/BottomNav'
 import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { KpiCards } from '@/components/KpiCards'
 import { ReportsPage } from '@/components/ReportsPage'
@@ -9,7 +10,7 @@ import { TodayCard } from '@/components/TodayCard'
 import { LoginScreen } from '@/components/LoginScreen'
 import { SettingsPage } from '@/components/SettingsPage'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
-import { api, AuthError, humanMessage, isAppsScript, session } from '@/lib/api'
+import { api, AuthError, humanMessage, isMockMode, session } from '@/lib/api'
 import { periodForDate } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
 import type { AppInfo, Overview, PeriodConfig, TodaySnapshot, Transaction } from '@/lib/types'
@@ -18,7 +19,7 @@ export default function App() {
   const [env, setEnv] = useState<AppInfo['env']>('production')
   // Local preview only (npm run dev, not Apps Script): ?demo skips login with mock data.
   const [token, setToken] = useState<string | null>(() =>
-    session.get() ?? (!isAppsScript() && new URLSearchParams(location.search).has('demo') ? 'mock.token' : null))
+    session.get() ?? (isMockMode() && new URLSearchParams(location.search).has('demo') ? 'mock.token' : null))
   const [loginNotice, setLoginNotice] = useState<string | null>(null)
   const [view, setView] = useState<View>('overview')
   const { theme, setTheme } = useTheme()
@@ -127,7 +128,7 @@ export default function App() {
         refreshing={loading}
         onLogout={() => logout('Sampai jumpa! Kamu sudah keluar 👋')}
       />
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6">
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
         {view === 'reports' ? (
           <ReportsPage token={token} periodConfig={periodConfig} onError={handleError} />
         ) : view === 'settings' ? (
@@ -162,6 +163,7 @@ export default function App() {
           </>
         )}
       </main>
+      <BottomNav view={view} onViewChange={setView} />
       <Toaster position="top-center" theme={theme} />
     </div>
   )

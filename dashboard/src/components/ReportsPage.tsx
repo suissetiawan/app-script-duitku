@@ -97,7 +97,7 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
           <Card>
             <CardContent className="space-y-4">
               <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[13px] text-muted-foreground sm:text-xs">
                   {report.kind === 'day' && shortDate(report.date)}
                   {report.kind === 'period' && `${shortDate(report.from)} – ${shortDate(report.to)}`}
                   {report.kind === 'month' && (
@@ -107,8 +107,8 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
                   )}
                 </p>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <p className="text-2xl font-semibold tabular-nums tracking-tight">{formatRupiah(report.total_expense)}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-3xl font-semibold tabular-nums tracking-tight sm:text-2xl">{formatRupiah(report.total_expense)}</p>
+                  <p className="text-[13px] text-muted-foreground sm:text-xs">
                     {report.transaction_count} transaksi
                     {report.kind === 'month' && report.previous.expense_change_pct !== null && (
                       <> · <Change pct={report.previous.expense_change_pct} suffix={report.period_mode === 'payday' && (report.payday_day ?? 1) > 1 ? ' vs periode lalu' : ' vs bln lalu'} /></>
@@ -135,13 +135,13 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
 
           <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
             <Card>
-              <CardHeader><CardTitle className="text-sm">Per kategori</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base sm:text-sm">Per kategori</CardTitle></CardHeader>
               <CardContent>
                 {(() => {
                   const rows = report.kind === 'day'
                     ? report.categories.filter(c => c.amount > 0 || c.daily_limit > 0)
                     : report.categories.filter(c => c.amount > 0)
-                  if (!rows.length) return <p className="py-6 text-center text-sm text-muted-foreground">Belum ada pengeluaran.</p>
+                  if (!rows.length) return <p className="py-6 text-center text-[15px] text-muted-foreground sm:text-sm">Belum ada pengeluaran.</p>
                   return (
                     <ul className="space-y-4">
                       {rows.map(c => {
@@ -150,7 +150,7 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
                         const pct = limit > 0 ? Math.round((c.amount / limit) * 100) : ('share_pct' in c ? c.share_pct : 0)
                         return (
                           <li key={c.category_id} className="space-y-1.5">
-                            <div className="flex items-baseline justify-between gap-3 text-sm">
+                            <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                               <span className="truncate">{c.category_name}</span>
                               <span className={cn('shrink-0 tabular-nums', over && 'text-destructive')}>
                                 {formatRupiah(c.amount)}
@@ -181,12 +181,12 @@ export function ReportsPage({ token, periodConfig, onError }: Props) {
 
             {(report.accounts?.length ?? 0) > 0 && (
               <Card>
-                <CardHeader><CardTitle className="text-sm">Per rekening</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-base sm:text-sm">Per rekening</CardTitle></CardHeader>
                 <CardContent>
                   <ul className="space-y-4">
                     {report.accounts!.map(a => (
                       <li key={a.account_id} className="space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                           <span className="truncate">{a.account_name}</span>
                           <span className="shrink-0 tabular-nums">{formatRupiah(a.amount)} <span className="text-muted-foreground">· {a.share_pct}%</span></span>
                         </div>

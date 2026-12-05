@@ -199,29 +199,29 @@ describe('Telegram Webhook Tests', () => {
 });
 
 describe('Dashboard short link', () => {
-  const target = 'https://script.google.com/macros/s/EXAMPLE/exec';
+  const target = 'https://numi-dashboard.pages.dev';
 
-  test('GET /dashboard and GET / redirect to the Apps Script dashboard', async () => {
+  test('GET /dashboard and GET / redirect to the Pages dashboard', async () => {
     for (const path of ['/dashboard', '/']) {
-      const res = await gateway.fetch(new Request(`https://gateway.example.com${path}`), { APPS_SCRIPT_WEBAPP_URL: target }, {});
+      const res = await gateway.fetch(new Request(`https://gateway.example.com${path}`), { DASHBOARD_URL: target }, {});
       assert.equal(res.status, 302);
       assert.equal(res.headers.get('location'), target);
       assert.equal(res.headers.get('cache-control'), 'no-store');
     }
   });
 
-  test('missing APPS_SCRIPT_WEBAPP_URL returns 503 instead of an open redirect', async () => {
+  test('missing DASHBOARD_URL returns 503 instead of an open redirect', async () => {
     const res = await gateway.fetch(new Request('https://gateway.example.com/dashboard'), {}, {});
     assert.equal(res.status, 503);
   });
 
   test('redirect target cannot be chosen by the caller', async () => {
-    const res = await gateway.fetch(new Request('https://gateway.example.com/dashboard?next=https://evil.example'), { APPS_SCRIPT_WEBAPP_URL: target }, {});
+    const res = await gateway.fetch(new Request('https://gateway.example.com/dashboard?next=https://evil.example'), { DASHBOARD_URL: target }, {});
     assert.equal(res.headers.get('location'), target);
   });
 
   test('POST /dashboard is not a redirect', async () => {
-    const res = await gateway.fetch(new Request('https://gateway.example.com/dashboard', { method: 'POST' }), { APPS_SCRIPT_WEBAPP_URL: target }, {});
+    const res = await gateway.fetch(new Request('https://gateway.example.com/dashboard', { method: 'POST' }), { DASHBOARD_URL: target }, {});
     assert.equal(res.status, 404);
   });
 });

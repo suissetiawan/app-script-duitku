@@ -11,7 +11,7 @@
 4. Cloudflare Queues decouples webhook acknowledgement from slow AI and spreadsheet work.
 5. Gemini extracts candidate data; deterministic services validate and calculate.
 6. Slack is implemented first; Telegram follows; WhatsApp remains a future adapter.
-7. The web dashboard is served by Apps Script HTML Service and calls server functions through `google.script.run`.
+7. The web dashboard is a React PWA hosted on Cloudflare Pages; a same-origin Pages Function (`POST /api/rpc`) signs HMAC envelopes to Apps Script `doPost` (`dashboardCall`). Apps Script no longer serves HTML (`doGet`).
 8. No channel adapter may contain finance rules.
 
 ## 2. Context diagram
@@ -30,8 +30,8 @@ flowchart TD
   C --> A[Apps Script API]
   A <--> AI[Gemini API]
   A <--> DB[(Google Sheets)]
-  D --> H[Apps Script HTML Service]
-  H <--> A
+  D --> P[Cloudflare Pages + /api/rpc]
+  P <--> A
 ```
 
 ## 3. Inbound event sequence
@@ -123,11 +123,10 @@ Apps Script is not a conventional long-running server. Keep each invocation shor
 - Protect sheets/ranges where appropriate.
 
 ### 4.6 Web dashboard
-- Served by Apps Script HTML Service.
-- Use `google.script.run` for server calls.
-- Require owner authentication; do not rely on an obscure URL as authentication.
-- Use server-side authorization on every dashboard operation.
-- Dashboard is read/write through the same services and repositories as chat.
+- Hosted on Cloudflare Pages as an installable PWA (`manifest.webmanifest`, app-shell `sw.js`).
+- Calls the backend through same-origin `POST /api/rpc` (Cloudflare Pages Function), which signs HMAC envelopes to Apps Script `doPost` (`action: "dashboardCall"`).
+- Requires owner PIN login (`DashboardAuth.verify`); never store `GATEWAY_SHARED_SECRET` or `APPS_SCRIPT_WEBAPP_URL` in browser code.
+- Dashboard reads/writes through the same Apps Script services and repositories as chat.
 
 ## 5. Normalized event contract
 

@@ -21,6 +21,7 @@ name = "numi-staging"
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
+DASHBOARD_URL = "https://numi-dashboard-staging.pages.dev"
 
 [env.staging.observability]
 enabled = true

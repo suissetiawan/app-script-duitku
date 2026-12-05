@@ -8,7 +8,7 @@
 - Worker verifies platform authenticity before enqueueing.
 - Queue consumer calls the authenticated Apps Script processing endpoint.
 - Apps Script owns use cases and data access.
-- Dashboard uses Apps Script HTML Service and `google.script.run`.
+- Dashboard is hosted on Cloudflare Pages (PWA) and calls Apps Script `doPost` (`action: "dashboardCall"`) through a same-origin Cloudflare Pages Function (`POST /api/rpc`).
 - All responses use a consistent envelope.
 - Never expose internal Apps Script processing endpoints as unauthenticated public APIs.
 
@@ -143,8 +143,9 @@ Important implementation note: Apps Script `doPost(e)` does not expose arbitrary
 Internal `doPost` actions:
 - `processEvent`: for Slack events with a `reply_context`, Apps Script posts the reply and the daily-limit alerts itself through `/internal/notify`, then returns `reply_delivered: true` and `data.notifications: []`, so the Worker posts nothing. This is how a slow message still gets its confirmation after the Worker's 25 s timeout. If delivery fails (for example `GATEWAY_URL` is empty), `reply_delivered` is absent and the Worker posts as before. `data.timings` = `{ ai_ms, save_ms, deliver_ms, total_ms }` is logged by the Worker. Telegram uses the Worker path.
 - `slashCommand`: `{ command: { text } }` → `data.reply.text`. Read-only. Text must be a string of at most 200 characters (`INVALID_COMMAND`). Internal errors return `COMMAND_FAILED` with a generic message.
+- `dashboardCall`: `{ fn, args }` → dispatches allowlisted dashboard functions (`getAppInfo`, `dashboardLogin`, `dashboardChangePin`, `getOverview`, `getReport`, `getMonthlyReview`, `getSettings`, `saveAccount`, `saveCategory`, `savePeriodSettings`, `listBudgetSettings`, `saveBudgetSetting`, `saveNotificationSettings`, `sendTestReport`, `sendTestMonthlyReport`, `reverseTransaction`, etc.) for the Cloudflare Pages PWA same-origin proxy (`POST /api/rpc`). Sensitive functions still verify the session token server-side via `DashboardAuth.verify`.
 
-Dashboard functions exposed through `google.script.run`:
+Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
 - `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
 - `dashboardLogin(pin)` → `{ token, expires_at }`
 - `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)

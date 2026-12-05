@@ -87,19 +87,9 @@ export function AppHeader(p: Props) {
         </div>
       </div>
 
-      {/* Mobile: section switch + month picker get their own row */}
-      <div className="flex flex-col items-center gap-2 border-t px-4 py-2 sm:hidden">
-        <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="w-full">
-          <TabsList className="w-full">
-            <TabsTrigger value="overview">Ringkasan</TabsTrigger>
-            <TabsTrigger value="reports">Laporan</TabsTrigger>
-            <TabsTrigger value="settings">Pengaturan</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        {p.view === 'overview' && <MonthPicker value={p.month} onChange={p.onMonthChange} period={p.period} />}
-      </div>
+      {/* Mobile & tablet: month picker sits cleanly below top bar; main navigation lives in BottomNav on mobile */}
       {p.view === 'overview' && (
-        <div className="hidden justify-center border-t px-4 py-2 sm:flex md:hidden">
+        <div className="flex justify-center border-t px-4 py-2 md:hidden">
           <MonthPicker value={p.month} onChange={p.onMonthChange} period={p.period} />
         </div>
       )}

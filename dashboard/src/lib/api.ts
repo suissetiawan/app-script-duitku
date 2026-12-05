@@ -2,22 +2,14 @@ import type { Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, R
 import { mockApi } from './mock'
 
 /**
- * Thin promise wrapper around google.script.run. Outside Apps Script
- * (npm run dev) it falls back to synthetic mock data.
+ * Dashboard RPC client. Calls Cloudflare Pages Function (`POST /api/rpc`),
+ * which signs the request and forwards it to Apps Script `doPost`.
+ * In local Vite dev (`npm run dev`), falls back to synthetic mock data unless
+ * VITE_API_TRANSPORT=http is set.
  */
-type Runner = Record<string, (...args: unknown[]) => void> & {
-  withSuccessHandler(fn: (v: unknown) => void): Runner
-  withFailureHandler(fn: (e: Error) => void): Runner
-}
-declare global {
-  interface Window {
-    google?: { script?: { run?: Runner } }
-  }
-}
-
 export class AuthError extends Error {}
 
-export const isAppsScript = () => Boolean(window.google?.script?.run)
+export const isMockMode = () => import.meta.env.DEV && import.meta.env.VITE_API_TRANSPORT !== 'http'
 
 /** Removes the "CODE: " prefix the server puts on error messages. */
 export function humanMessage(err: unknown): string {
@@ -25,18 +17,30 @@ export function humanMessage(err: unknown): string {
   return msg.replace(/^[A-Z_]+:\s*/, '') || 'Terjadi kesalahan.'
 }
 
+async function callHttp<T>(fn: string, args: unknown[]): Promise<T> {
+  const res = await fetch('/api/rpc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fn, args })
+  })
+  let body: { ok?: boolean; data?: T; error?: { code?: string; message?: string } } = {}
+  try {
+    body = await res.json()
+  } catch {
+    throw new Error(`Server mengembalikan respons tidak valid (HTTP ${res.status}).`)
+  }
+  if (!res.ok || !body.ok) {
+    const msg = body.error?.message || `HTTP ${res.status}`
+    throw /UNAUTHORIZED|LOGIN_NOT_CONFIGURED/.test(msg) ? new AuthError(msg) : new Error(msg)
+  }
+  return body.data as T
+}
+
 function call<T>(fn: string, ...args: unknown[]): Promise<T> {
-  if (!isAppsScript()) {
+  if (isMockMode()) {
     return (mockApi as unknown as Record<string, (...a: unknown[]) => Promise<T>>)[fn](...args)
   }
-  return new Promise<T>((resolve, reject) => {
-    window.google!.script!.run!
-      .withSuccessHandler(v => resolve(v as T))
-      .withFailureHandler(e => {
-        const msg = e?.message || String(e)
-        reject(/UNAUTHORIZED|LOGIN_NOT_CONFIGURED/.test(msg) ? new AuthError(msg) : new Error(msg))
-      })[fn](...args)
-  })
+  return callHttp<T>(fn, args)
 }
 
 const TOKEN_KEY = 'suis_dashboard_token'

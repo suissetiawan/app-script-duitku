@@ -99,10 +99,9 @@ const gateway = {
       });
     }
 
-    // Short link to the dashboard. The dashboard lives on the Apps Script Web App
-    // (same URL the gateway posts to) and has its own login, so this is only a redirect.
+    // Short link to the dashboard PWA on Cloudflare Pages.
     if ((url.pathname === '/' || url.pathname === '/dashboard') && request.method === 'GET') {
-      const target = (env.APPS_SCRIPT_WEBAPP_URL || '').trim();
+      const target = (env.DASHBOARD_URL || '').trim();
       if (!target) {
         return new Response('Dashboard belum dikonfigurasi', { status: 503 });
       }

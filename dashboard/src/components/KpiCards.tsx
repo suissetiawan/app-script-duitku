@@ -22,11 +22,11 @@ export function KpiCards({ summary, loading }: { summary?: Summary; loading: boo
       {items.map(item => (
         <Card key={item.label} size="sm">
           <CardContent className="space-y-1.5">
-            <p className="text-xs text-muted-foreground">{item.label}</p>
+            <p className="text-[13px] text-muted-foreground sm:text-xs">{item.label}</p>
             {loading ? (
               <Skeleton className="h-6 w-24" />
             ) : (
-              <p className={cn('truncate text-lg font-semibold tabular-nums tracking-tight sm:text-xl', item.tone)}>
+              <p className={cn('truncate text-xl font-semibold tabular-nums tracking-tight', item.tone)}>
                 {item.value}
               </p>
             )}

@@ -64,7 +64,7 @@ export function ReviewCard({ token, month, period, onError }: Props) {
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div className="space-y-1.5">
-          <CardTitle className="flex items-center gap-1.5 text-sm"><Sparkles className="size-4" /> Review AI</CardTitle>
+          <CardTitle className="flex items-center gap-1.5 text-base sm:text-sm"><Sparkles className="size-4" /> Review AI</CardTitle>
           {review && (
             <CardDescription>
               {`${periodDesc} · dibuat ${shortDate(review.generated_at)}`}
