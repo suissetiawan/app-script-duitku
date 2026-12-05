@@ -10,6 +10,9 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Dihapus
+- Menghapus komponen UI `input-otp.tsx` beserta dependensi `input-otp` dan `vite-plugin-singlefile` di `dashboard/` (sudah digantikan `PinInput` dot custom dan build Cloudflare Pages), wrapper client RPC yang tidak terpakai (`api.summary`, `api.transactions`, `TransactionPage`), serta dependensi `vitest`/`typescript` yang tidak dipakai di `gateway/`.
+
 ## [v1.4.0] - 2026-12-05
 
 ### Ditambahkan

@@ -1,6 +1,6 @@
 import type {
   Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, Budget,
-  Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionInput, TransactionPage
+  Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionInput
 } from './types'
 import { periodForDate, periodRange, shiftDateYmd } from './format'
 
@@ -93,10 +93,6 @@ export const mockApi = {
       month, period, period_progress, daily_trend, accounts: activeAccounts, categories: activeCategories,
       summary: { ...summary, month, period }, transactions: { items, total: items.length, truncated: false }, today, generated_at: new Date().toISOString()
     }, 600)
-  },
-  listTransactions: (_t: string, filters: { type?: string }): Promise<TransactionPage> => {
-    const items = filters.type ? txns.filter(t => t.type === filters.type) : txns
-    return delay({ items, total: items.length, page: 1, pageSize: 200, totalPages: 1 })
   },
   dashboardChangePin: (_t: string, current: string, next: string) =>
     current && next ? delay({ token: 'mock.token', expires_at: '2026-12-27T00:00:00.000Z' }) : Promise.reject(new Error('INVALID_PIN: PIN tidak valid.')),

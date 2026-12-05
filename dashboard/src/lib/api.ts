@@ -1,6 +1,6 @@
 import type {
   Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, ReportPeriod,
-  Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionInput, TransactionPage
+  Budget, Category, NotificationSettings, Settings, Transaction, TransactionInput
 } from './types'
 import { mockApi } from './mock'
 
@@ -85,13 +85,6 @@ export const api = {
     call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount }),
   overview: (token: string, month?: string, fresh = false) =>
     call<Overview>('getOverview', token, { ...(month ? { month } : {}), fresh }),
-  summary: (token: string, month: string) => call<DashboardSummary>('getDashboardSummary', token, { month }),
-  transactions: (token: string, month: string, type?: string) =>
-    call<TransactionPage>('listTransactions', token, {
-      from_date: `${month}-01`,
-      to_date: `${month}-31`,
-      ...(type ? { type } : {})
-    }, { page: 1, pageSize: 200 }),
   createTransaction: (token: string, input: TransactionInput) =>
     call<{ transaction: Transaction; alerts?: string[] }>('createTransaction', token, input),
   updateTransaction: (token: string, input: TransactionInput & { transaction_id: string }) =>

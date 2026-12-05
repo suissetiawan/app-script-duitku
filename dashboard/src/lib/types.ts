@@ -182,14 +182,6 @@ export interface Overview {
   cached?: boolean
 }
 
-export interface TransactionPage {
-  items: Transaction[]
-  total: number
-  page: number
-  pageSize: number
-  totalPages: number
-}
-
 export interface AppInfo {
   env: 'production' | 'staging'
 }
