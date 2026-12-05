@@ -149,7 +149,7 @@ Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
 - `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
 - `dashboardLogin(pin)` → `{ token, expires_at }`
 - `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)
-- `getOverview(token, { month?, fresh? })` → `{ month, period, summary, transactions: { items, total, truncated }, today, generated_at, cached }` (the overview page's only data call; see below). When `month` is omitted, uses the active period for today (`period_mode` / `payday_day`). `summary.expense_by_account` = `[{ account_id, account_name, amount, share_pct }]` (confirmed expenses by paying account; transfers and reversals excluded; sums to `total_expense`). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }], accounts }` and is always today (Asia/Jakarta), whatever month is selected.
+- `getOverview(token, { month?, fresh? })` → `{ month, period, period_progress, daily_trend, accounts, categories, summary, transactions: { items, total, truncated }, today, generated_at, cached }` (the overview page's only data call; see below). When `month` is omitted, uses the active period for today (`period_mode` / `payday_day`). `summary.expense_by_account` = `[{ account_id, account_name, amount, share_pct }]` (confirmed expenses by paying account; transfers and reversals excluded; sums to `total_expense`). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }], accounts }` and is always today (Asia/Jakarta), whatever month is selected.
 - `getMonthlyReview(token, { month, fresh?, saved_only? })` → `{ month, is_month_to_date, days_counted, review: { summary, highlights[], suggestions[], generated_at, reused } | null }`.
   - Returns the saved review from `AiReviews` when there is one; otherwise generates and saves one.
   - `fresh: true` regenerates.
@@ -159,8 +159,9 @@ Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
 - `sendTestMonthlyReport(token)` → `{ sent, month, ai_error }` (last month, regardless of schedule)
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`
+- `createTransaction(token, input)`
 - `getTransaction(token, transactionId)`
-- `updateTransaction(token, input)`
+- `updateTransaction(token, input)` (validates merged fields against `Validators.validateTransaction`; rejects reversed rows)
 - `reverseTransaction(token, transactionId, reason)`
 - `listAccounts(token)`
 - `saveAccount(token, input)`

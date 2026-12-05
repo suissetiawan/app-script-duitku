@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { ArrowRight, MoreHorizontal, Undo2 } from 'lucide-react'
+import { ArrowRight, MoreHorizontal, Pencil, Plus, Search, Undo2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatRupiah, shortDate } from '@/lib/format'
@@ -40,7 +41,7 @@ function accountPlain(t: Transaction) {
   return t.type === 'transfer' && t.to_account_name ? `${t.account_name || '–'} → ${t.to_account_name}` : (t.account_name || '–')
 }
 
-function RowMenu({ t, onReverse }: { t: Transaction; onReverse: (t: Transaction) => void }) {
+function RowMenu({ t, onEdit, onReverse }: { t: Transaction; onEdit?: (t: Transaction) => void; onReverse: (t: Transaction) => void }) {
   if (t.status === 'reversed') return <span className="sr-only">Sudah dibatalkan</span>
   return (
     <DropdownMenu>
@@ -48,6 +49,12 @@ function RowMenu({ t, onReverse }: { t: Transaction; onReverse: (t: Transaction)
         <MoreHorizontal />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
+        {onEdit && (
+          <DropdownMenuItem onClick={() => onEdit(t)}>
+            <Pencil />
+            Edit transaksi
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem variant="destructive" onClick={() => onReverse(t)}>
           <Undo2 />
           Batalkan transaksi
@@ -62,24 +69,78 @@ interface Props {
   loading: boolean
   filter: TypeFilter
   onFilterChange: (f: TypeFilter) => void
+  search: string
+  onSearchChange: (q: string) => void
+  activeChips?: { label: string; onClear: () => void }[]
+  onAdd?: () => void
+  onEdit?: (t: Transaction) => void
   onReverse: (t: Transaction, reason: string) => Promise<void>
 }
 
-export function TransactionsCard({ items, loading, filter, onFilterChange, onReverse }: Props) {
+export function TransactionsCard({
+  items, loading, filter, onFilterChange, search, onSearchChange, activeChips, onAdd, onEdit, onReverse
+}: Props) {
   const [target, setTarget] = useState<Transaction | null>(null)
 
   return (
     <Card>
-      <CardHeader className="gap-3 sm:flex sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle className="text-base sm:text-sm">Transaksi</CardTitle>
-        <Tabs value={filter} onValueChange={v => onFilterChange(v as TypeFilter)}>
-          <TabsList className="w-full sm:w-fit">
-            <TabsTrigger value="all">Semua</TabsTrigger>
-            <TabsTrigger value="expense">Keluar</TabsTrigger>
-            <TabsTrigger value="income">Masuk</TabsTrigger>
-            <TabsTrigger value="transfer">Transfer</TabsTrigger>
-          </TabsList>
-        </Tabs>
+      <CardHeader className="gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base sm:text-sm">Transaksi</CardTitle>
+          <div className="flex items-center gap-2">
+            {onAdd && (
+              <Button size="sm" onClick={onAdd} className="hidden sm:inline-flex">
+                <Plus />
+                Catat
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 sm:max-w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={e => onSearchChange(e.target.value)}
+              placeholder="Cari transaksi…"
+              aria-label="Cari transaksi"
+              className="pl-10 pr-9"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Hapus pencarian"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          <Tabs value={filter} onValueChange={v => onFilterChange(v as TypeFilter)}>
+            <TabsList className="w-full sm:w-fit">
+              <TabsTrigger value="all">Semua</TabsTrigger>
+              <TabsTrigger value="expense">Keluar</TabsTrigger>
+              <TabsTrigger value="income">Masuk</TabsTrigger>
+              <TabsTrigger value="transfer">Transfer</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+        {activeChips && activeChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeChips.map(chip => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={chip.onClear}
+                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+              >
+                <span>{chip.label}</span>
+                <X className="size-3" />
+              </button>
+            ))}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="px-0">
         {loading ? (
@@ -107,7 +168,7 @@ export function TransactionsCard({ items, loading, filter, onFilterChange, onRev
                     <p className={cn('text-[15px] font-medium tabular-nums', amountTone(t))}>{signedAmount(t)}</p>
                     {t.status === 'reversed' && <p className="text-xs text-muted-foreground">Dibatalkan</p>}
                   </div>
-                  <RowMenu t={t} onReverse={setTarget} />
+                  <RowMenu t={t} onEdit={onEdit} onReverse={setTarget} />
                 </li>
               ))}
             </ul>
@@ -138,7 +199,7 @@ export function TransactionsCard({ items, loading, filter, onFilterChange, onRev
                       <td className="px-4 py-2.5 text-muted-foreground">{t.type === 'transfer' ? 'Transfer' : (t.category_name || '–')}</td>
                       <td className="px-4 py-2.5 text-muted-foreground">{accountText(t)}</td>
                       <td className={cn('px-4 py-2.5 text-right whitespace-nowrap tabular-nums', amountTone(t))}>{signedAmount(t)}</td>
-                      <td className="px-4 py-1.5 text-right"><RowMenu t={t} onReverse={setTarget} /></td>
+                      <td className="px-4 py-1.5 text-right"><RowMenu t={t} onEdit={onEdit} onReverse={setTarget} /></td>
                     </tr>
                   ))}
                 </tbody>

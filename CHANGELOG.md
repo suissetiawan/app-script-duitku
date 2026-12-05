@@ -11,12 +11,20 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 ## [Unreleased]
 
 ### Ditambahkan
+- **Fase 2 — Peningkatan Dashboard PWA**:
+  - **Catat & Edit transaksi langsung dari PWA**: dialog transaksi (`Keluar`, `Masuk`, `Transfer`), tombol `+ Catat` (dan FAB di mobile), serta menu **Edit transaksi** dengan validasi server penuh (`createTransaction` + `updateTransaction`).
+  - **Pencarian & filter transaksi**: kotak pencarian teks di daftar transaksi serta klik kategori/rekening di kartu breakdown untuk memfilter transaksi.
+  - **Kartu Pace periode & Tren harian**: memantau ritme hari berjalan vs pemakaian anggaran + jatah aman/hari (`PaceCard`), serta grafik batang pengeluaran harian per periode (`DailyTrendCard`).
+  - **Salin anggaran periode lalu**: tombol satu klik di Pengaturan → Anggaran.
 - **Fase 1 — Peningkatan Slack slash command `/numi`**:
   - Pencarian & rincian: `/numi cari <kata>`, `/numi kategori [nama]`, `/numi rekening [nama]`.
   - Monitoring pace periode gajian: `/numi jatah` (alias `pace`) untuk cek % periode berjalan vs % anggaran terpakai dan jatah aman per hari.
   - Aksi cepat: `/numi tambah <teks>` untuk langsung mencatat transaksi (dengan konfirmasi/klarifikasi), `/numi batal` (pratinjau lalu konfirmasi `/numi batal <id|terakhir>` untuk membatalkan transaksi), dan `/numi link` untuk membuka Dashboard PWA.
 
 ### Diubah
+- **Revamp layar Login PIN & animasi maskot `NumiMascot`**:
+  - Layar masuk menggunakan 6 indikator dot + keypad numerik langsung (tetap mendukung keyboard fisik dan tempel/paste 6 digit), layout 2 kolom di desktop (brand + maskot di kiri, kartu PIN mengambang di kanan) dan full-screen di mobile dengan ornamen pastel palet Numi.
+  - Maskot `NumiMascot` kini memiliki animasi halus (melayang, berkedip, uang bergoyang, dan kilau; menghormati `prefers-reduced-motion`) dan `PinInput` (Pengaturan → Ubah PIN) diganti menjadi indikator 6 dot.
 - **Dashboard dipindahkan ke Cloudflare Pages + PWA** (UI `Dashboard.html` dan `doGet` dihapus dari Apps Script):
   - `dashboard/` kini mem-build SPA PWA langsung ke `dist-pages/` dengan proxy same-origin `POST /api/rpc` (`dashboard/functions/api/rpc.js`) ke `action: "dashboardCall"` di `ApiHandler.js`.
   - Aset PWA (`manifest.webmanifest`, app-shell `sw.js`, dan ikon `180/192/512 px` dari `docs/brand/numi-app-icon.png`) serta script `npm run deploy:pages:staging|prod`.
@@ -28,6 +36,9 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Pilihan mode **Bulanan** (tgl 1–akhir bulan) atau **Tanggal gajian** (tgl 1–31, otomatis menyesuaikan panjang bulan termasuk Februari).
   - Penamaan periode mengikuti bulan berakhirnya (misalnya tanggal gajian 25: `25 Nov – 24 Des` dihitung sebagai periode **Desember**).
   - Berlaku seragam di Dashboard (Ringkasan & Pemilih Periode), Anggaran, Laporan & Review AI, notifikasi harian/bulanan, dan command `/numi` di Slack (`bulan`, `bulan lalu`, `budget`, `review`).
+
+### Diperbaiki
+- **`Input` padding override**: memastikan `pl-*` / `pr-*` kustom pada komponen `Input` tidak tertimpa kelas `pl-3` / `pr-3` bawaan sehingga ikon pencarian di daftar transaksi tidak bertumpuk dengan teks placeholder.
 
 ## [v1.3.0] - 2026-11-28
 

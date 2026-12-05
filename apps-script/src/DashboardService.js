@@ -23,6 +23,14 @@ function _dashGetUtils() {
   if (typeof Utils !== 'undefined') return Utils;
   return typeof require !== 'undefined' ? require('./Utils.js') : null;
 }
+function _dashGetValidators() {
+  if (typeof Validators !== 'undefined') return Validators;
+  return typeof require !== 'undefined' ? require('./Validators.js') : null;
+}
+function _dashGetNotifications() {
+  if (typeof NotificationService !== 'undefined') return NotificationService;
+  return typeof require !== 'undefined' ? require('./NotificationService.js').NotificationService : null;
+}
 
 let _customRepos = null;
 
@@ -309,6 +317,36 @@ function getOverview(token, filters = {}) {
     return row;
   });
 
+  const isRowActive = (r) => !('is_active' in r) || r.is_active === true || String(r.is_active).toUpperCase() === 'TRUE';
+  const activeAccounts = accounts
+    .filter(isRowActive)
+    .map(a => ({ account_id: a.account_id, account_name: a.account_name, account_type: a.account_type || 'other' }));
+  const activeCategories = categories
+    .filter(isRowActive)
+    .map(c => ({ category_id: c.category_id, category_name: c.category_name, category_type: c.category_type || 'expense' }));
+
+  const dailyTotals = {};
+  transactions.forEach(t => {
+    if (t && t.status === 'confirmed' && t.type === 'expense' && t.date) {
+      dailyTotals[t.date] = (dailyTotals[t.date] || 0) + (Number(t.amount) || 0);
+    }
+  });
+  const dailyTrend = [];
+  if (utils && utils.Periods) {
+    for (let i = 0; i < range.days; i++) {
+      const d = utils.Periods.shiftDate(fromDate, i);
+      dailyTrend.push({ date: d, amount: dailyTotals[d] || 0 });
+    }
+  }
+
+  const currentPeriod = utils && utils.Periods ? utils.Periods.periodForDate(today, periodCfg) : today.slice(0, 7);
+  const isCurrent = month === currentPeriod;
+  const daysCounted = isCurrent && utils && utils.Periods
+    ? Math.max(1, Math.min(range.days, utils.Periods.diffDaysInclusive(fromDate, today)))
+    : range.days;
+  const daysLeft = isCurrent ? Math.max(1, range.days - daysCounted + 1) : 0;
+  const elapsedPct = range.days > 0 ? Math.round((daysCounted / range.days) * 100) : 0;
+
   const result = {
     month,
     period: {
@@ -318,6 +356,16 @@ function getOverview(token, filters = {}) {
       to: toDate,
       days: range.days
     },
+    period_progress: {
+      is_current: isCurrent,
+      days_counted: daysCounted,
+      days_in_month: range.days,
+      days_left: daysLeft,
+      elapsed_pct: elapsedPct
+    },
+    daily_trend: dailyTrend,
+    accounts: activeAccounts,
+    categories: activeCategories,
     summary,
     transactions: { items, total: transactions.length, truncated: transactions.length > items.length },
     today: todaySnapshot,
@@ -400,16 +448,107 @@ function getReport(token, filters = {}) {
 }
 
 /**
- * Update transaction from Dashboard
+ * Create transaction from Dashboard PWA
+ */
+function createTransaction(token, input) {
+  _verifyOwnerAuthorization(token);
+  if (!input || typeof input !== 'object') {
+    throw new Error('VALIDATION_FAILED: Data transaksi kosong.');
+  }
+  const repos = _getRepos();
+  const txMod = _dashGetTxService();
+  const txService = typeof txMod === 'function' ? new txMod(repos || {}) : txMod;
+  const type = String(input.type || '').toLowerCase().trim();
+  const candidate = {
+    type,
+    date: input.date,
+    amount: input.amount,
+    description: input.description,
+    merchant_name: input.merchant_name || '',
+    category_id: type === 'transfer' ? '' : input.category_id,
+    account_id: input.account_id,
+    to_account_id: type === 'transfer' ? input.to_account_id : '',
+    notes: input.notes || '',
+    source_channel: 'web',
+    status: 'confirmed',
+    confidence: 1
+  };
+  const created = txService.createTransaction(candidate, {}, { actor_type: 'owner', actor_id: 'web_dashboard' });
+  const txn = created && created.transaction ? created.transaction : created;
+
+  // Best-effort daily limit check; never fail a committed transaction.
+  let alerts = [];
+  try {
+    const notif = _dashGetNotifications();
+    if (notif && typeof notif.checkDailyLimits === 'function' && txn && txn.type === 'expense') {
+      alerts = notif.checkDailyLimits([txn]) || [];
+    }
+  } catch (e) {}
+
+  return { transaction: txn, alerts };
+}
+
+/**
+ * Update transaction from Dashboard (validates merged fields against master data)
  */
 function updateTransaction(token, input) {
   _verifyOwnerAuthorization(token);
   if (!input || !input.transaction_id) {
-    throw new Error('Transaction ID is required for update.');
+    throw new Error('VALIDATION_FAILED: ID transaksi wajib diisi.');
   }
+  const repos = _getRepos();
   const txMod = _dashGetTxService();
-  const txService = typeof txMod === 'function' ? new txMod() : txMod;
-  return txService.updateTransaction(input.transaction_id, input, { type: 'owner', id: 'web_dashboard' });
+  const txService = typeof txMod === 'function' ? new txMod(repos || {}) : txMod;
+  const existing = repos && repos.Transactions && typeof repos.Transactions.findById === 'function'
+    ? repos.Transactions.findById(input.transaction_id)
+    : null;
+  if (!existing) {
+    throw new Error('VALIDATION_FAILED: Transaksi tidak ditemukan.');
+  }
+  if (existing.status === 'reversed') {
+    throw new Error('TRANSACTION_REVERSED: Transaksi yang sudah dibatalkan tidak bisa diubah.');
+  }
+
+  const nextType = input.type !== undefined ? String(input.type).toLowerCase().trim() : existing.type;
+  const merged = Object.assign({}, existing, {
+    type: nextType,
+    date: input.date !== undefined ? input.date : existing.date,
+    amount: input.amount !== undefined ? input.amount : existing.amount,
+    description: input.description !== undefined ? input.description : existing.description,
+    merchant_name: input.merchant_name !== undefined ? input.merchant_name : existing.merchant_name,
+    account_id: input.account_id !== undefined ? input.account_id : existing.account_id,
+    to_account_id: nextType === 'transfer'
+      ? (input.to_account_id !== undefined ? input.to_account_id : existing.to_account_id)
+      : '',
+    category_id: nextType === 'transfer'
+      ? ''
+      : (input.category_id !== undefined ? input.category_id : existing.category_id),
+    notes: input.notes !== undefined ? input.notes : existing.notes
+  });
+
+  const validators = _dashGetValidators();
+  if (validators && typeof validators.validateTransaction === 'function') {
+    const isAct = (r) => r && (!('is_active' in r) || r.is_active === true || String(r.is_active).toUpperCase() === 'TRUE');
+    const accounts = repos && repos.Accounts
+      ? (typeof repos.Accounts.listActive === 'function' ? repos.Accounts.listActive() : repos.Accounts.listAll().filter(isAct))
+      : [];
+    const categories = repos && repos.Categories
+      ? (typeof repos.Categories.listActive === 'function' ? repos.Categories.listActive() : repos.Categories.listAll().filter(isAct))
+      : [];
+    const clean = validators.validateTransaction(merged, { accounts, categories });
+    return txService.updateTransaction(input.transaction_id, {
+      type: clean.type,
+      date: clean.date,
+      amount: clean.amount,
+      description: clean.description,
+      merchant_name: clean.merchant_name,
+      category_id: clean.category_id,
+      account_id: clean.account_id,
+      to_account_id: clean.to_account_id,
+      notes: clean.notes
+    }, { type: 'owner', id: 'web_dashboard' });
+  }
+  return txService.updateTransaction(input.transaction_id, merged, { type: 'owner', id: 'web_dashboard' });
 }
 
 /**
@@ -421,7 +560,7 @@ function reverseTransaction(token, transactionId, reason = 'Dibatalkan melalui W
     throw new Error('Transaction ID is required for reversal.');
   }
   const txMod = _dashGetTxService();
-  const txService = typeof txMod === 'function' ? new txMod() : txMod;
+  const txService = typeof txMod === 'function' ? new txMod(_getRepos() || {}) : txMod;
   return txService.reverseTransaction(transactionId, reason, { type: 'owner', id: 'web_dashboard' });
 }
 
@@ -479,6 +618,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getReport,
     OverviewCache,
     listTransactions,
+    createTransaction,
     updateTransaction,
     reverseTransaction,
     listAccounts,

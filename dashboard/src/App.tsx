@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
 import { BottomNav } from '@/components/BottomNav'
 import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
+import { DailyTrendCard } from '@/components/DailyTrendCard'
 import { KpiCards } from '@/components/KpiCards'
+import { PaceCard } from '@/components/PaceCard'
 import { ReportsPage } from '@/components/ReportsPage'
 import { TodayCard } from '@/components/TodayCard'
 import { LoginScreen } from '@/components/LoginScreen'
 import { SettingsPage } from '@/components/SettingsPage'
+import { TransactionDialog } from '@/components/TransactionDialog'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isMockMode, session } from '@/lib/api'
 import { periodForDate } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
-import type { AppInfo, Overview, PeriodConfig, TodaySnapshot, Transaction } from '@/lib/types'
+import type { AppInfo, Overview, PeriodConfig, TodaySnapshot, Transaction, TransactionInput } from '@/lib/types'
 
 export default function App() {
   const [env, setEnv] = useState<AppInfo['env']>('production')
@@ -26,6 +31,10 @@ export default function App() {
   const [periodConfig, setPeriodConfig] = useState<PeriodConfig>({ mode: 'monthly', payday_day: 25 })
   const [month, setMonth] = useState<string | null>(null)
   const [filter, setFilter] = useState<TypeFilter>('all')
+  const [search, setSearch] = useState('')
+  const [catFilter, setCatFilter] = useState<{ id: string; name: string } | null>(null)
+  const [accFilter, setAccFilter] = useState<{ id: string; name: string } | null>(null)
+  const [txnDialog, setTxnDialog] = useState<{ open: boolean; editing: Transaction | null }>({ open: false, editing: null })
   const [overview, setOverview] = useState<Overview>()
   const [loading, setLoading] = useState(false)
   // "Today" does not depend on the selected month, so keep it across month switches.
@@ -85,15 +94,48 @@ export default function App() {
   const summary = overview?.summary
   const items = useMemo(() => {
     const all = overview?.transactions.items
-    return all && filter !== 'all' ? all.filter(t => t.type === filter) : all
-  }, [overview, filter])
+    if (!all) return undefined
+    const q = search.trim().toLowerCase()
+    return all.filter(t => {
+      if (filter !== 'all' && t.type !== filter) return false
+      if (catFilter && t.category_id !== catFilter.id) return false
+      if (accFilter && t.account_id !== accFilter.id && t.to_account_id !== accFilter.id) return false
+      if (q) {
+        const hay = `${t.description || ''} ${t.merchant_name || ''} ${t.category_name || ''} ${t.account_name || ''} ${t.to_account_name || ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [overview, filter, catFilter, accFilter, search])
+
+  const activeChips = useMemo(() => {
+    const chips: { label: string; onClear: () => void }[] = []
+    if (catFilter) chips.push({ label: `Kategori: ${catFilter.name}`, onClear: () => setCatFilter(null) })
+    if (accFilter) chips.push({ label: `Rekening: ${accFilter.name}`, onClear: () => setAccFilter(null) })
+    return chips
+  }, [catFilter, accFilter])
+
+  async function saveTransaction(input: TransactionInput) {
+    if (!token) return
+    if (input.transaction_id) {
+      await api.updateTransaction(token, input as TransactionInput & { transaction_id: string })
+      toast.success('Transaksi diperbarui')
+    } else {
+      const res = await api.createTransaction(token, input)
+      toast.success('Transaksi tercatat')
+      if (res.alerts?.length) {
+        toast.warning('Batas harian terlewati', { description: res.alerts[0].replace(/\*/g, '') })
+      }
+    }
+    await loadOverview(true)
+  }
 
   async function reverse(t: Transaction, reason: string) {
     if (!token) return
     try {
       await api.reverse(token, t.transaction_id, reason)
       toast.success('Transaksi dibatalkan')
-      await loadOverview()
+      await loadOverview(true)
     } catch (err) {
       handleError(err, 'Gagal membatalkan transaksi')
     }
@@ -122,13 +164,13 @@ export default function App() {
         theme={theme}
         onThemeChange={setTheme}
         month={month ?? periodForDate(new Date(), periodConfig)}
-        onMonthChange={setMonth}
+        onMonthChange={m => { setMonth(m); setCatFilter(null); setAccFilter(null) }}
         period={periodConfig}
         onRefresh={() => loadOverview(true)}
         refreshing={loading}
         onLogout={() => logout('Sampai jumpa! Kamu sudah keluar 👋')}
       />
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
         {view === 'reports' ? (
           <ReportsPage token={token} periodConfig={periodConfig} onError={handleError} />
         ) : view === 'settings' ? (
@@ -146,11 +188,32 @@ export default function App() {
           />
         ) : (
           <>
-            <TodayCard data={today} loading={loading} />
+            <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+              <TodayCard data={today} loading={loading} />
+              <PaceCard
+                period={overview?.period}
+                progress={overview?.period_progress}
+                budgets={summary?.budget_progress}
+                totalExpense={summary?.summary.total_expense ?? 0}
+                loading={loading && !overview}
+              />
+            </div>
             <KpiCards summary={summary?.summary} loading={loading && !summary} />
+            <DailyTrendCard data={overview?.daily_trend} loading={loading && !overview} />
             <div className="grid gap-4 sm:gap-6 md:grid-cols-2 xl:grid-cols-3">
-              <CategoryCard data={summary?.expense_by_category} total={summary?.summary.total_expense ?? 0} loading={loading && !summary} />
-              <AccountCard data={summary?.expense_by_account} loading={loading && !summary} />
+              <CategoryCard
+                data={summary?.expense_by_category}
+                total={summary?.summary.total_expense ?? 0}
+                loading={loading && !summary}
+                selectedId={catFilter?.id}
+                onSelect={(id, name) => setCatFilter(curr => (curr?.id === id ? null : { id, name }))}
+              />
+              <AccountCard
+                data={summary?.expense_by_account}
+                loading={loading && !summary}
+                selectedId={accFilter?.id}
+                onSelect={(id, name) => setAccFilter(curr => (curr?.id === id ? null : { id, name }))}
+              />
               <BudgetCard data={summary?.budget_progress} loading={loading && !summary} />
             </div>
             <TransactionsCard
@@ -158,11 +221,33 @@ export default function App() {
               loading={loading && !items}
               filter={filter}
               onFilterChange={setFilter}
+              search={search}
+              onSearchChange={setSearch}
+              activeChips={activeChips}
+              onAdd={overview?.accounts?.length ? () => setTxnDialog({ open: true, editing: null }) : undefined}
+              onEdit={overview?.accounts?.length ? (t => setTxnDialog({ open: true, editing: t })) : undefined}
               onReverse={reverse}
             />
           </>
         )}
       </main>
+      {view === 'overview' && (overview?.accounts?.length ?? 0) > 0 && (
+        <Button
+          onClick={() => setTxnDialog({ open: true, editing: null })}
+          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 h-12 rounded-full px-5 shadow-lg sm:hidden"
+        >
+          <Plus />
+          Catat
+        </Button>
+      )}
+      <TransactionDialog
+        open={txnDialog.open}
+        transaction={txnDialog.editing}
+        accounts={overview?.accounts ?? []}
+        categories={overview?.categories ?? []}
+        onOpenChange={open => setTxnDialog(curr => ({ ...curr, open }))}
+        onSubmit={saveTransaction}
+      />
       <BottomNav view={view} onViewChange={setView} />
       <Toaster position="top-center" theme={theme} />
     </div>

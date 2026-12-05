@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
-import { digitsOnly as digits, formatRupiah, groupDigits as grouped, isCustomPayday, periodForDate } from '@/lib/format'
+import { digitsOnly as digits, formatRupiah, groupDigits as grouped, isCustomPayday, periodForDate, shiftMonth } from '@/lib/format'
 import { isActive, type Category, type PeriodConfig } from '@/lib/types'
 import { MonthPicker } from '../MonthPicker'
 import { SectionHeader } from './shared'
@@ -25,6 +26,7 @@ export function BudgetsSettings({ token, categories, period, onError }: Props) {
   const [saved, setSaved] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [copying, setCopying] = useState(false)
   const expense = categories.filter(c => c.category_type === 'expense' && isActive(c.is_active))
 
   const load = useCallback(async () => {
@@ -62,6 +64,29 @@ export function BudgetsSettings({ token, categories, period, onError }: Props) {
     }
   }
 
+  async function copyFromPrevious() {
+    setCopying(true)
+    try {
+      const prev = shiftMonth(month, -1)
+      const rows = await api.budgets(token, prev)
+      const nonZero = rows.filter(b => Number(b.planned_amount) > 0)
+      if (!nonZero.length) {
+        toast.info('Periode sebelumnya belum punya anggaran')
+        return
+      }
+      setValues(curr => {
+        const next = { ...curr }
+        nonZero.forEach(b => { next[b.category_id] = String(b.planned_amount) })
+        return next
+      })
+      toast.success('Anggaran periode lalu disalin', { description: 'Cek kembali lalu klik Simpan.' })
+    } catch (err) {
+      onError(err, 'Gagal menyalin anggaran')
+    } finally {
+      setCopying(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       <SectionHeader
@@ -95,8 +120,14 @@ export function BudgetsSettings({ token, categories, period, onError }: Props) {
           </ul>
         )}
       </Card>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground tabular-nums">Total {formatRupiah(total)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <p className="text-sm text-muted-foreground tabular-nums">Total {formatRupiah(total)}</p>
+          <Button type="button" variant="outline" size="sm" onClick={copyFromPrevious} disabled={loading || busy || copying}>
+            <Copy />
+            {copying ? 'Menyalin…' : 'Salin periode lalu'}
+          </Button>
+        </div>
         <Button onClick={saveAll} disabled={busy || dirty.length === 0}>
           {busy ? 'Menyimpan…' : dirty.length ? `Simpan ${dirty.length} perubahan` : 'Tersimpan'}
         </Button>

@@ -1,4 +1,7 @@
-import type { Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, ReportPeriod, Budget, Category, DashboardSummary, NotificationSettings, Settings, TransactionPage } from './types'
+import type {
+  Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, ReportPeriod,
+  Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionInput, TransactionPage
+} from './types'
 import { mockApi } from './mock'
 
 /**
@@ -89,6 +92,10 @@ export const api = {
       to_date: `${month}-31`,
       ...(type ? { type } : {})
     }, { page: 1, pageSize: 200 }),
+  createTransaction: (token: string, input: TransactionInput) =>
+    call<{ transaction: Transaction; alerts?: string[] }>('createTransaction', token, input),
+  updateTransaction: (token: string, input: TransactionInput & { transaction_id: string }) =>
+    call<Transaction>('updateTransaction', token, input),
   reverse: (token: string, transactionId: string, reason: string) =>
     call<unknown>('reverseTransaction', token, transactionId, reason)
 }

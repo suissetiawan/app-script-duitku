@@ -22,7 +22,15 @@ function Empty({ children }: { children: string }) {
   return <p className="py-6 text-center text-[15px] text-muted-foreground sm:text-sm">{children}</p>
 }
 
-export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]; total: number; loading: boolean }) {
+export function CategoryCard({
+  data, total, loading, selectedId, onSelect
+}: {
+  data?: CategoryAmount[]
+  total: number
+  loading: boolean
+  selectedId?: string | null
+  onSelect?: (categoryId: string, categoryName: string) => void
+}) {
   return (
     <Card>
       <CardHeader>
@@ -30,11 +38,12 @@ export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]
       </CardHeader>
       <CardContent>
         {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran.</Empty> : (
-          <ul className="space-y-4">
+          <ul className="space-y-3">
             {data.map(c => {
               const pct = total > 0 ? Math.round((c.amount / total) * 100) : 0
-              return (
-                <li key={c.category_id} className="space-y-1.5">
+              const active = selectedId === c.category_id
+              const inner = (
+                <>
                   <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
                     <span className="truncate">{c.category_name}</span>
                     <span className="shrink-0 tabular-nums">
@@ -42,6 +51,25 @@ export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]
                     </span>
                   </div>
                   <Progress value={pct} aria-label={`${c.category_name} ${pct}%`} />
+                </>
+              )
+              return (
+                <li key={c.category_id}>
+                  {onSelect ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelect(c.category_id, c.category_name)}
+                      aria-pressed={active}
+                      className={cn(
+                        'w-full space-y-1.5 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-muted/60',
+                        active && 'bg-primary/10 ring-1 ring-primary/30'
+                      )}
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <div className="space-y-1.5">{inner}</div>
+                  )}
                 </li>
               )
             })}
@@ -53,7 +81,14 @@ export function CategoryCard({ data, total, loading }: { data?: CategoryAmount[]
 }
 
 /** Expense per paying account; transfers and reversals excluded. */
-export function AccountCard({ data, loading }: { data?: AccountAmount[]; loading: boolean }) {
+export function AccountCard({
+  data, loading, selectedId, onSelect
+}: {
+  data?: AccountAmount[]
+  loading: boolean
+  selectedId?: string | null
+  onSelect?: (accountId: string, accountName: string) => void
+}) {
   return (
     <Card>
       <CardHeader>
@@ -61,18 +96,40 @@ export function AccountCard({ data, loading }: { data?: AccountAmount[]; loading
       </CardHeader>
       <CardContent>
         {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran.</Empty> : (
-          <ul className="space-y-4">
-            {data.map(a => (
-              <li key={a.account_id} className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
-                  <span className="truncate">{a.account_name}</span>
-                  <span className="shrink-0 tabular-nums">
-                    {formatRupiah(a.amount)} <span className="text-muted-foreground">· {a.share_pct}%</span>
-                  </span>
-                </div>
-                <Progress value={a.share_pct} aria-label={`${a.account_name} ${a.share_pct}%`} />
-              </li>
-            ))}
+          <ul className="space-y-3">
+            {data.map(a => {
+              const active = selectedId === a.account_id
+              const inner = (
+                <>
+                  <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
+                    <span className="truncate">{a.account_name}</span>
+                    <span className="shrink-0 tabular-nums">
+                      {formatRupiah(a.amount)} <span className="text-muted-foreground">· {a.share_pct}%</span>
+                    </span>
+                  </div>
+                  <Progress value={a.share_pct} aria-label={`${a.account_name} ${a.share_pct}%`} />
+                </>
+              )
+              return (
+                <li key={a.account_id}>
+                  {onSelect ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelect(a.account_id, a.account_name)}
+                      aria-pressed={active}
+                      className={cn(
+                        'w-full space-y-1.5 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-muted/60',
+                        active && 'bg-primary/10 ring-1 ring-primary/30'
+                      )}
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <div className="space-y-1.5">{inner}</div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </CardContent>

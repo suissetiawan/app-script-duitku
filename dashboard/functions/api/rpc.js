@@ -7,7 +7,7 @@
 const ALLOWED_FUNCTIONS = new Set([
   'getAppInfo', 'dashboardLogin', 'dashboardChangePin',
   'getOverview', 'getDashboardSummary', 'getMonthlyReview', 'getReport',
-  'listTransactions', 'updateTransaction', 'reverseTransaction',
+  'listTransactions', 'createTransaction', 'updateTransaction', 'reverseTransaction',
   'listAccounts', 'listCategories', 'listBudgets', 'saveBudget',
   'getSettings', 'saveAccount', 'saveCategory', 'listBudgetSettings',
   'saveBudgetSetting', 'savePeriodSettings',

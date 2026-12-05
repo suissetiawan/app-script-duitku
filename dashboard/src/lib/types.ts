@@ -131,10 +131,50 @@ export type Report =
   | { kind: 'period'; from: string; to: string; total_expense: number; total_income: number; transaction_count: number; categories: PeriodCategory[]; accounts?: AccountAmount[] }
   | ({ kind: 'month' } & MonthFacts)
 
+export interface PeriodProgress {
+  is_current: boolean
+  days_counted: number
+  days_in_month: number
+  days_left: number
+  elapsed_pct: number
+}
+
+export interface DailyTrendPoint {
+  date: string
+  amount: number
+}
+
+export interface OverviewAccount {
+  account_id: string
+  account_name: string
+  account_type: AccountType | string
+}
+
+export interface OverviewCategory {
+  category_id: string
+  category_name: string
+  category_type: 'expense' | 'income'
+}
+
+export interface TransactionInput {
+  transaction_id?: string
+  type: TxnType
+  date: string
+  amount: number
+  description: string
+  category_id?: string
+  account_id: string
+  to_account_id?: string
+}
+
 /** One round trip for the overview page (getOverview on the server). */
 export interface Overview {
   month: string
   period?: PeriodInfo
+  period_progress?: PeriodProgress
+  daily_trend?: DailyTrendPoint[]
+  accounts?: OverviewAccount[]
+  categories?: OverviewCategory[]
   summary: DashboardSummary
   transactions: { items: Transaction[]; total: number; truncated: boolean }
   today?: TodaySnapshot

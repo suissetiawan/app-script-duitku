@@ -44,6 +44,10 @@ describe('Dashboard Service Tests', () => {
         findById(id) {
           return transactions.find(t => t.transaction_id === id) || null;
         },
+        insert(t) {
+          transactions.push(t);
+          return t;
+        },
         update(id, updates) {
           const t = transactions.find(t => t.transaction_id === id);
           if (t) Object.assign(t, updates);
@@ -55,20 +59,22 @@ describe('Dashboard Service Tests', () => {
       },
       Categories: {
         listAll: () => [
-          { category_id: 'cat_food', category_name: 'Food & Beverage' },
-          { category_id: 'cat_salary', category_name: 'Salary' }
+          { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', is_active: true },
+          { category_id: 'cat_salary', category_name: 'Salary', category_type: 'income', is_active: true }
         ],
         listActive: () => [
-          { category_id: 'cat_food', category_name: 'Food & Beverage', is_active: true }
+          { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', is_active: true },
+          { category_id: 'cat_salary', category_name: 'Salary', category_type: 'income', is_active: true }
         ]
       },
       Accounts: {
         listAll: () => [
-          { account_id: 'acc_bca', account_name: 'BCA' },
-          { account_id: 'acc_bri', account_name: 'BRI' }
+          { account_id: 'acc_bca', account_name: 'BCA', account_type: 'bank', is_active: true },
+          { account_id: 'acc_bri', account_name: 'BRI', account_type: 'bank', is_active: true }
         ],
         listActive: () => [
-          { account_id: 'acc_bca', account_name: 'BCA', is_active: true }
+          { account_id: 'acc_bca', account_name: 'BCA', account_type: 'bank', is_active: true },
+          { account_id: 'acc_bri', account_name: 'BRI', account_type: 'bank', is_active: true }
         ]
       },
       Budgets: {
@@ -131,10 +137,63 @@ describe('Dashboard Service Tests', () => {
     assert.equal(saved.month, '2026-12');
   });
 
+  test('createTransaction validates, persists as web channel, and enforces authorization', () => {
+    assert.throws(() => DashboardService.createTransaction('bad', { type: 'expense', amount: 1000 }), /UNAUTHORIZED/);
+    assert.throws(() => DashboardService.createTransaction(token, { type: 'expense', amount: -5, description: 'X', category_id: 'cat_food', account_id: 'acc_bca' }), /Invalid amount|positive/);
+    assert.throws(() => DashboardService.createTransaction(token, { type: 'transfer', amount: 50000, description: 'X', account_id: 'acc_bca', to_account_id: 'acc_bca' }), /different/);
+
+    const created = DashboardService.createTransaction(token, {
+      type: 'expense',
+      date: '2026-11-25',
+      amount: 45000,
+      description: 'Makan malam',
+      category_id: 'cat_food',
+      account_id: 'acc_bca'
+    });
+    assert.equal(created.transaction.source_channel, 'web');
+    assert.equal(created.transaction.amount, 45000);
+    assert.equal(created.transaction.description, 'Makan malam');
+  });
+
+  test('updateTransaction validates merged fields, clears category on transfer, and blocks reversed rows', () => {
+    const updated = DashboardService.updateTransaction(token, {
+      transaction_id: 't1',
+      amount: 60000,
+      description: 'Makan siang + minum'
+    });
+    assert.equal(updated.amount, 60000);
+    assert.equal(updated.description, 'Makan siang + minum');
+
+    const switched = DashboardService.updateTransaction(token, {
+      transaction_id: 't1',
+      type: 'transfer',
+      account_id: 'acc_bca',
+      to_account_id: 'acc_bri'
+    });
+    assert.equal(switched.type, 'transfer');
+    assert.equal(switched.category_id, '');
+
+    assert.throws(() => DashboardService.updateTransaction(token, { transaction_id: 't2', amount: 1000 }), /TRANSACTION_REVERSED/);
+    assert.throws(() => DashboardService.updateTransaction(token, { transaction_id: 't1', amount: 0 }), /Invalid amount|positive/);
+  });
+
+  test('getOverview returns daily_trend, period_progress, and active accounts/categories', () => {
+    const ov = DashboardService.getOverview(token, { month: '2026-11' });
+    assert.equal(ov.accounts.length, 2);
+    assert.equal(ov.categories.length, 2);
+    assert.equal(ov.daily_trend.length, 30);
+    const day20 = ov.daily_trend.find(d => d.date === '2026-11-20');
+    const day21 = ov.daily_trend.find(d => d.date === '2026-11-21');
+    assert.equal(day20.amount, 35000);
+    assert.equal(day21.amount, 0, 'reversed expense excluded from daily_trend');
+    assert.equal(ov.period_progress.days_in_month, 30);
+  });
+
   test('every data and edit function rejects calls without a valid session', () => {
     const calls = [
       () => DashboardService.getDashboardSummary(undefined, { month: '2026-11' }),
       () => DashboardService.listTransactions('', {}),
+      () => DashboardService.createTransaction('nope', { type: 'expense', amount: 1000 }),
       () => DashboardService.updateTransaction('v2.9999999999.' + 'a'.repeat(64), { transaction_id: 't1' }),
       () => DashboardService.reverseTransaction('garbage', 't1', 'x'),
       () => DashboardService.listAccounts(null),

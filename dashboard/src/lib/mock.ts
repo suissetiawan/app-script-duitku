@@ -1,14 +1,17 @@
-import type { Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, Budget, Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionPage } from './types'
-import { periodForDate, periodRange } from './format'
+import type {
+  Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, Budget,
+  Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionInput, TransactionPage
+} from './types'
+import { periodForDate, periodRange, shiftDateYmd } from './format'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
-  { transaction_id: 't1', date: '2026-11-27', type: 'expense', amount: 45000, description: 'Makan siang', category_id: 'cat_food', category_name: 'Food & Beverage', account_name: 'BCA Debit', status: 'confirmed' },
-  { transaction_id: 't2', date: '2026-11-26', type: 'expense', amount: 18000, description: 'Kopi susu', category_id: 'cat_food', category_name: 'Food & Beverage', account_name: 'GoPay', status: 'confirmed' },
-  { transaction_id: 't3', date: '2026-11-25', type: 'income', amount: 9300000, description: 'Gaji November', category_id: 'cat_salary', category_name: 'Salary', account_name: 'BRI Debit', status: 'confirmed' },
-  { transaction_id: 't4', date: '2026-11-24', type: 'transfer', amount: 1000000, description: 'Pindah dana', account_name: 'BRI Debit', to_account_name: 'BCA Debit', status: 'confirmed' },
-  { transaction_id: 't5', date: '2026-11-22', type: 'expense', amount: 120000, description: 'Bensin dan parkir', category_id: 'cat_transport', category_name: 'Transportation', account_name: 'Cash', status: 'confirmed' },
-  { transaction_id: 't6', date: '2026-11-20', type: 'expense', amount: 350000, description: 'Belanja bulanan', category_id: 'cat_shopping', category_name: 'Shopping', account_name: 'BCA Debit', status: 'reversed' }
+  { transaction_id: 't1', date: '2026-11-27', type: 'expense', amount: 45000, description: 'Makan siang', category_id: 'cat_food', category_name: 'Food & Beverage', account_id: 'acc_bca_debit', account_name: 'BCA Debit', status: 'confirmed' },
+  { transaction_id: 't2', date: '2026-11-26', type: 'expense', amount: 18000, description: 'Kopi susu', category_id: 'cat_food', category_name: 'Food & Beverage', account_id: 'acc_gopay', account_name: 'GoPay', status: 'confirmed' },
+  { transaction_id: 't3', date: '2026-11-25', type: 'income', amount: 9300000, description: 'Gaji November', category_id: 'cat_salary', category_name: 'Salary', account_id: 'acc_bca_debit', account_name: 'BCA Debit', status: 'confirmed' },
+  { transaction_id: 't4', date: '2026-11-24', type: 'transfer', amount: 1000000, description: 'Pindah dana', account_id: 'acc_bca_debit', account_name: 'BCA Debit', to_account_id: 'acc_gopay', to_account_name: 'GoPay', status: 'confirmed' },
+  { transaction_id: 't5', date: '2026-11-22', type: 'expense', amount: 120000, description: 'Bensin dan parkir', category_id: 'cat_transport', category_name: 'Transportation', account_id: 'acc_cash', account_name: 'Cash', status: 'confirmed' },
+  { transaction_id: 't6', date: '2026-11-20', type: 'expense', amount: 350000, description: 'Belanja bulanan', category_id: 'cat_food', category_name: 'Food & Beverage', account_id: 'acc_bca_debit', account_name: 'BCA Debit', status: 'reversed' }
 ]
 
 const accounts: Account[] = [
@@ -67,7 +70,29 @@ export const mockApi = {
       ]
     }
     const period = { ...periodConfig, ...range }
-    return delay({ month, period, summary: { ...summary, month, period }, transactions: { items, total: items.length, truncated: false }, today, generated_at: new Date().toISOString() }, 600)
+    const dailyTotals: Record<string, number> = {}
+    items.forEach(t => {
+      if (t.status === 'confirmed' && t.type === 'expense') dailyTotals[t.date] = (dailyTotals[t.date] || 0) + t.amount
+    })
+    const daily_trend = Array.from({ length: range.days }, (_, i) => {
+      const date = shiftDateYmd(range.from, i)
+      return { date, amount: dailyTotals[date] || 0 }
+    })
+    const activeAccounts = accounts.filter(a => a.is_active).map(({ account_id, account_name, account_type }) => ({ account_id, account_name, account_type }))
+    const activeCategories = categories.filter(c => c.is_active).map(({ category_id, category_name, category_type }) => ({ category_id, category_name, category_type }))
+    const isCurrent = month === periodForDate('2026-11-28', periodConfig)
+    const daysCounted = isCurrent ? Math.min(range.days, 28) : range.days
+    const period_progress = {
+      is_current: isCurrent,
+      days_counted: daysCounted,
+      days_in_month: range.days,
+      days_left: isCurrent ? Math.max(1, range.days - daysCounted + 1) : 0,
+      elapsed_pct: Math.round((daysCounted / range.days) * 100)
+    }
+    return delay({
+      month, period, period_progress, daily_trend, accounts: activeAccounts, categories: activeCategories,
+      summary: { ...summary, month, period }, transactions: { items, total: items.length, truncated: false }, today, generated_at: new Date().toISOString()
+    }, 600)
   },
   listTransactions: (_t: string, filters: { type?: string }): Promise<TransactionPage> => {
     const items = filters.type ? txns.filter(t => t.type === filters.type) : txns
@@ -174,6 +199,47 @@ export const mockApi = {
     const row = { budget_id: `bgt_${input.month}_${input.category_id}`, ...input }
     if (i >= 0) budgets[i] = row; else budgets.push(row)
     return delay(row)
+  },
+  createTransaction: (_t: string, input: TransactionInput) => {
+    const cat = categories.find(c => c.category_id === input.category_id)
+    const acc = accounts.find(a => a.account_id === input.account_id)
+    const toAcc = accounts.find(a => a.account_id === input.to_account_id)
+    const created: Transaction = {
+      transaction_id: `t_${Date.now()}`,
+      date: input.date,
+      type: input.type,
+      amount: input.amount,
+      description: input.description,
+      category_id: input.type === 'transfer' ? '' : input.category_id,
+      category_name: input.type === 'transfer' ? '' : cat?.category_name,
+      account_id: input.account_id,
+      account_name: acc?.account_name,
+      to_account_id: input.type === 'transfer' ? input.to_account_id : '',
+      to_account_name: input.type === 'transfer' ? toAcc?.account_name : '',
+      status: 'confirmed'
+    }
+    txns.unshift(created)
+    return delay({ transaction: created, alerts: [] })
+  },
+  updateTransaction: (_t: string, input: TransactionInput & { transaction_id: string }) => {
+    const target = txns.find(x => x.transaction_id === input.transaction_id)
+    if (!target) return Promise.reject(new Error('VALIDATION_FAILED: Transaksi tidak ditemukan.'))
+    const cat = categories.find(c => c.category_id === input.category_id)
+    const acc = accounts.find(a => a.account_id === input.account_id)
+    const toAcc = accounts.find(a => a.account_id === input.to_account_id)
+    Object.assign(target, {
+      type: input.type,
+      date: input.date,
+      amount: input.amount,
+      description: input.description,
+      category_id: input.type === 'transfer' ? '' : input.category_id,
+      category_name: input.type === 'transfer' ? '' : cat?.category_name,
+      account_id: input.account_id,
+      account_name: acc?.account_name,
+      to_account_id: input.type === 'transfer' ? input.to_account_id : '',
+      to_account_name: input.type === 'transfer' ? toAcc?.account_name : ''
+    })
+    return delay({ ...target })
   },
   reverseTransaction: (_t: string, id: string) => {
     const t = txns.find(x => x.transaction_id === id)
