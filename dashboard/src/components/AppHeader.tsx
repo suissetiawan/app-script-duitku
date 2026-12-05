@@ -11,7 +11,7 @@ import { NumiLogo } from '@/components/brand'
 import { formatHeaderStatus } from '@/lib/format'
 import type { ThemePref } from '@/lib/theme'
 
-export type View = 'overview' | 'reports' | 'settings'
+export type View = 'overview' | 'debts' | 'reports' | 'settings'
 
 interface Props {
   env: 'production' | 'staging'
@@ -57,6 +57,7 @@ export function AppHeader(p: Props) {
           <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="hidden sm:flex">
             <TabsList>
               <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+              <TabsTrigger value="debts">Utang</TabsTrigger>
               <TabsTrigger value="reports">Laporan</TabsTrigger>
               <TabsTrigger value="settings">Pengaturan</TabsTrigger>
             </TabsList>

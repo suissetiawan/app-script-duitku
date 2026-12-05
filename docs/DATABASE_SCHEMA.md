@@ -256,6 +256,39 @@ Saved AI reviews, reused until the owner regenerates them (dashboard ↻ or `/nu
 
 Contains only the AI commentary (derived from aggregates), with no transactions or account data. Run `setupDatabaseSchema` to create the tab. Without it, reviews still work but are not saved.
 
+## 11b. `Debts`
+
+Separate ledger for money owed (`payable`: owner owes counterparty) and money lent (`receivable`: counterparty owes owner). Kept outside `Transactions` so borrowing, lending, and repayments do not inflate monthly income, expense, or budget totals.
+
+| Column | Type | Required | Notes |
+|---|---|---:|---|
+| debt_id | string | yes | PK, e.g. `dbt_<id>` |
+| debt_type | enum | yes | `payable` or `receivable` |
+| counterparty | string | yes | Person or party name (max 80 chars) |
+| description | string | yes | Short reason/context (max 160 chars) |
+| principal_amount | integer | yes | Positive integer IDR |
+| paid_amount | integer | yes | Non-negative integer IDR (`0 <= paid_amount <= principal_amount`) |
+| remaining_amount | integer | yes | `principal_amount - paid_amount` |
+| due_date | date | no | Optional `YYYY-MM-DD` |
+| status | enum | yes | `open`, `partial`, `settled`, `cancelled` |
+| notes | string | no | Optional note |
+| created_at | datetime | yes | Creation timestamp |
+| updated_at | datetime | yes | Last update |
+
+## 11c. `DebtPayments`
+
+Installment and settlement log linked to `Debts`.
+
+| Column | Type | Required | Notes |
+|---|---|---:|---|
+| payment_id | string | yes | PK, e.g. `dpm_<id>` |
+| debt_id | string | yes | FK → `Debts.debt_id` |
+| date | date | yes | `YYYY-MM-DD` (`Asia/Jakarta`) |
+| amount | integer | yes | Positive integer IDR (`<= remaining_amount` before payment) |
+| notes | string | no | Optional note |
+| status | enum | yes | `confirmed` or `reversed` |
+| created_at | datetime | yes | Creation timestamp |
+
 ## 12. Indexing and performance
 
 Sheets has no database indexes. For MVP:

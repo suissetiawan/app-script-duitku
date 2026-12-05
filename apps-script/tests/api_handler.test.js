@@ -239,4 +239,146 @@ describe('ApiHandler End-to-End Tests', () => {
     assert.equal(res.data.status, 'duplicate');
     assert.match(res.data.reply.text, /sudah aku catat sebelumnya/);
   });
+
+  test('Natural chat creates and repays utang/piutang without touching Transactions', () => {
+    const debts = [];
+    const debtPayments = [];
+    const debtRepos = Object.assign({}, mockRepos, {
+      Debts: {
+        listAll: () => debts.map(d => Object.assign({}, d)),
+        findById: (id) => debts.find(d => d.debt_id === id) || null,
+        insert: (d) => { debts.push(Object.assign({}, d)); return d; },
+        update: (id, u) => {
+          const t = debts.find(x => x.debt_id === id);
+          Object.assign(t, u);
+          return Object.assign({}, t);
+        }
+      },
+      DebtPayments: {
+        listAll: () => debtPayments.map(p => Object.assign({}, p)),
+        listByDebtId: (id) => debtPayments.filter(p => p.debt_id === id).map(p => Object.assign({}, p)),
+        insert: (p) => { debtPayments.push(Object.assign({}, p)); return p; }
+      }
+    });
+
+    const geminiDebt = {
+      extractFromText(text) {
+        if (text.includes('Budi pinjam')) {
+          return {
+            intent: 'create_debt',
+            transactions: [],
+            debts: [{ action: 'create', debt_type: 'receivable', counterparty: 'Budi', amount: 150000, description: 'Talangin makan', confidence: 0.96 }],
+            needs_clarification: false
+          };
+        }
+        if (text.includes('Budi lunasin')) {
+          return {
+            intent: 'record_debt_payment',
+            transactions: [],
+            debts: [{ action: 'pay', counterparty: 'Budi', amount: null, confidence: 0.95 }],
+            needs_clarification: false
+          };
+        }
+        return { intent: 'unknown', transactions: [], debts: [], needs_clarification: true, clarification_question: 'Kurang jelas?' };
+      }
+    };
+
+    const dh = new ApiHandler({ repositories: debtRepos, gemini: geminiDebt, transactionService: mockTxService, notifications: null });
+    dh.getSharedSecret = () => secret;
+
+    const sendChat = (eventId, text) => {
+      const ts = Math.floor(Date.now() / 1000);
+      const nonce = `nonce-${eventId}`;
+      const payload = { action: 'processEvent', event: { channel: 'slack', event_id: eventId, text } };
+      const sig = AuthSecurity.computeHmacSha256(AuthSecurity.buildSignatureString('1', ts, nonce, payload), secret);
+      return dh.handlePost({ postData: { contents: JSON.stringify({ version: '1', timestamp: ts, nonce, correlation_id: `c_${eventId}`, payload, signature: sig }) } });
+    };
+
+    const resCreate = sendChat('evt_d1', 'Budi pinjam 150rb talangin makan');
+    assert.equal(resCreate.success, true);
+    assert.equal(resCreate.data.status, 'saved');
+    assert.match(resCreate.data.reply.text, /Piutang tercatat/);
+    assert.equal(debts.length, 1);
+    assert.equal(debts[0].remaining_amount, 150000);
+
+    // Duplicate retry must be blocked by ProcessedEvents
+    const resDup = sendChat('evt_d1', 'Budi pinjam 150rb talangin makan');
+    assert.equal(resDup.data.status, 'duplicate');
+    assert.equal(debts.length, 1);
+
+    // Natural chat payoff without explicit amount settles the remaining 150rb
+    const resPay = sendChat('evt_d2', 'Budi lunasin utangnya');
+    assert.equal(resPay.success, true);
+    assert.match(resPay.data.reply.text, /Lunas! ✨/);
+    assert.equal(debts[0].status, 'settled');
+    assert.equal(debts[0].remaining_amount, 0);
+  });
+
+  test('Natural chat disambiguates multiple active debts by description or clarifies without slash command', () => {
+    const debts = [
+      { debt_id: 'dbt_1', debt_type: 'payable', counterparty: 'Andi', description: 'Parkir bandara', principal_amount: 100000, paid_amount: 0, remaining_amount: 100000, status: 'open', created_at: '2026-12-01T10:00:00Z' },
+      { debt_id: 'dbt_2', debt_type: 'payable', counterparty: 'Andi', description: 'Kopi sore', principal_amount: 50000, paid_amount: 0, remaining_amount: 50000, status: 'open', created_at: '2026-12-02T10:00:00Z' }
+    ];
+    const debtPayments = [];
+    const debtRepos = Object.assign({}, mockRepos, {
+      Debts: {
+        listAll: () => debts.map(d => Object.assign({}, d)),
+        findById: (id) => debts.find(d => d.debt_id === id) || null,
+        update: (id, u) => {
+          const t = debts.find(x => x.debt_id === id);
+          Object.assign(t, u);
+          return Object.assign({}, t);
+        }
+      },
+      DebtPayments: {
+        listAll: () => debtPayments.map(p => Object.assign({}, p)),
+        listByDebtId: (id) => debtPayments.filter(p => p.debt_id === id).map(p => Object.assign({}, p)),
+        insert: (p) => { debtPayments.push(Object.assign({}, p)); return p; }
+      }
+    });
+
+    const geminiDebt = {
+      extractFromText(text) {
+        if (text.includes('kopi')) {
+          return {
+            intent: 'record_debt_payment',
+            transactions: [],
+            debts: [{ action: 'pay', debt_type: 'payable', counterparty: 'Andi', amount: null, description: 'Kopi', confidence: 0.95 }],
+            needs_clarification: false
+          };
+        }
+        return {
+          intent: 'record_debt_payment',
+          transactions: [],
+          debts: [{ action: 'pay', debt_type: 'payable', counterparty: 'Andi', amount: null, confidence: 0.95 }],
+          needs_clarification: false
+        };
+      }
+    };
+
+    const dh = new ApiHandler({ repositories: debtRepos, gemini: geminiDebt, transactionService: mockTxService, notifications: null });
+    dh.getSharedSecret = () => secret;
+
+    const sendChat = (eventId, text) => {
+      const ts = Math.floor(Date.now() / 1000);
+      const nonce = `nonce-${eventId}`;
+      const payload = { action: 'processEvent', event: { channel: 'slack', event_id: eventId, text } };
+      const sig = AuthSecurity.computeHmacSha256(AuthSecurity.buildSignatureString('1', ts, nonce, payload), secret);
+      return dh.handlePost({ postData: { contents: JSON.stringify({ version: '1', timestamp: ts, nonce, correlation_id: `c_${eventId}`, payload, signature: sig }) } });
+    };
+
+    const resAmbig = sendChat('evt_m1', 'aku bayar utang ke Andi');
+    assert.equal(resAmbig.success, true);
+    assert.equal(resAmbig.data.status, 'needs_clarification');
+    assert.match(resAmbig.data.reply.text, /Ada 2 catatan aktif untuk \*Andi\*/);
+    assert.match(resAmbig.data.reply.text, /Sebutkan keterangannya/);
+    assert.doesNotMatch(resAmbig.data.reply.text, /\/numi utang bayar/);
+
+    const resNarrowed = sendChat('evt_m2', 'bayar utang kopi ke Andi');
+    assert.equal(resNarrowed.success, true);
+    assert.equal(resNarrowed.data.status, 'saved');
+    assert.match(resNarrowed.data.reply.text, /Lunas! ✨/);
+    assert.equal(debts.find(d => d.debt_id === 'dbt_2').status, 'settled');
+    assert.equal(debts.find(d => d.debt_id === 'dbt_1').status, 'open');
+  });
 });

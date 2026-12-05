@@ -31,6 +31,10 @@ function _apiGetUtils() {
   if (typeof Utils !== 'undefined') return Utils;
   return typeof require !== 'undefined' ? require('./Utils.js') : null;
 }
+function _apiGetDebtService() {
+  if (typeof DebtService !== 'undefined') return DebtService;
+  return typeof require !== 'undefined' ? require('./DebtService.js') : null;
+}
 
 function _apiConfig() {
   if (typeof Config !== 'undefined') return Config;
@@ -42,6 +46,7 @@ const DASHBOARD_ALLOWED_FNS = [
   'getOverview', 'getDashboardSummary', 'getMonthlyReview', 'getReport',
   'listTransactions', 'createTransaction', 'updateTransaction', 'reverseTransaction',
   'listAccounts', 'listCategories', 'listBudgets', 'saveBudget',
+  'listDebts', 'createDebt', 'recordDebtPayment', 'cancelDebt',
   'getSettings', 'saveAccount', 'saveCategory', 'listBudgetSettings',
   'saveBudgetSetting', 'savePeriodSettings',
   'saveNotificationSettings', 'sendTestReport', 'sendTestMonthlyReport'
@@ -58,6 +63,7 @@ class ApiHandler {
     this.gemini = options.gemini || (geminiMod ? (typeof geminiMod === 'function' ? new geminiMod() : geminiMod) : null);
     this.txService = options.transactionService || (txMod ? (typeof txMod === 'function' ? new txMod(this.repos) : txMod) : null);
     this.utils = options.utils || _apiGetUtils();
+    this.debtService = options.debtService || _apiGetDebtService();
     this.notifications = options.notifications !== undefined ? options.notifications : _apiGetNotifications();
     this.slashCommands = options.slashCommands || null;
     this.dashboardFns = options.dashboardFns || null;
@@ -181,7 +187,14 @@ class ApiHandler {
     const aiMs = Date.now() - aiStart;
     this._timings.ai_ms = aiMs;
 
-    // 2. Handle clarification required
+    // 2. Handle debt / receivable events from natural chat before transaction fallback
+    const debtCandidates = Array.isArray(candidateData.debts) ? candidateData.debts : [];
+    const isDebtIntent = candidateData.intent === 'create_debt' || candidateData.intent === 'record_debt_payment';
+    if (!candidateData.needs_clarification && debtCandidates.length > 0 && (isDebtIntent || !candidateData.transactions || candidateData.transactions.length === 0)) {
+      return this._processDebtEvent(candidateData, debtCandidates, event, eventKey, correlationId);
+    }
+
+    // 3. Handle clarification required
     if (candidateData.needs_clarification || !candidateData.transactions || candidateData.transactions.length === 0) {
       const question = candidateData.clarification_question || 'Boleh sebutkan nominal atau rekening yang dipakai? 👀';
       return this._formatResponse(true, {
@@ -264,6 +277,142 @@ class ApiHandler {
     }, null, correlationId);
   }
 
+  _clarify(question, correlationId) {
+    return this._formatResponse(true, {
+      status: 'needs_clarification',
+      question,
+      reply: { type: 'clarification_needed', text: question }
+    }, null, correlationId);
+  }
+
+  _processDebtEvent(candidateData, debtCandidates, event, eventKey, correlationId) {
+    const debtSvc = this.debtService || _apiGetDebtService();
+    const utils = this.utils || _apiGetUtils();
+    if (!debtSvc || typeof debtSvc._createDebtCore !== 'function') {
+      return this._formatResponse(false, null, { code: 'SERVICE_UNAVAILABLE', message: 'Layanan utang piutang belum tersedia.' }, correlationId);
+    }
+
+    const actor = { type: 'owner', id: event.channel || 'chat' };
+    const saveStart = Date.now();
+    const money = (v) => (utils && utils.Money ? utils.Money.formatIdr(v) : `Rp${v}`);
+    const results = [];
+
+    for (const c of debtCandidates) {
+      const action = c.action === 'pay' || candidateData.intent === 'record_debt_payment' ? 'pay' : 'create';
+      const counterparty = String(c.counterparty || '').trim();
+      if (!counterparty) {
+        return this._clarify('Ini utang/piutang sama siapa ya? Sebutkan namanya biar bisa aku catat 👀', correlationId);
+      }
+      if (typeof c.confidence === 'number' && c.confidence < 0.7) {
+        return this._clarify(`Boleh diperjelas catatan utang/piutang untuk *${counterparty}*? Misalnya siapa yang meminjam dan nominalnya berapa 👀`, correlationId);
+      }
+
+      if (action === 'pay') {
+        const view = debtSvc._buildDebtsView(this.repos, utils);
+        const open = view.items.filter(x => x.status === 'open' || x.status === 'partial');
+        const q = counterparty.toLowerCase();
+        let matched = open.filter(x => x.counterparty.toLowerCase().includes(q) && (!c.debt_type || x.debt_type === c.debt_type));
+        if (!matched.length && c.debt_type) {
+          matched = open.filter(x => x.counterparty.toLowerCase().includes(q));
+        }
+        if (!matched.length) {
+          return this._clarify(`Belum ada catatan utang/piutang aktif atas nama *${counterparty}* nih 👀`, correlationId);
+        }
+        if (matched.length > 1 && c.description) {
+          const dq = String(c.description).trim().toLowerCase();
+          if (dq) {
+            const byDesc = matched.filter(x => String(x.description || '').toLowerCase().includes(dq));
+            if (byDesc.length >= 1) matched = byDesc;
+          }
+        }
+        if (matched.length > 1) {
+          const sampleDesc = matched[0] && matched[0].description ? ` (mis. "${counterparty} bayar ${matched[0].description}")` : '';
+          const lines = matched.slice(0, 6).map(x =>
+            `• *${x.counterparty}* (${x.debt_type === 'receivable' ? 'Piutang' : 'Utang'}) — sisa ${money(x.remaining_amount)} _(${x.description})_`
+          );
+          return this._clarify([
+            `👀 Ada ${matched.length} catatan aktif untuk *${counterparty}*. Sebutkan keterangannya saat chat${sampleDesc} atau lunasi di Dashboard ya:`,
+            ...lines
+          ].join('\n'), correlationId);
+        }
+        const target = matched[0];
+        const payAmount = (typeof c.amount === 'number' && Number.isInteger(c.amount) && c.amount > 0)
+          ? c.amount
+          : target.remaining_amount;
+        try {
+          const paid = debtSvc._recordDebtPaymentCore(this.repos, utils, { debt_id: target.debt_id, amount: payAmount }, actor);
+          results.push({ kind: 'pay', debt: paid.debt, payment: paid.payment });
+        } catch (err) {
+          return this._formatResponse(false, null, { code: 'VALIDATION_FAILED', message: err.message }, correlationId);
+        }
+      } else {
+        if (c.debt_type !== 'payable' && c.debt_type !== 'receivable') {
+          return this._clarify(`Untuk *${counterparty}*, ini utangmu ke dia atau piutang (dia pinjam ke kamu)? 👀`, correlationId);
+        }
+        if (typeof c.amount !== 'number' || !Number.isInteger(c.amount) || c.amount <= 0) {
+          return this._clarify(`Nominal untuk *${counterparty}* berapa rupiah ya? 👀`, correlationId);
+        }
+        try {
+          const created = debtSvc._createDebtCore(this.repos, utils, {
+            debt_type: c.debt_type,
+            counterparty,
+            description: c.description || '',
+            principal_amount: c.amount,
+            due_date: c.due_date || ''
+          }, actor);
+          results.push({ kind: 'create', debt: created });
+        } catch (err) {
+          return this._formatResponse(false, null, { code: 'VALIDATION_FAILED', message: err.message }, correlationId);
+        }
+      }
+    }
+
+    if (eventKey && this.repos && this.repos.ProcessedEvents && typeof this.repos.ProcessedEvents.markEvent === 'function') {
+      this.repos.ProcessedEvents.markEvent({
+        event_key: eventKey,
+        status: 'completed',
+        transaction_ids: JSON.stringify(results.map(r => (r.payment ? r.payment.payment_id : r.debt.debt_id))),
+        processed_at: utils && utils.Dates ? utils.Dates.nowIso() : new Date().toISOString()
+      });
+    }
+
+    this._timings.save_ms = Date.now() - saveStart;
+    return this._formatResponse(true, {
+      status: 'saved',
+      debts: results.map(r => r.debt),
+      reply: {
+        type: 'debt_saved',
+        text: this._formatDebtConfirmation(results, utils)
+      }
+    }, null, correlationId);
+  }
+
+  _formatDebtConfirmation(results, utils) {
+    const money = (v) => (utils && utils.Money ? utils.Money.formatIdr(v) : `Rp${v}`);
+    if (results.length === 1) {
+      const r = results[0];
+      const d = r.debt;
+      if (r.kind === 'pay') {
+        const tail = d.status === 'settled' ? 'Lunas! ✨' : `Sisa tagihan: *${money(d.remaining_amount)}*`;
+        return `Sip! Pembayaran *${d.counterparty}* (${money(r.payment.amount)}) tercatat · ${tail}`;
+      }
+      const title = d.debt_type === 'receivable' ? 'Piutang tercatat' : 'Utang tercatat';
+      return [
+        `Sip! ${title} ✨`,
+        `*${d.counterparty}* — ${money(d.principal_amount)}`,
+        `_${d.description}_ · ID: \`${d.debt_id}\``
+      ].join('\n');
+    }
+    const lines = results.map((r, i) => {
+      const d = r.debt;
+      if (r.kind === 'pay') {
+        return `${i + 1}. Bayar *${d.counterparty}* — ${money(r.payment.amount)} (${d.status === 'settled' ? 'Lunas' : `sisa ${money(d.remaining_amount)}`})`;
+      }
+      return `${i + 1}. ${d.debt_type === 'receivable' ? 'Piutang' : 'Utang'} *${d.counterparty}* — ${money(d.principal_amount)}`;
+    });
+    return `Sip! ${results.length} catatan utang/piutang tersimpan ✨\n${lines.join('\n')}`;
+  }
+
   /**
    * Posts the chat reply (and any daily-limit alerts) to the Slack thread ourselves,
    * through the Worker's signed /internal/notify. The Worker stops waiting after
@@ -313,7 +462,6 @@ class ApiHandler {
     try {
       const payload = Object.assign({}, command, {
         name: typeof command.name === 'string' ? command.name : '',
-        processText: (rawText) => this._quickAddFromSlash(rawText, command, correlationId),
         reverseTransaction: (txnId, reason) => {
           if (!this.txService || typeof this.txService.reverseTransaction !== 'function') {
             throw new Error('TransactionService unavailable');
@@ -327,41 +475,6 @@ class ApiHandler {
       console.error(`[${correlationId}] Slash command failed: ${err && err.message}`);
       return this._formatResponse(false, null, { code: 'COMMAND_FAILED', message: 'Data belum bisa diambil. Coba lagi sebentar.' }, correlationId);
     }
-  }
-
-  _quickAddFromSlash(rawText, command, correlationId) {
-    const event = {
-      channel: 'slack',
-      event_id: `slash_${command.trigger_id || correlationId}`,
-      user_id: command.user_id || 'owner',
-      conversation_id: command.channel_id || '',
-      message_id: command.trigger_id || correlationId,
-      message_type: 'text',
-      text: rawText,
-      received_at: new Date().toISOString()
-    };
-    const res = this.processEvent(event, correlationId);
-    if (!res || !res.success) {
-      const msg = (res && res.error && res.error.message) || 'coba lagi sebentar ya.';
-      return `Waduh, gagal nyatet: ${msg}`;
-    }
-    const data = res.data || {};
-    if (data.status === 'needs_clarification') {
-      const q = (data.reply && data.reply.text) || 'Boleh lengkapi nominal atau rekeningnya?';
-      return `🤔 ${q}\n_Ketik ulang lengkap lewat \`${command.name || '/numi'} tambah ...\` atau chat biasa ke Numi ya._`;
-    }
-    let text = (data.reply && data.reply.text) || 'Sip! Transaksi tercatat ✨';
-    const notifications = Array.isArray(data.notifications) ? data.notifications : [];
-    if (notifications.length) {
-      if (this.notifications && typeof this.notifications.send === 'function') {
-        notifications.forEach(n => {
-          try { this.notifications.send(n); } catch (e) { text += `\n${n.text}`; }
-        });
-      } else {
-        text += '\n' + notifications.map(n => n.text).join('\n');
-      }
-    }
-    return text;
   }
 
   /**
@@ -383,7 +496,7 @@ class ApiHandler {
       target = globalThis[fn];
     }
     if (!target && typeof require !== 'undefined') {
-      const mods = ['./DashboardService.js', './DashboardAuth.js', './SettingsService.js', './NotificationService.js'];
+      const mods = ['./DashboardService.js', './DebtService.js', './DashboardAuth.js', './SettingsService.js', './NotificationService.js'];
       for (let i = 0; i < mods.length && !target; i++) {
         const mod = require(mods[i]);
         if (mod && typeof mod[fn] === 'function') target = mod[fn];

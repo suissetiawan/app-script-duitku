@@ -7,6 +7,8 @@ import { AppHeader, type View } from '@/components/AppHeader'
 import { BottomNav } from '@/components/BottomNav'
 import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { DailyTrendCard } from '@/components/DailyTrendCard'
+import { DebtDialog } from '@/components/DebtDialog'
+import { DebtsPage } from '@/components/DebtsPage'
 import { KpiCards } from '@/components/KpiCards'
 import { MonthPicker } from '@/components/MonthPicker'
 import { PaceCard } from '@/components/PaceCard'
@@ -20,7 +22,7 @@ import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard
 import { api, AuthError, humanMessage, isMockMode, session } from '@/lib/api'
 import { formatFriendlyGreeting, periodForDate } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
-import type { AppInfo, Overview, PeriodConfig, TodaySnapshot, Transaction, TransactionInput } from '@/lib/types'
+import type { AppInfo, DebtInput, Overview, PeriodConfig, TodaySnapshot, Transaction, TransactionInput } from '@/lib/types'
 
 export default function App() {
   const [env, setEnv] = useState<AppInfo['env']>('production')
@@ -37,6 +39,8 @@ export default function App() {
   const [catFilter, setCatFilter] = useState<{ id: string; name: string } | null>(null)
   const [accFilter, setAccFilter] = useState<{ id: string; name: string } | null>(null)
   const [txnDialog, setTxnDialog] = useState<{ open: boolean; editing: Transaction | null }>({ open: false, editing: null })
+  const [debtDialogOpen, setDebtDialogOpen] = useState(false)
+  const [debtReloadSignal, setDebtReloadSignal] = useState(0)
   const [overview, setOverview] = useState<Overview>()
   const [loading, setLoading] = useState(false)
   // "Today" does not depend on the selected month, so keep it across month switches.
@@ -135,6 +139,13 @@ export default function App() {
     await loadOverview(true)
   }
 
+  async function saveDebt(input: DebtInput) {
+    if (!token) return
+    await api.createDebt(token, input)
+    toast.success(input.debt_type === 'receivable' ? 'Piutang tercatat ✨' : 'Utang tercatat ✨')
+    setDebtReloadSignal(s => s + 1)
+  }
+
   async function reverse(t: Transaction, reason: string) {
     if (!token) return
     try {
@@ -176,7 +187,15 @@ export default function App() {
           onRefresh={() => (view === 'overview' ? loadOverview(true) : (viewRefreshRef.current?.() ?? Promise.resolve()))}
         />
         <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
-        {view === 'reports' ? (
+        {view === 'debts' ? (
+          <DebtsPage
+            token={token}
+            refreshRef={viewRefreshRef}
+            reloadSignal={debtReloadSignal}
+            onAdd={() => setDebtDialogOpen(true)}
+            onError={handleError}
+          />
+        ) : view === 'reports' ? (
           <ReportsPage token={token} periodConfig={periodConfig} refreshRef={viewRefreshRef} onError={handleError} />
         ) : view === 'settings' ? (
           <SettingsPage
@@ -249,9 +268,9 @@ export default function App() {
         )}
         </main>
       </div>
-      {view === 'overview' && (overview?.accounts?.length ?? 0) > 0 && (
+      {((view === 'overview' && (overview?.accounts?.length ?? 0) > 0) || view === 'debts') && (
         <Button
-          onClick={() => setTxnDialog({ open: true, editing: null })}
+          onClick={() => (view === 'debts' ? setDebtDialogOpen(true) : setTxnDialog({ open: true, editing: null }))}
           className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 h-12 rounded-full px-5 shadow-lg sm:hidden"
         >
           <Plus />
@@ -265,6 +284,11 @@ export default function App() {
         categories={overview?.categories ?? []}
         onOpenChange={open => setTxnDialog(curr => ({ ...curr, open }))}
         onSubmit={saveTransaction}
+      />
+      <DebtDialog
+        open={debtDialogOpen}
+        onOpenChange={setDebtDialogOpen}
+        onSubmit={saveDebt}
       />
       <BottomNav view={view} onViewChange={setView} />
       <Toaster position="top-center" theme={theme} />

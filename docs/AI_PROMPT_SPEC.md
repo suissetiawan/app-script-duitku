@@ -114,6 +114,8 @@ Use this instruction as the base system prompt:
 
 Allowed intent values:
 - `create_transaction`
+- `create_debt`
+- `record_debt_payment`
 - `query_finance`
 - `edit_transaction`
 - `reverse_transaction`
@@ -123,6 +125,13 @@ Allowed transaction types:
 - `income`
 - `expense`
 - `transfer`
+
+For `create_debt` / `record_debt_payment`, the model fills the optional `debts` array (and leaves `transactions: []`), without requiring `account_id` or `category_id`:
+- `action`: `create` or `pay`
+- `debt_type`: `receivable` (counterparty owes owner, e.g. `"Budi pinjam 150rb"`, `"talangin Budi 80rb"`) or `payable` (owner owes counterparty, e.g. `"pinjam ke Andi 500rb"`, `"utang ke Rina 100k"`).
+- `counterparty`: person/party name.
+- `amount`: positive integer IDR (or `null` when paying in full without specifying an amount, e.g. `"Budi lunasin utangnya"`).
+- `description` and optional `due_date` (`YYYY-MM-DD`).
 
 ## 5. Confidence and deterministic validation
 

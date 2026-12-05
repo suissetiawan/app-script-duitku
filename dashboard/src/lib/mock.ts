@@ -1,6 +1,8 @@
 import type {
-  Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, Budget,
-  Category, DashboardSummary, NotificationSettings, Settings, Transaction, TransactionInput
+  Account, AppInfo, Budget, Category, DashboardSummary,
+  DebtInput, DebtPayment, DebtPaymentInput, DebtRecord, DebtsView,
+  MonthlyReview, NotificationSettings, Overview, PeriodConfig, Report,
+  Settings, Transaction, TransactionInput
 } from './types'
 import { periodForDate, periodRange, shiftDateYmd } from './format'
 
@@ -32,6 +34,40 @@ let notifications: NotificationSettings = {
 }
 let periodConfig: PeriodConfig = { mode: 'monthly', payday_day: 25 }
 const budgets: Budget[] = [{ budget_id: 'b1', month: '2026-11', category_id: 'cat_food', planned_amount: 1500000 }]
+let debts: DebtRecord[] = [
+  {
+    debt_id: 'dbt_1',
+    debt_type: 'receivable',
+    counterparty: 'Budi',
+    description: 'Talangin makan tim',
+    principal_amount: 350000,
+    paid_amount: 150000,
+    remaining_amount: 200000,
+    due_date: '2026-12-15',
+    status: 'partial',
+    notes: '',
+    created_at: '2026-11-20T10:00:00Z',
+    updated_at: '2026-11-25T10:00:00Z',
+    payments: [
+      { payment_id: 'dpm_1', debt_id: 'dbt_1', date: '2026-11-25', amount: 150000, notes: 'Transfer BCA', status: 'confirmed', created_at: '2026-11-25T10:00:00Z' }
+    ]
+  },
+  {
+    debt_id: 'dbt_2',
+    debt_type: 'payable',
+    counterparty: 'Andi',
+    description: 'Titip belanja elektronik',
+    principal_amount: 500000,
+    paid_amount: 0,
+    remaining_amount: 500000,
+    due_date: '2026-12-20',
+    status: 'open',
+    notes: '',
+    created_at: '2026-11-24T12:00:00Z',
+    updated_at: '2026-11-24T12:00:00Z',
+    payments: []
+  }
+]
 
 const delay = <T,>(v: T, ms = 350) => new Promise<T>(r => setTimeout(() => r(v), ms))
 
@@ -241,5 +277,70 @@ export const mockApi = {
     const t = txns.find(x => x.transaction_id === id)
     if (t) t.status = 'reversed'
     return delay({ ok: true })
+  },
+  listDebts: (): Promise<DebtsView> => {
+    const open = debts.filter(d => d.status === 'open' || d.status === 'partial')
+    const totalReceivable = open.filter(d => d.debt_type === 'receivable').reduce((s, d) => s + d.remaining_amount, 0)
+    const totalPayable = open.filter(d => d.debt_type === 'payable').reduce((s, d) => s + d.remaining_amount, 0)
+    return delay({
+      items: debts.map(d => ({ ...d, payments: [...d.payments] })),
+      summary: {
+        total_receivable_open: totalReceivable,
+        total_payable_open: totalPayable,
+        net_position: totalReceivable - totalPayable,
+        open_receivable_count: open.filter(d => d.debt_type === 'receivable').length,
+        open_payable_count: open.filter(d => d.debt_type === 'payable').length,
+        overdue_count: 0
+      }
+    })
+  },
+  createDebt: (_t: string, input: DebtInput): Promise<DebtRecord> => {
+    const now = new Date().toISOString()
+    const created: DebtRecord = {
+      debt_id: `dbt_${Date.now()}`,
+      debt_type: input.debt_type,
+      counterparty: input.counterparty,
+      description: input.description || (input.debt_type === 'receivable' ? `Piutang ${input.counterparty}` : `Utang ke ${input.counterparty}`),
+      principal_amount: input.principal_amount,
+      paid_amount: 0,
+      remaining_amount: input.principal_amount,
+      due_date: input.due_date || '',
+      status: 'open',
+      notes: input.notes || '',
+      created_at: now,
+      updated_at: now,
+      payments: []
+    }
+    debts = [created, ...debts]
+    return delay({ ...created })
+  },
+  recordDebtPayment: (_t: string, input: DebtPaymentInput) => {
+    const target = debts.find(d => d.debt_id === input.debt_id)
+    if (!target) return Promise.reject(new Error('NOT_FOUND: Catatan tidak ditemukan.'))
+    if (input.amount > target.remaining_amount) return Promise.reject(new Error('VALIDATION_FAILED: Nominal melebihi sisa tagihan.'))
+    const now = new Date().toISOString()
+    const payment: DebtPayment = {
+      payment_id: `dpm_${Date.now()}`,
+      debt_id: target.debt_id,
+      date: input.date || '2026-11-28',
+      amount: input.amount,
+      notes: input.notes || '',
+      status: 'confirmed',
+      created_at: now
+    }
+    target.paid_amount += input.amount
+    target.remaining_amount -= input.amount
+    target.status = target.remaining_amount === 0 ? 'settled' : 'partial'
+    target.updated_at = now
+    target.payments = [payment, ...target.payments]
+    return delay({ debt: { ...target, payments: [...target.payments] }, payment })
+  },
+  cancelDebt: (_t: string, debtId: string, reason = ''): Promise<DebtRecord> => {
+    const target = debts.find(d => d.debt_id === debtId)
+    if (!target) return Promise.reject(new Error('NOT_FOUND: Catatan tidak ditemukan.'))
+    target.status = 'cancelled'
+    if (reason) target.notes = target.notes ? `${target.notes} | Batal: ${reason}` : `Batal: ${reason}`
+    target.updated_at = new Date().toISOString()
+    return delay({ ...target, payments: [...target.payments] })
   }
 }

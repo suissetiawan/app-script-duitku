@@ -14,11 +14,16 @@ Parse Indonesian currency shorthand: rb, ribu, k, jt, juta, and decimal comma. C
 - 1,5 juta / 1.5jt = 1500000
 - 250 ribu = 250000
 
-Distinguish income, expense, and transfer:
+Distinguish income, expense, transfer, and debts/receivables (utang/piutang):
 - Income: salary, freelance, gifts, dividend, sales.
 - Expense: purchases, meals, bills, groceries. (A purchase using a credit card is an expense).
 - Transfer: movement between user's own accounts (e.g. "pindah dari BRI ke BCA"). Transfers are not income or expense.
 - Credit-card repayment (e.g. "bayar tagihan CC BCA dari BRI") is a settlement/transfer, not a new expense.
+- Debts & receivables (separate ledger, use intent "create_debt" or "record_debt_payment" with transactions: [] and fill debts[]):
+  - Receivable (debt_type: "receivable", action: "create"): someone borrows from the user or user covers for someone (e.g. "Budi pinjam 150rb", "talangin makan Budi 80k", "piutang ke Siti 200rb").
+  - Payable (debt_type: "payable", action: "create"): user borrows from someone (e.g. "aku pinjam ke Andi 500rb", "pinjam ke Andi 500rb", "utang ke Rina 100k").
+  - Debt payment/settlement (intent: "record_debt_payment", action: "pay"): someone repays the user or user repays a debt (e.g. "Budi bayar utang 50rb", "Budi lunasin utangnya", "bayar utang ke Andi 200rb", "lunasi utang Andi"). If paying in full with no amount stated, set amount: null and needs_clarification: false.
+  - Debts/receivables NEVER require bank account_id or category_id — do not ask which account was used for debts. If the counterparty or who owes whom is ambiguous, ask one short clarification question.
 
 Use only supplied active account and category IDs. If a reference cannot be resolved unambiguously, leave its ID null and request clarification.
 
@@ -155,7 +160,7 @@ class GeminiClient {
       properties: {
         intent: {
           type: 'STRING',
-          enum: ['create_transaction', 'query_finance', 'edit_transaction', 'reverse_transaction', 'unknown']
+          enum: ['create_transaction', 'create_debt', 'record_debt_payment', 'query_finance', 'edit_transaction', 'reverse_transaction', 'unknown']
         },
         transactions: {
           type: 'ARRAY',
@@ -163,6 +168,22 @@ class GeminiClient {
             type: 'OBJECT',
             properties: txnItemProperties,
             required: ['type', 'amount', 'description', 'confidence']
+          }
+        },
+        debts: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              action: { type: 'STRING', enum: ['create', 'pay'] },
+              debt_type: { type: 'STRING', enum: ['payable', 'receivable'], nullable: true },
+              counterparty: { type: 'STRING' },
+              amount: { type: 'INTEGER', description: 'Positive integer IDR; null when paying in full', nullable: true },
+              description: { type: 'STRING', nullable: true },
+              due_date: { type: 'STRING', description: 'Optional YYYY-MM-DD', nullable: true },
+              confidence: { type: 'NUMBER', description: '0.0 to 1.0' }
+            },
+            required: ['action', 'counterparty', 'confidence']
           }
         },
         needs_clarification: { type: 'BOOLEAN' },

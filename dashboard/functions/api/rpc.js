@@ -9,6 +9,7 @@ const ALLOWED_FUNCTIONS = new Set([
   'getOverview', 'getDashboardSummary', 'getMonthlyReview', 'getReport',
   'listTransactions', 'createTransaction', 'updateTransaction', 'reverseTransaction',
   'listAccounts', 'listCategories', 'listBudgets', 'saveBudget',
+  'listDebts', 'createDebt', 'recordDebtPayment', 'cancelDebt',
   'getSettings', 'saveAccount', 'saveCategory', 'listBudgetSettings',
   'saveBudgetSetting', 'savePeriodSettings',
   'saveNotificationSettings', 'sendTestReport', 'sendTestMonthlyReport'

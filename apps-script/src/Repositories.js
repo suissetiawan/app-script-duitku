@@ -85,6 +85,7 @@ class BaseRepository {
   constructor(sheetName, options = {}) {
     this.sheetName = sheetName;
     this.adapter = options.sheetAdapter || null;
+    this.autoHeaders = Array.isArray(options.autoHeaders) ? options.autoHeaders : null;
   }
 
   getSheet() {
@@ -96,7 +97,13 @@ class BaseRepository {
       return sheet;
     }
     const ss = getFinanceSpreadsheet();
-    const sheet = ss.getSheetByName(this.sheetName);
+    let sheet = ss.getSheetByName(this.sheetName);
+    if (!sheet && this.autoHeaders && typeof ss.insertSheet === 'function') {
+      sheet = ss.insertSheet(this.sheetName);
+      sheet.appendRow(this.autoHeaders);
+      sheet.getRange(1, 1, 1, this.autoHeaders.length).setFontWeight('bold');
+      if (typeof sheet.setFrozenRows === 'function') sheet.setFrozenRows(1);
+    }
     if (!sheet) {
       throw new Error(`Sheet tab "${this.sheetName}" not found`);
     }
@@ -574,11 +581,68 @@ class SettingsRepository extends BaseRepository {
   }
 }
 
+const DEBT_HEADERS = [
+  'debt_id', 'debt_type', 'counterparty', 'description',
+  'principal_amount', 'paid_amount', 'remaining_amount',
+  'due_date', 'status', 'notes', 'created_at', 'updated_at'
+];
+
+const DEBT_PAYMENT_HEADERS = [
+  'payment_id', 'debt_id', 'date', 'amount', 'notes', 'status', 'created_at'
+];
+
+class DebtRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('Debts', Object.assign({ autoHeaders: DEBT_HEADERS }, options));
+  }
+
+  listAll() {
+    return this.getAllRows();
+  }
+
+  findById(debtId) {
+    return this.getAllRows().find(r => String(r.debt_id) === String(debtId)) || null;
+  }
+
+  insert(debt) {
+    return this.appendRow(debt);
+  }
+
+  update(debtId, updates) {
+    const target = this.findById(debtId);
+    if (!target) throw new Error(`NOT_FOUND: Catatan utang/piutang ${debtId} tidak ditemukan.`);
+    const merged = Object.assign({}, target, updates, { updated_at: updates.updated_at || new Date().toISOString() });
+    this.updateRow(target._rowNumber, merged);
+    delete merged._rowNumber;
+    return merged;
+  }
+}
+
+class DebtPaymentRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('DebtPayments', Object.assign({ autoHeaders: DEBT_PAYMENT_HEADERS }, options));
+  }
+
+  listAll() {
+    return this.getAllRows();
+  }
+
+  listByDebtId(debtId) {
+    return this.getAllRows().filter(r => String(r.debt_id) === String(debtId));
+  }
+
+  insert(payment) {
+    return this.appendRow(payment);
+  }
+}
+
 const Repositories = {
   Transactions: new TransactionRepository(),
   Accounts: new AccountRepository(),
   Categories: new CategoryRepository(),
   Budgets: new BudgetRepository(),
+  Debts: new DebtRepository(),
+  DebtPayments: new DebtPaymentRepository(),
   ProcessedEvents: new ProcessedEventRepository(),
   AuditLogs: new AuditLogRepository(),
   AiReviews: new AiReviewRepository(),
@@ -594,6 +658,8 @@ if (typeof module !== 'undefined' && module.exports) {
     AccountRepository,
     CategoryRepository,
     BudgetRepository,
+    DebtRepository,
+    DebtPaymentRepository,
     ProcessedEventRepository,
     AuditLogRepository,
     AiReviewRepository,

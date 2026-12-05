@@ -24,13 +24,14 @@ function slashHelp(cmd) {
     `• \`${c} rekening [nama]\` — pengeluaran per rekening`,
     `• \`${c} cari <kata>\` — cari transaksi`,
     `• \`${c} terakhir 5\` — transaksi terakhir (maks 10)`,
-    `• \`${c} tambah <teks>\` — langsung catat transaksi ✨`,
     `• \`${c} batal\` — batalkan transaksi terakhir`,
+    `• \`${c} utang\` · \`${c} piutang\` — cek daftar utang & piutang aktif`,
+    `• \`${c} utang batal <id>\` — batalkan catatan utang/piutang`,
     `• \`${c} review\` atau \`${c} insight\` — review & saran AI 🌱`,
     `• \`${c} review lalu\` · \`${c} review baru\``,
     `• \`${c} link\` — buka Dashboard Numi`,
     '',
-    '_Mau nyatet? Cukup chat biasa, misalnya "makan siang 45rb pakai BCA"._'
+    '_Mau catat transaksi, utang, atau pembayaran? Cukup chat biasa ke Numi (mis. "makan siang 45rb pakai BCA" atau "Budi pinjam 150rb")._'
   ].join('\n');
 }
 
@@ -39,15 +40,20 @@ const SLASH_HELP = slashHelp(DEFAULT_SLASH_COMMAND);
 function _slashDeps() {
   const pick = (name, file, key) => {
     if (typeof globalThis !== 'undefined' && typeof globalThis[name] !== 'undefined') return globalThis[name];
+    if (typeof require !== 'function') return null;
     const mod = require(file);
     return key ? mod[key] : mod;
   };
+  const txCtor = (typeof TransactionService !== 'undefined')
+    ? TransactionService
+    : (typeof require === 'function' ? require('./TransactionService.js') : null);
   return {
     repos: (typeof Repositories !== 'undefined') ? Repositories : pick('Repositories', './Repositories.js', 'Repositories'),
     reports: (typeof ReportService !== 'undefined') ? ReportService : pick('ReportService', './ReportService.js', 'ReportService'),
     notifications: (typeof NotificationService !== 'undefined') ? NotificationService : pick('NotificationService', './NotificationService.js', 'NotificationService'),
+    debts: (typeof DebtService !== 'undefined') ? DebtService : pick('DebtService', './DebtService.js'),
     utils: (typeof Utils !== 'undefined') ? Utils : pick('Utils', './Utils.js'),
-    txService: (typeof TransactionService !== 'undefined') ? new TransactionService() : new (require('./TransactionService.js'))(),
+    txService: txCtor ? new txCtor() : null,
     processText: null
   };
 }
@@ -151,9 +157,15 @@ const SlashCommandService = {
       case 'terakhir': case 'last': case 'riwayat':
         return SlashCommandService.recentText(parseInt(rest[0], 10));
       case 'tambah': case 'catat': case 'add':
-        return SlashCommandService.addText(rawRest, input, name);
+        return SlashCommandService.addText();
       case 'batal': case 'reverse': case 'undo':
         return SlashCommandService.reverseText(rawRest, input, name);
+      case 'utang': case 'hutang': case 'payable':
+        return SlashCommandService.debtText('all', rawRest, name);
+      case 'piutang': case 'receivable':
+        return SlashCommandService.debtText('receivable', rawRest, name);
+      case 'lunas': case 'lunasi':
+        return 'Buat catat atau bayar utang/piutang, cukup chat biasa ke Numi ya ✨\nContoh: _Budi pinjam 150rb_, _aku pinjam ke Andi 500rb_, atau _Budi bayar 50rb_.';
       case 'link': case 'dashboard': case 'web': case 'pwa':
         return SlashCommandService.linkText(input);
       case 'review': case 'analisis': case 'saran': case 'insight':
@@ -406,17 +418,8 @@ const SlashCommandService = {
       .join('\n');
   },
 
-  addText(rawRest, input, cmdName) {
-    const d = SlashCommandService._d();
-    const text = String(rawRest || '').trim();
-    if (!text) {
-      return `Buat nyatet, cukup chat biasa ke Numi ya ✨\nContoh: _makan siang 45rb pakai BCA_ atau _${cmdName} tambah rujak 17rb, es teh 5rb pakai blu_.`;
-    }
-    const runner = (input && typeof input.processText === 'function') ? input.processText : d.processText;
-    if (typeof runner !== 'function') {
-      return `Buat nyatet, cukup chat biasa ke Numi ya ✨\nContoh: _makan siang 45rb pakai BCA_.`;
-    }
-    return runner(text);
+  addText() {
+    return 'Buat nyatet transaksi, cukup chat biasa ke Numi ya ✨\nContoh: _makan siang 45rb pakai BCA_ atau _transfer 500rb dari BCA ke Gopay_.';
   },
 
   reverseText(rawRest, input, cmdName) {
@@ -475,6 +478,61 @@ const SlashCommandService = {
       return 'URL dashboard belum diatur di Gateway (`DASHBOARD_URL`).';
     }
     return `📱 *Buka Dashboard Numi:*\n${url}`;
+  },
+
+  debtText(scope, rawRest, cmdName) {
+    const d = SlashCommandService._d();
+    const debtsMod = d.debts;
+    if (!debtsMod) return 'Fitur utang piutang belum tersedia.';
+    const money = (n) => d.utils.Money.formatIdr(n);
+    const trimmed = String(rawRest || '').trim();
+    const tokens = trimmed ? trimmed.split(/\s+/) : [];
+    const sub = tokens[0] ? tokens[0].toLowerCase() : '';
+    const errMsg = (err) => String((err && err.message) || err || 'Gagal memproses.').replace(/^[A-Z_]+:\s*/, '');
+
+    if (/^(tambah|catat|add|bayar|cicil|lunasi|lunas)$/.test(sub)) {
+      return 'Buat catat atau bayar utang/piutang, cukup chat biasa ke Numi ya ✨\nContoh: _Budi pinjam 150rb_, _aku pinjam ke Andi 500rb_, atau _Budi bayar 50rb_.';
+    }
+
+    if (/^(batal|cancel)$/.test(sub)) {
+      const id = tokens[1] || '';
+      const reason = tokens.slice(2).join(' ').trim();
+      if (!id) return `Ketik ID catatannya ya, contoh: \`${cmdName} utang batal dbt_xxx salah catat\``;
+      try {
+        const res = debtsMod._cancelDebtCore(d.repos, id, reason, { type: 'owner', id: 'slack_slash' });
+        return `Sip! Catatan *${res.counterparty}* (${money(res.principal_amount)}) sudah dibatalkan.`;
+      } catch (err) {
+        return `👀 ${errMsg(err)}`;
+      }
+    }
+
+    // Read-only listing / search
+    const view = debtsMod._buildDebtsView(d.repos, d.utils);
+    const active = view.items.filter(x => x.status === 'open' || x.status === 'partial');
+    const q = trimmed.toLowerCase();
+    const filtered = active.filter(x => {
+      if (scope === 'receivable' && x.debt_type !== 'receivable') return false;
+      if (scope === 'payable' && x.debt_type !== 'payable') return false;
+      if (q) return `${x.counterparty} ${x.description}`.toLowerCase().includes(q);
+      return true;
+    });
+
+    const lines = [
+      scope === 'receivable' ? '💰 *Piutang aktif*' : '📒 *Ringkasan Utang & Piutang*',
+      `Piutang (orang berutang): *${money(view.summary.total_receivable_open)}* (${view.summary.open_receivable_count})` +
+        (scope === 'receivable' ? '' : ` · Utang (kamu berutang): *${money(view.summary.total_payable_open)}* (${view.summary.open_payable_count})`)
+    ];
+    if (!filtered.length) {
+      lines.push(q ? `Tidak ada catatan aktif untuk "${trimmed}".` : 'Belum ada utang/piutang aktif ✨');
+    } else {
+      filtered.slice(0, 12).forEach(x => {
+        const tag = x.debt_type === 'receivable' ? 'Piutang' : 'Utang';
+        const due = x.due_date ? ` · tempo ${_slashDateShort(x.due_date)}` : '';
+        lines.push(`• [${tag}] *${x.counterparty}* — sisa *${money(x.remaining_amount)}* _(${x.description}${due})_ · \`${x.debt_id}\``);
+      });
+      if (filtered.length > 12) lines.push(`_…dan ${filtered.length - 12} catatan lagi di Dashboard._`);
+    }
+    return lines.join('\n');
   }
 };
 

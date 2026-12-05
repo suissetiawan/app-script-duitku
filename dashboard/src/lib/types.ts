@@ -253,4 +253,63 @@ export interface Budget {
   planned_amount: number
 }
 
+export type DebtType = 'payable' | 'receivable'
+export type DebtStatus = 'open' | 'partial' | 'settled' | 'cancelled'
+
+export interface DebtPayment {
+  payment_id: string
+  debt_id: string
+  date: string
+  amount: number
+  notes?: string
+  status: 'confirmed' | 'reversed'
+  created_at: string
+}
+
+export interface DebtRecord {
+  debt_id: string
+  debt_type: DebtType
+  counterparty: string
+  description: string
+  principal_amount: number
+  paid_amount: number
+  remaining_amount: number
+  due_date?: string
+  status: DebtStatus
+  notes?: string
+  created_at: string
+  updated_at: string
+  payments: DebtPayment[]
+}
+
+export interface DebtSummary {
+  total_receivable_open: number
+  total_payable_open: number
+  net_position: number
+  open_receivable_count: number
+  open_payable_count: number
+  overdue_count: number
+}
+
+export interface DebtsView {
+  items: DebtRecord[]
+  summary: DebtSummary
+}
+
+export interface DebtInput {
+  debt_type: DebtType
+  counterparty: string
+  description?: string
+  principal_amount: number
+  due_date?: string
+  notes?: string
+}
+
+export interface DebtPaymentInput {
+  debt_id: string
+  amount: number
+  date?: string
+  notes?: string
+}
+
 export const isActive = (v: boolean | string | undefined) => v === true || String(v).toUpperCase() === 'TRUE'

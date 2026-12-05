@@ -1,4 +1,4 @@
-import { BarChart3, Settings, Wallet } from 'lucide-react'
+import { BarChart3, HandCoins, Settings, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { View } from './AppHeader'
 
@@ -9,6 +9,7 @@ interface Props {
 
 const ITEMS: { value: View; label: string; Icon: typeof Wallet }[] = [
   { value: 'overview', label: 'Ringkasan', Icon: Wallet },
+  { value: 'debts', label: 'Utang', Icon: HandCoins },
   { value: 'reports', label: 'Laporan', Icon: BarChart3 },
   { value: 'settings', label: 'Pengaturan', Icon: Settings }
 ]

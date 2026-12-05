@@ -10,6 +10,12 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Ditambahkan
+- **Sistem Utang & Piutang terpisah (`Debts` & `DebtPayments`)**:
+  - Buku tersendiri di Google Sheets (`SetupSheets.js` + auto-create tab di `Repositories.js`) dan `DebtService.js` agar pinjaman dan pelunasan tidak menggelembungkan total Pemasukan, Pengeluaran, atau Anggaran bulanan.
+  - **Chat biasa (AI Gemini) + Slack `/numi utang` & `/numi piutang` (cek & batal)**: cukup chat biasa ke Numi (mis. *"Budi pinjam 150rb"*, *"pinjam ke Andi 500rb"*, *"Budi lunasin utangnya"*) dan Gemini otomatis mengekstrak lalu mencatat ke buku `Debts` / `DebtPayments` tanpa perlu rekening. Slash command `/numi utang` & `/numi piutang` difokuskan untuk cek ringkasan/pencarian daftar aktif dan membatalkan catatan (`utang batal <id>`), sedangkan `/numi tambah`, `/numi utang tambah`, dan `/numi utang bayar` diarahkan ke chat biasa agar konsisten.
+  - **Dashboard PWA (`Utang`)**: tab baru di header & navigasi bawah mobile berisi KPI (`Piutang aktif`, `Utang aktif`, `Posisi bersih`), filter (`Aktif`, `Piutang`, `Utang`, `Riwayat`), pencarian, pagination, dialog catat utang/piutang, dialog bayar/cicil/lunasi penuh, riwayat cicilan per catatan, serta pembatalan auditable.
+
 ### Dihapus
 - Menghapus komponen UI `input-otp.tsx` beserta dependensi `input-otp` dan `vite-plugin-singlefile` di `dashboard/` (sudah digantikan `PinInput` dot custom dan build Cloudflare Pages), wrapper client RPC yang tidak terpakai (`api.summary`, `api.transactions`, `TransactionPage`), serta dependensi `vitest`/`typescript` yang tidak dipakai di `gateway/`.
 

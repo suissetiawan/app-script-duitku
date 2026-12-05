@@ -1,5 +1,6 @@
 import type {
-  Account, AppInfo, MonthlyReview, Overview, PeriodConfig, Report, ReportPeriod,
+  Account, AppInfo, DebtInput, DebtPayment, DebtPaymentInput, DebtRecord, DebtsView,
+  MonthlyReview, Overview, PeriodConfig, Report, ReportPeriod,
   Budget, Category, NotificationSettings, Settings, Transaction, TransactionInput
 } from './types'
 import { mockApi } from './mock'
@@ -90,5 +91,11 @@ export const api = {
   updateTransaction: (token: string, input: TransactionInput & { transaction_id: string }) =>
     call<Transaction>('updateTransaction', token, input),
   reverse: (token: string, transactionId: string, reason: string) =>
-    call<unknown>('reverseTransaction', token, transactionId, reason)
+    call<unknown>('reverseTransaction', token, transactionId, reason),
+  debts: (token: string) => call<DebtsView>('listDebts', token),
+  createDebt: (token: string, input: DebtInput) => call<DebtRecord>('createDebt', token, input),
+  recordDebtPayment: (token: string, input: DebtPaymentInput) =>
+    call<{ debt: DebtRecord; payment: DebtPayment }>('recordDebtPayment', token, input),
+  cancelDebt: (token: string, debtId: string, reason = '') =>
+    call<DebtRecord>('cancelDebt', token, debtId, reason)
 }

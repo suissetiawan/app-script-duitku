@@ -134,6 +134,20 @@ function setupDatabaseSchema() {
         'receipt_file_id', 'drive_file_id', 'mime_type', 'original_name',
         'transaction_id', 'uploaded_at'
       ]
+    },
+    {
+      name: 'Debts',
+      headers: [
+        'debt_id', 'debt_type', 'counterparty', 'description',
+        'principal_amount', 'paid_amount', 'remaining_amount',
+        'due_date', 'status', 'notes', 'created_at', 'updated_at'
+      ]
+    },
+    {
+      name: 'DebtPayments',
+      headers: [
+        'payment_id', 'debt_id', 'date', 'amount', 'notes', 'status', 'created_at'
+      ]
     }
   ];
 

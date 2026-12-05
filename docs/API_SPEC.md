@@ -46,7 +46,7 @@ Error:
 | GET | `/health` | Non-sensitive health check |
 | GET | `/` and `/dashboard` | 302 redirect to the Apps Script dashboard |
 | POST | `/internal/notify` | Apps Script → Worker outbound notification (daily/monthly report, alerts, tests) |
-| POST | `/webhooks/slack/commands` | Slack slash command `/numi` (summaries, search, pace, plus `/numi tambah` & `/numi batal`) |
+| POST | `/webhooks/slack/commands` | Slack slash command `/numi` (summaries, search, pace, `/numi batal`, and `/numi utang` / `/numi piutang` list & cancel; chat handles recording) |
 
 ### Slack slash command
 - Verifies `X-Slack-Signature` over the raw form body (same as events). A missing signing secret fails closed (500).
@@ -170,6 +170,10 @@ Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
 - `listBudgets(token, month)`
 - `saveBudget(token, input)`
 - `getReport(token, period, filters)`
+- `listDebts(token)` returns active + settled/cancelled debts (`items`), attached `payments`, and `summary` (`total_receivable_open`, `total_payable_open`, `net_position`, open counts, overdue count).
+- `createDebt(token, { debt_type, counterparty, description?, principal_amount, due_date?, notes? })` creates a debt/receivable row in `Debts` without modifying `Transactions`.
+- `recordDebtPayment(token, { debt_id, amount, date?, notes? })` records a confirmed installment/settlement in `DebtPayments`, updates `Debts.paid_amount`, `remaining_amount`, and `status` (`partial` or `settled`), and rejects overpayments.
+- `cancelDebt(token, debtId, reason?)` marks an active (`open`/`partial`) debt as `cancelled` (never hard deletes).
 
 Notification functions (`NotificationService.js`):
 - `saveNotificationSettings(token, { report_enabled, report_time, report_day, alerts_enabled, notify_channel, notify_target })`

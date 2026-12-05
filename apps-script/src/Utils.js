@@ -303,6 +303,14 @@ const Utils = {
       return `bgt_${month}_${categoryId}`;
     },
 
+    debtId() {
+      return Utils.Ids.generateId('dbt');
+    },
+
+    debtPaymentId() {
+      return Utils.Ids.generateId('dpm');
+    },
+
     auditId() {
       return Utils.Ids.generateId('audit');
     },

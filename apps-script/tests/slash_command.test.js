@@ -13,6 +13,7 @@ const { NotificationService } = require('../src/NotificationService.js');
 const { SlashCommandService, SLASH_HELP, slashHelp } = require('../src/SlashCommandService.js');
 const { ApiHandler } = require('../src/ApiHandler.js');
 const DashboardService = require('../src/DashboardService.js');
+const DebtService = require('../src/DebtService.js');
 const { DashboardAuth } = require('../src/DashboardAuth.js');
 
 const TODAY = '2026-11-28'; // Saturday
@@ -46,12 +47,31 @@ beforeEach(() => {
     Settings: sheet(['setting_key', 'setting_value', 'description', 'updated_at'])
   };
   const adapter = { getSheetByName: (n) => sheets[n] };
+  let debts, debtPayments;
+  debts = [];
+  debtPayments = [];
   repos = {
     Transactions: new Repos.TransactionRepository({ sheetAdapter: adapter }),
     Categories: new Repos.CategoryRepository({ sheetAdapter: adapter }),
     Accounts: new Repos.AccountRepository({ sheetAdapter: adapter }),
     Budgets: new Repos.BudgetRepository({ sheetAdapter: adapter }),
-    Settings: new Repos.SettingsRepository({ sheetAdapter: adapter })
+    Settings: new Repos.SettingsRepository({ sheetAdapter: adapter }),
+    Debts: {
+      listAll: () => debts.map(d => Object.assign({}, d)),
+      findById: (id) => debts.find(d => d.debt_id === id) || null,
+      insert: (d) => { debts.push(Object.assign({}, d)); return d; },
+      update: (id, updates) => {
+        const d = debts.find(x => x.debt_id === id);
+        if (!d) throw new Error(`NOT_FOUND: ${id}`);
+        Object.assign(d, updates);
+        return Object.assign({}, d);
+      }
+    },
+    DebtPayments: {
+      listAll: () => debtPayments.map(p => Object.assign({}, p)),
+      listByDebtId: (id) => debtPayments.filter(p => p.debt_id === id).map(p => Object.assign({}, p)),
+      insert: (p) => { debtPayments.push(Object.assign({}, p)); return p; }
+    }
   };
   geminiCalls = [];
   ReportService.deps = {
@@ -59,7 +79,7 @@ beforeEach(() => {
     gemini: () => ({ generateReview: (f) => { geminiCalls.push(f); return { summary: 'Oke.', highlights: [], suggestions: ['Kurangi kopi'] }; } })
   };
   NotificationService.deps = { repos, calc: FinancialCalculator, utils: Utils, reports: ReportService, today: () => TODAY };
-  SlashCommandService.deps = { repos, reports: ReportService, notifications: NotificationService, utils: Utils };
+  SlashCommandService.deps = { repos, reports: ReportService, notifications: NotificationService, debts: DebtService, utils: Utils };
 });
 
 afterEach(() => {
@@ -256,6 +276,45 @@ describe('/numi', () => {
     assert.match(SlashCommandService.handle({ text: 'link', dashboard_url: 'https://numi.pages.dev' }), /https:\/\/numi\.pages\.dev/);
     assert.match(SlashCommandService.handle({ text: 'dashboard' }), /belum diatur/);
   });
+
+  test('utang & piutang: read list/search, cancel by id, and write subcommands guide to natural chat', () => {
+    assert.match(run('utang'), /Belum ada utang\/piutang aktif/);
+    assert.match(run('tambah bakso 35rb pakai BCA'), /cukup chat biasa ke Numi/);
+    assert.match(run('utang tambah Budi 150rb talangin makan'), /cukup chat biasa ke Numi/);
+    assert.match(run('utang bayar Budi 50rb'), /cukup chat biasa ke Numi/);
+    assert.match(run('lunas Budi'), /cukup chat biasa ke Numi/);
+
+    const { repos, utils, debts } = SlashCommandService._d();
+    const d1 = debts._createDebtCore(repos, utils, {
+      debt_type: 'receivable',
+      counterparty: 'Budi',
+      principal_amount: 150000,
+      description: 'Talangin makan'
+    }, { type: 'owner', id: 'test' });
+    debts._createDebtCore(repos, utils, {
+      debt_type: 'payable',
+      counterparty: 'Andi',
+      principal_amount: 500000,
+      description: 'Pinjaman'
+    }, { type: 'owner', id: 'test' });
+
+    const listAll = run('utang');
+    assert.match(listAll, /Piutang \(orang berutang\): \*Rp150\.000\* \(1\)/);
+    assert.match(listAll, /Utang \(kamu berutang\): \*Rp500\.000\* \(1\)/);
+
+    const listRec = run('piutang');
+    assert.match(listRec, /Budi/);
+    assert.doesNotMatch(listRec, /Andi/);
+
+    const filtered = run('utang Budi');
+    assert.match(filtered, /Budi/);
+    assert.doesNotMatch(filtered, /Andi/);
+
+    assert.match(run('utang batal'), /Ketik ID catatannya ya/);
+    const cancelled = run(`utang batal ${d1.debt_id} salah catat`);
+    assert.match(cancelled, /Catatan \*Budi\* \(Rp150\.000\) sudah dibatalkan/);
+    assert.match(run('piutang'), /Belum ada utang\/piutang aktif/);
+  });
 });
 
 describe('ApiHandler slashCommand action', () => {
@@ -290,57 +349,11 @@ describe('ApiHandler slashCommand action', () => {
     assert.doesNotMatch(res.error.message, /Sheet tab/);
   });
 
-  test('tambah <teks> processes transaction through processEvent and returns ephemeral confirmation', () => {
-    const saved = [];
+  test('tambah <teks> via signed slashCommand returns natural-chat hint without invoking Gemini', () => {
+    let geminiCalled = false;
     const h = new ApiHandler({
-      repositories: {
-        Accounts: { listActive: () => [{ account_id: 'acc_bca', account_name: 'BCA', is_active: true }] },
-        Categories: { listActive: () => [{ category_id: 'cat_food', category_name: 'Makan', category_type: 'expense', is_active: true }] },
-        ProcessedEvents: { getEvent: () => null }
-      },
-      gemini: {
-        extractFromText: () => ({
-          intent: 'create_transaction',
-          needs_clarification: false,
-          transactions: [{ type: 'expense', amount: 35000, category_id: 'cat_food', account_id: 'acc_bca', description: 'Bakso', date: TODAY, confidence: 0.96 }]
-        })
-      },
-      transactionService: {
-        createTransaction: (t) => {
-          const row = Object.assign({ transaction_id: 'txn_slash_1', status: 'confirmed' }, t);
-          saved.push(row);
-          return { transaction: row };
-        }
-      },
-      notifications: null,
-      slashCommands: SlashCommandService
-    });
-    h.getSharedSecret = () => secret;
-    const res = h.handlePost(signed({
-      action: 'slashCommand',
-      command: { text: 'tambah bakso 35rb pakai BCA', name: '/numi', user_id: 'U0OWNER', channel_id: 'C1', trigger_id: 'trig1' }
-    }));
-    assert.equal(res.success, true);
-    assert.equal(saved.length, 1);
-    assert.equal(saved[0].amount, 35000);
-    assert.match(res.data.reply.text, /Bakso.*Rp35\.000/);
-  });
-
-  test('tambah with missing account returns clarification hint without saving', () => {
-    const h = new ApiHandler({
-      repositories: {
-        Accounts: { listActive: () => [{ account_id: 'acc_bca', account_name: 'BCA', is_active: true }] },
-        Categories: { listActive: () => [{ category_id: 'cat_food', category_name: 'Makan', category_type: 'expense', is_active: true }] },
-        ProcessedEvents: { getEvent: () => null }
-      },
-      gemini: {
-        extractFromText: () => ({
-          intent: 'create_transaction',
-          needs_clarification: true,
-          clarification_question: 'Pakai rekening yang mana ya?',
-          transactions: []
-        })
-      },
+      repositories: {},
+      gemini: { extractFromText: () => { geminiCalled = true; return {}; } },
       transactionService: {},
       notifications: null,
       slashCommands: SlashCommandService
@@ -348,11 +361,11 @@ describe('ApiHandler slashCommand action', () => {
     h.getSharedSecret = () => secret;
     const res = h.handlePost(signed({
       action: 'slashCommand',
-      command: { text: 'tambah bakso 35rb', name: '/numi', trigger_id: 'trig2' }
+      command: { text: 'tambah bakso 35rb pakai BCA', name: '/numi', trigger_id: 'trig1' }
     }));
     assert.equal(res.success, true);
-    assert.match(res.data.reply.text, /Pakai rekening yang mana ya\?/);
-    assert.match(res.data.reply.text, /\/numi tambah/);
+    assert.equal(geminiCalled, false);
+    assert.match(res.data.reply.text, /cukup chat biasa ke Numi/);
   });
 });
 
