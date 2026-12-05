@@ -12,6 +12,7 @@ head_sampling_rate = 1
 # ── Production (default, tanpa --env) ────────────────────────────────
 [vars]
 ENVIRONMENT = "production"
+DASHBOARD_URL = "https://numi-dashboard.pages.dev"
 
 # ── Staging: npx wrangler <perintah> --env staging ───────────────────
 # Worker terpisah (numi-staging) dengan secret sendiri.

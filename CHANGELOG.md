@@ -10,6 +10,8 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+## [v1.4.0] - 2026-12-05
+
 ### Ditambahkan
 - **Fase 2 — Peningkatan Dashboard PWA**:
   - **Catat & Edit transaksi langsung dari PWA**: dialog transaksi (`Keluar`, `Masuk`, `Transfer`), tombol `+ Catat` (dan FAB di mobile), serta menu **Edit transaksi** dengan validasi server penuh (`createTransaction` + `updateTransaction`).
