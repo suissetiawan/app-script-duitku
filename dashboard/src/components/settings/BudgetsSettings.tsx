@@ -104,7 +104,7 @@ export function BudgetsSettings({ token, categories, period, onError }: Props) {
             {expense.map(c => (
               <li key={c.category_id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                 <label htmlFor={`bgt-${c.category_id}`} className="min-w-0 truncate text-sm">{c.category_name}</label>
-                <div className="relative w-40 shrink-0">
+                <div className="relative w-36 shrink-0 sm:w-40">
                   <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-muted-foreground">Rp</span>
                   <Input
                     id={`bgt-${c.category_id}`}

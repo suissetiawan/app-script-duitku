@@ -46,8 +46,8 @@ export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPer
   useEffect(() => { load() }, [load])
 
   return (
-    <div className="space-y-6">
-      <Tabs value={section} onValueChange={v => setSection(v as Section)}>
+    <div className="min-w-0 space-y-6">
+      <Tabs value={section} onValueChange={v => setSection(v as Section)} className="w-full min-w-0">
         {/* Scrolls sideways on narrow phones instead of wrapping */}
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList>

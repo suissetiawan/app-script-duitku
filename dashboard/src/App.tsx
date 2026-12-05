@@ -156,7 +156,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-svh bg-muted/40">
+    <div className="min-h-svh overflow-x-clip bg-muted/40">
       <AppHeader
         env={env}
         view={view}

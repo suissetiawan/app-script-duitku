@@ -38,6 +38,7 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Berlaku seragam di Dashboard (Ringkasan & Pemilih Periode), Anggaran, Laporan & Review AI, notifikasi harian/bulanan, dan command `/numi` di Slack (`bulan`, `bulan lalu`, `budget`, `review`).
 
 ### Diperbaiki
+- **Overflow horizontal di Pengaturan mobile**: menambahkan `flex-wrap` di `SectionHeader`, `min-w-0` pada `SettingsPage`, `w-36 sm:w-40` pada input nominal anggaran, serta `overflow-x-clip` di wrapper utama agar pemilih periode anggaran dan tab pengaturan tidak terpotong di layar sempit.
 - **`Input` padding override**: memastikan `pl-*` / `pr-*` kustom pada komponen `Input` tidak tertimpa kelas `pl-3` / `pr-3` bawaan sehingga ikon pencarian di daftar transaksi tidak bertumpuk dengan teks placeholder.
 
 ## [v1.3.0] - 2026-11-28

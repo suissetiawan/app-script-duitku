@@ -57,12 +57,12 @@ export function Chips({ value }: { value?: string }) {
 /** Section title only; an optional explanation goes behind ⓘ, never as a subtitle. */
 export function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-1">
         <h2 className="text-sm font-semibold">{title}</h2>
         {description && <InfoTip label={title}>{description}</InfoTip>}
       </div>
-      {action}
+      {action && <div className="max-w-full shrink-0">{action}</div>}
     </div>
   )
 }
