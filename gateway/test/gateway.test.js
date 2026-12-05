@@ -545,7 +545,7 @@ describe('Slack slash command /numi', async () => {
 
   async function slashRequest(fields, secret = signingSecret) {
     const body = new URLSearchParams(Object.assign({
-      command: '/numi', text: 'hari', user_id: 'U0OWNER', response_url: RESPONSE_URL, trigger_id: '1.2.3'
+      command: '/numi', text: 'hari', user_id: 'U0OWNER', channel_id: 'C0CHAN', response_url: RESPONSE_URL, trigger_id: '1.2.3'
     }, fields)).toString();
     const ts = Math.floor(Date.now() / 1000);
     const hex = await computeHmacSha256(`v0:${ts}:${body}`, secret);
@@ -572,13 +572,23 @@ describe('Slack slash command /numi', async () => {
     const m = mockFetch();
     try {
       const ctx = ctxCollect();
-      const res = await gateway.fetch(await slashRequest({ text: '  hari  ' }), env, ctx);
+      const res = await gateway.fetch(await slashRequest({ text: '  hari  ' }), { ...env, DASHBOARD_URL: 'https://numi.pages.dev' }, ctx);
       assert.equal(res.status, 200);
       assert.deepEqual(await res.json(), { response_type: 'ephemeral', text: '⏳ Sebentar, Numi cek dulu…' });
       await Promise.all(ctx.tasks);
       assert.equal(m.calls.appsScript.length, 1);
       const envelope = m.calls.appsScript[0];
-      assert.deepEqual(envelope.payload, { action: 'slashCommand', command: { text: 'hari', name: '/numi' } });
+      assert.deepEqual(envelope.payload, {
+        action: 'slashCommand',
+        command: {
+          text: 'hari',
+          name: '/numi',
+          user_id: 'U0OWNER',
+          channel_id: 'C0CHAN',
+          trigger_id: '1.2.3',
+          dashboard_url: 'https://numi.pages.dev'
+        }
+      });
       // Verified by the real Apps Script verifier (cross-component check).
       const { createRequire } = await import('node:module');
       const AppsScriptAuth = createRequire(import.meta.url)('../../apps-script/src/AuthSecurity.js');

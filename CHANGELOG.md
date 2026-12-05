@@ -10,6 +10,12 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Ditambahkan
+- **Fase 1 — Peningkatan Slack slash command `/numi`**:
+  - Pencarian & rincian: `/numi cari <kata>`, `/numi kategori [nama]`, `/numi rekening [nama]`.
+  - Monitoring pace periode gajian: `/numi jatah` (alias `pace`) untuk cek % periode berjalan vs % anggaran terpakai dan jatah aman per hari.
+  - Aksi cepat: `/numi tambah <teks>` untuk langsung mencatat transaksi (dengan konfirmasi/klarifikasi), `/numi batal` (pratinjau lalu konfirmasi `/numi batal <id|terakhir>` untuk membatalkan transaksi), dan `/numi link` untuk membuka Dashboard PWA.
+
 ### Diubah
 - **Dashboard dipindahkan ke Cloudflare Pages + PWA** (UI `Dashboard.html` dan `doGet` dihapus dari Apps Script):
   - `dashboard/` kini mem-build SPA PWA langsung ke `dist-pages/` dengan proxy same-origin `POST /api/rpc` (`dashboard/functions/api/rpc.js`) ke `action: "dashboardCall"` di `ApiHandler.js`.

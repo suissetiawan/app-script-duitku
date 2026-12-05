@@ -1,9 +1,9 @@
 /**
  * Numi - Slack slash command (/numi) router
  *
- * Read-only: no command creates, edits or deletes data. The Worker verifies the
- * Slack signature and the owner allowlist before signing the request to Apps
- * Script, and posts the answer back as an ephemeral message (only the owner sees it).
+ * Handles read-only summaries, search/drill-down, period pace, plus quick add (/numi tambah <teks>)
+ * and confirmed reversal (/numi batal <id|terakhir>). The Worker verifies Slack's signature and
+ * owner allowlist before signing the request to Apps Script.
  */
 
 const DEFAULT_SLASH_COMMAND = '/numi';
@@ -16,13 +16,19 @@ function slashHelp(cmd) {
     `• \`${c} hari\` — hari ini udah habis berapa? 💰`,
     `• \`${c} kemarin\` — rekap kemarin`,
     `• \`${c} minggu\` — minggu ini (sejak Senin)`,
-    `• \`${c} bulan\` — bulan ini vs bulan lalu 📊`,
-    `• \`${c} bulan lalu\` — rekap lengkap bulan lalu`,
+    `• \`${c} bulan\` — periode ini vs sebelumnya 📊`,
+    `• \`${c} bulan lalu\` — rekap lengkap periode lalu`,
     `• \`${c} budget\` — sisa jatah per kategori 🎯`,
+    `• \`${c} jatah\` — pace belanja & jatah aman/hari`,
+    `• \`${c} kategori [nama]\` — rincian per kategori`,
+    `• \`${c} rekening [nama]\` — pengeluaran per rekening`,
+    `• \`${c} cari <kata>\` — cari transaksi`,
     `• \`${c} terakhir 5\` — transaksi terakhir (maks 10)`,
-    `• \`${c} review\` atau \`${c} insight\` — review & saran bulan ini 🌱`,
-    `• \`${c} review lalu\` — review bulan lalu`,
-    `• \`${c} review baru\` — bikin ulang review (pakai kuota AI)`,
+    `• \`${c} tambah <teks>\` — langsung catat transaksi ✨`,
+    `• \`${c} batal\` — batalkan transaksi terakhir`,
+    `• \`${c} review\` atau \`${c} insight\` — review & saran AI 🌱`,
+    `• \`${c} review lalu\` · \`${c} review baru\``,
+    `• \`${c} link\` — buka Dashboard Numi`,
     '',
     '_Mau nyatet? Cukup chat biasa, misalnya "makan siang 45rb pakai BCA"._'
   ].join('\n');
@@ -40,8 +46,18 @@ function _slashDeps() {
     repos: (typeof Repositories !== 'undefined') ? Repositories : pick('Repositories', './Repositories.js', 'Repositories'),
     reports: (typeof ReportService !== 'undefined') ? ReportService : pick('ReportService', './ReportService.js', 'ReportService'),
     notifications: (typeof NotificationService !== 'undefined') ? NotificationService : pick('NotificationService', './NotificationService.js', 'NotificationService'),
-    utils: (typeof Utils !== 'undefined') ? Utils : pick('Utils', './Utils.js')
+    utils: (typeof Utils !== 'undefined') ? Utils : pick('Utils', './Utils.js'),
+    txService: (typeof TransactionService !== 'undefined') ? new TransactionService() : new (require('./TransactionService.js'))(),
+    processText: null
   };
+}
+
+function _slashSign(t) {
+  return t.type === 'income' ? '+' : t.type === 'transfer' ? '⇄ ' : '−';
+}
+
+function _slashDateShort(ymd) {
+  return `${String(ymd).slice(8, 10)}/${String(ymd).slice(5, 7)}`;
 }
 
 const SlashCommandService = {
@@ -62,16 +78,49 @@ const SlashCommandService = {
     return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
   },
 
-  /** Normalizes "Hari Ini", "today", "  bulan   lalu " → canonical words. */
+  /** Normalizes command keyword while keeping `rawRest` intact (for amounts like 1,5jt or txn IDs). */
   _parse(text) {
-    const words = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
-    return { cmd: words[0] || 'help', rest: words.slice(1) };
+    const trimmed = String(text || '').trim();
+    const firstSpace = trimmed.search(/\s/);
+    const rawFirst = firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
+    const rawRest = firstSpace === -1 ? '' : trimmed.slice(firstSpace + 1).trim();
+    const cmd = rawFirst.toLowerCase().replace(/[^\p{L}\p{N}?]/gu, '') || 'help';
+    const rest = rawRest
+      ? rawRest.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
+      : [];
+    return { cmd, rest, rawRest };
+  },
+
+  _maps(d) {
+    const catById = {};
+    const categories = d.repos.Categories.listAll();
+    categories.forEach(c => { catById[c.category_id] = c; });
+    const accById = {};
+    const accounts = d.repos.Accounts.listAll();
+    accounts.forEach(a => { accById[a.account_id] = a; });
+    return { categories, accounts, catById, accById };
+  },
+
+  _formatTxnLine(t, catById, accById) {
+    const money = (v) => SlashCommandService._d().utils.Money.formatIdr(v);
+    const accName = (id) => (accById[id] ? accById[id].account_name : id) || '-';
+    const catName = (id) => (catById[id] ? catById[id].category_name : id) || '-';
+    const where = t.type === 'transfer'
+      ? `${accName(t.account_id)} → ${accName(t.to_account_id)}`
+      : `${catName(t.category_id)} · ${accName(t.account_id)}`;
+    return `• ${_slashDateShort(t.date)} ${String(t.description || '').slice(0, 40)} — ${_slashSign(t)}${money(Number(t.amount) || 0)} _(${where})_`;
+  },
+
+  _sortNewest(rows) {
+    return [...rows].sort((a, b) =>
+      (b.date > a.date ? 1 : b.date < a.date ? -1 : String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    );
   },
 
   /** @returns {string} Slack mrkdwn text. Never throws for user input errors. */
   handle(input) {
     const d = SlashCommandService._d();
-    const { cmd, rest } = SlashCommandService._parse(input && input.text);
+    const { cmd, rest, rawRest } = SlashCommandService._parse(input && input.text);
     const name = (input && /^\/[a-z0-9_-]{1,32}$/i.test(input.name || '')) ? input.name : DEFAULT_SLASH_COMMAND;
     const today = d.reports.today();
     const month = d.reports.currentPeriod ? d.reports.currentPeriod(today) : today.slice(0, 7);
@@ -88,13 +137,25 @@ const SlashCommandService = {
       case 'minggu': case 'week': case 'pekan':
         return d.reports.weekText(today);
       case 'bulan': case 'month':
-        return d.reports.formatMonthly(d.reports.monthlyFacts(last ? SlashCommandService._prevMonth(month) : month), null);
+        return d.reports.formatMonthly(d.reports.monthlyFacts(last ? SlashCommandService._prevMonth(month) : month), null, { command: name });
       case 'anggaran': case 'budget': case 'sisa':
         return SlashCommandService.budgetText(month);
+      case 'jatah': case 'pace': case 'burn':
+        return SlashCommandService.paceText(month);
+      case 'kategori': case 'category': case 'cat':
+        return SlashCommandService.categoryText(rawRest, month);
+      case 'rekening': case 'kantong': case 'akun': case 'account':
+        return SlashCommandService.accountText(rawRest, month);
+      case 'cari': case 'search': case 'find':
+        return SlashCommandService.searchText(rawRest, name);
       case 'terakhir': case 'last': case 'riwayat':
         return SlashCommandService.recentText(parseInt(rest[0], 10));
       case 'tambah': case 'catat': case 'add':
-        return 'Buat nyatet, cukup chat biasa ke Numi ya ✨\nContoh: _makan siang 45rb pakai BCA_ atau _rujak 17rb, es teh 5rb pakai blu_.';
+        return SlashCommandService.addText(rawRest, input, name);
+      case 'batal': case 'reverse': case 'undo':
+        return SlashCommandService.reverseText(rawRest, input, name);
+      case 'link': case 'dashboard': case 'web': case 'pwa':
+        return SlashCommandService.linkText(input);
       case 'review': case 'analisis': case 'saran': case 'insight':
         return d.reports.buildMonthly(last ? SlashCommandService._prevMonth(month) : month, { withAi: true, fresh, source: 'slack', command: name }).text;
       default:
@@ -151,25 +212,269 @@ const SlashCommandService = {
     return lines.join('\n');
   },
 
+  paceText(month) {
+    const d = SlashCommandService._d();
+    const money = (n) => d.utils.Money.formatIdr(n);
+    const f = d.reports.monthlyFacts(month);
+    const isPayday = f.period_mode === 'payday' && f.payday_day > 1;
+    const rangeStr = isPayday && f.period_from
+      ? ` (${d.utils.Periods.formatShortRange(f.period_from, f.is_month_to_date ? f.counted_to : f.period_to)})`
+      : '';
+    const elapsedPct = f.days_in_month > 0 ? Math.round((f.days_counted / f.days_in_month) * 100) : 0;
+    const daysLeft = Math.max(1, f.days_in_month - f.days_counted + (f.is_month_to_date ? 1 : 0));
+    const lines = [
+      `⏱️ *Pace ${f.month_label}*${rangeStr}`,
+      `Hari ke-${f.days_counted} dari ${f.days_in_month} (${elapsedPct}% periode${f.is_month_to_date ? ` · sisa ${daysLeft} hari` : ''})`
+    ];
+    lines.push(`Pengeluaran total: *${money(f.total_expense)}* · Rata-rata ${money(f.daily_average_expense)}/hari`);
+    if (!f.budgets.length) {
+      if (f.previous && f.previous.total_expense > 0) {
+        const pct = f.previous.expense_change_pct;
+        const cmp = pct > 0 ? `lebih tinggi ${pct}%` : pct < 0 ? `lebih hemat ${Math.abs(pct)}%` : 'sama persis';
+        lines.push(`Dibanding periode lalu: ${cmp} (${money(f.previous.total_expense)}).`);
+      }
+      return lines.join('\n');
+    }
+    const planned = f.budgets.reduce((s, b) => s + b.planned, 0);
+    const actual = f.budgets.reduce((s, b) => s + b.actual, 0);
+    const remaining = planned - actual;
+    const usedPct = planned > 0 ? Math.round((actual / planned) * 100) : 0;
+    lines.push(
+      `Anggaran terpakai: *${usedPct}%* (${money(actual)} / ${money(planned)})`,
+      remaining >= 0
+        ? `Jatah aman: *${money(Math.floor(remaining / daysLeft))}/hari* (sisa ${money(remaining)})`
+        : `👀 Anggaran terlewati ${money(-remaining)}`
+    );
+    const watch = f.budgets.filter(b => b.is_over || (f.is_month_to_date && b.used_pct > elapsedPct + 10));
+    if (watch.length) {
+      lines.push('', '*Perlu diperhatikan*');
+      watch.forEach(b => {
+        const status = b.is_over
+          ? `👀 lewat ${money(-b.remaining)}`
+          : `👀 ${b.used_pct}% (periode baru ${elapsedPct}%) · sisa ${money(b.remaining)}`;
+        lines.push(`• ${b.category_name} — ${status}`);
+      });
+    }
+    return lines.join('\n');
+  },
+
+  categoryText(query, month) {
+    const d = SlashCommandService._d();
+    const money = (n) => d.utils.Money.formatIdr(n);
+    const f = d.reports.monthlyFacts(month);
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) {
+      const cats = f.categories.filter(c => c.amount > 0);
+      const lines = [`📊 *Per kategori — ${f.month_label}*`];
+      if (!cats.length) {
+        lines.push('Belum ada pengeluaran di periode ini.');
+        return lines.join('\n');
+      }
+      cats.slice(0, 12).forEach(c => {
+        const delta = c.change_pct === null || c.change_pct === undefined
+          ? ''
+          : (c.change_pct > 0 ? ` · ▲${c.change_pct}%` : c.change_pct < 0 ? ` · ▼${Math.abs(c.change_pct)}%` : '');
+        lines.push(`• ${c.category_name} — *${money(c.amount)}* (${c.share_pct}%${delta})`);
+      });
+      return lines.join('\n');
+    }
+
+    const { categories, catById, accById } = SlashCommandService._maps(d);
+    const matchedCats = categories.filter(c => {
+      const hay = `${c.category_name || ''} ${c.keywords || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+    if (!matchedCats.length) {
+      return `🤔 Kategori dengan kata \`${query.slice(0, 30)}\` belum ketemu.`;
+    }
+    const matchedIds = new Set(matchedCats.map(c => c.category_id));
+    const from = f.period_from || `${month}-01`;
+    const to = f.is_month_to_date && f.counted_to ? f.counted_to : (f.period_to || `${month}-31`);
+    const txns = SlashCommandService._sortNewest(
+      d.repos.Transactions.list({ status: 'confirmed', from_date: from, to_date: to })
+        .filter(t => matchedIds.has(t.category_id))
+    );
+    const title = matchedCats.map(c => c.category_name).slice(0, 2).join(', ');
+    const lines = [`🏷️ *${title}* — ${f.month_label}`];
+    if (!txns.length) {
+      lines.push('Belum ada transaksi di periode ini.');
+      return lines.join('\n');
+    }
+    const totalOut = txns.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const totalIn = txns.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    if (totalOut > 0) lines.push(`Total keluar: *${money(totalOut)}* · ${txns.length} transaksi`);
+    else if (totalIn > 0) lines.push(`Total masuk: *${money(totalIn)}* · ${txns.length} transaksi`);
+
+    f.budgets.filter(b => matchedIds.has(b.category_id)).forEach(b => {
+      const tail = b.is_over ? `👀 lewat ${money(-b.remaining)}` : `sisa ${money(b.remaining)}`;
+      lines.push(`Anggaran: ${b.used_pct}% (${money(b.actual)} / ${money(b.planned)}) · ${tail}`);
+    });
+    lines.push('');
+    txns.slice(0, 8).forEach(t => lines.push(SlashCommandService._formatTxnLine(t, catById, accById)));
+    if (txns.length > 8) lines.push(`_…dan ${txns.length - 8} transaksi lainnya._`);
+    return lines.join('\n');
+  },
+
+  accountText(query, month) {
+    const d = SlashCommandService._d();
+    const money = (n) => d.utils.Money.formatIdr(n);
+    const f = d.reports.monthlyFacts(month);
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) {
+      const rows = f.accounts || [];
+      const lines = [`🏦 *Per rekening — ${f.month_label}*`];
+      if (!rows.length) {
+        lines.push('Belum ada pengeluaran di periode ini.');
+        return lines.join('\n');
+      }
+      rows.forEach(a => lines.push(`• ${a.account_name} — *${money(a.amount)}* (${a.share_pct}%)`));
+      return lines.join('\n');
+    }
+
+    const { accounts, catById, accById } = SlashCommandService._maps(d);
+    const matchedAccs = accounts.filter(a => {
+      const hay = `${a.account_name || ''} ${a.aliases || ''} ${a.institution || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+    if (!matchedAccs.length) {
+      return `🤔 Rekening dengan kata \`${query.slice(0, 30)}\` belum ketemu.`;
+    }
+    const matchedIds = new Set(matchedAccs.map(a => a.account_id));
+    const from = f.period_from || `${month}-01`;
+    const to = f.is_month_to_date && f.counted_to ? f.counted_to : (f.period_to || `${month}-31`);
+    const txns = SlashCommandService._sortNewest(
+      d.repos.Transactions.list({ status: 'confirmed', from_date: from, to_date: to })
+        .filter(t => matchedIds.has(t.account_id) || matchedIds.has(t.to_account_id))
+    );
+    const title = matchedAccs.map(a => a.account_name).slice(0, 2).join(', ');
+    const lines = [`🏦 *${title}* — ${f.month_label}`];
+    if (!txns.length) {
+      lines.push('Belum ada transaksi di periode ini.');
+      return lines.join('\n');
+    }
+    const outAmt = txns.filter(t => t.type === 'expense' && matchedIds.has(t.account_id)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const inAmt = txns.filter(t => t.type === 'income' && matchedIds.has(t.account_id)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const xferAmt = txns.filter(t => t.type === 'transfer').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const summaryParts = [`Keluar: *${money(outAmt)}*`];
+    if (inAmt > 0) summaryParts.push(`Masuk: ${money(inAmt)}`);
+    if (xferAmt > 0) summaryParts.push(`Transfer: ${money(xferAmt)}`);
+    lines.push(`${summaryParts.join(' · ')} · ${txns.length} transaksi`, '');
+    txns.slice(0, 8).forEach(t => lines.push(SlashCommandService._formatTxnLine(t, catById, accById)));
+    if (txns.length > 8) lines.push(`_…dan ${txns.length - 8} transaksi lainnya._`);
+    return lines.join('\n');
+  },
+
+  searchText(query, cmdName) {
+    const d = SlashCommandService._d();
+    const money = (n) => d.utils.Money.formatIdr(n);
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) {
+      return `Ketik kata yang mau dicari ya. Contoh: \`${cmdName} cari kopi\` atau \`${cmdName} cari bca\`.`;
+    }
+    const terms = q.split(/\s+/).filter(Boolean);
+    const { catById, accById } = SlashCommandService._maps(d);
+    const rows = SlashCommandService._sortNewest(d.repos.Transactions.list({ status: 'confirmed' }))
+      .filter(t => {
+        const cat = catById[t.category_id] ? catById[t.category_id].category_name : (t.category_id || '');
+        const acc = accById[t.account_id] ? accById[t.account_id].account_name : (t.account_id || '');
+        const toAcc = accById[t.to_account_id] ? accById[t.to_account_id].account_name : (t.to_account_id || '');
+        const hay = `${t.description || ''} ${t.merchant_name || ''} ${cat} ${acc} ${toAcc}`.toLowerCase();
+        return terms.every(term => hay.includes(term));
+      });
+    if (!rows.length) {
+      return `🔍 Tidak ada transaksi yang cocok dengan *"${query.slice(0, 40)}"*.`;
+    }
+    const totalExpense = rows.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const totalAll = rows.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const totalLabel = totalExpense > 0 && totalExpense === totalAll
+      ? `Total pengeluaran: *${money(totalExpense)}*`
+      : `Total nominal: *${money(totalAll)}*`;
+    const lines = [`🔍 *Hasil "${query.slice(0, 40)}"* — ${rows.length} transaksi · ${totalLabel}`, ''];
+    rows.slice(0, 8).forEach(t => lines.push(SlashCommandService._formatTxnLine(t, catById, accById)));
+    if (rows.length > 8) lines.push(`_…menampilkan 8 terbaru dari ${rows.length} hasil._`);
+    return lines.join('\n');
+  },
+
   recentText(n) {
     const d = SlashCommandService._d();
-    const money = (v) => d.utils.Money.formatIdr(v);
     const count = Number.isInteger(n) && n > 0 ? Math.min(n, 10) : 5;
-    const catById = {};
-    d.repos.Categories.listAll().forEach(c => { catById[c.category_id] = c.category_name; });
-    const accById = {};
-    d.repos.Accounts.listAll().forEach(a => { accById[a.account_id] = a.account_name; });
-    const rows = d.repos.Transactions.list({ status: 'confirmed' })
-      .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : String(b.created_at || '').localeCompare(String(a.created_at || ''))))
-      .slice(0, count);
+    const { catById, accById } = SlashCommandService._maps(d);
+    const rows = SlashCommandService._sortNewest(d.repos.Transactions.list({ status: 'confirmed' })).slice(0, count);
     if (!rows.length) return 'Belum ada transaksi.';
-    const sign = (t) => (t.type === 'income' ? '+' : t.type === 'transfer' ? '⇄ ' : '−');
-    return [`🧾 *${rows.length} transaksi terakhir*`].concat(rows.map(t => {
-      const where = t.type === 'transfer'
-        ? `${accById[t.account_id] || t.account_id} → ${accById[t.to_account_id] || t.to_account_id}`
-        : `${catById[t.category_id] || t.category_id || '-'} · ${accById[t.account_id] || t.account_id || '-'}`;
-      return `• ${String(t.date).slice(8)}/${String(t.date).slice(5, 7)} ${String(t.description || '').slice(0, 40)} — ${sign(t)}${money(Number(t.amount) || 0)} _(${where})_`;
-    })).join('\n');
+    return [`🧾 *${rows.length} transaksi terakhir*`]
+      .concat(rows.map(t => SlashCommandService._formatTxnLine(t, catById, accById)))
+      .join('\n');
+  },
+
+  addText(rawRest, input, cmdName) {
+    const d = SlashCommandService._d();
+    const text = String(rawRest || '').trim();
+    if (!text) {
+      return `Buat nyatet, cukup chat biasa ke Numi ya ✨\nContoh: _makan siang 45rb pakai BCA_ atau _${cmdName} tambah rujak 17rb, es teh 5rb pakai blu_.`;
+    }
+    const runner = (input && typeof input.processText === 'function') ? input.processText : d.processText;
+    if (typeof runner !== 'function') {
+      return `Buat nyatet, cukup chat biasa ke Numi ya ✨\nContoh: _makan siang 45rb pakai BCA_.`;
+    }
+    return runner(text);
+  },
+
+  reverseText(rawRest, input, cmdName) {
+    const d = SlashCommandService._d();
+    const { catById, accById } = SlashCommandService._maps(d);
+    const confirmed = SlashCommandService._sortNewest(d.repos.Transactions.list({ status: 'confirmed' }));
+    const trimmed = String(rawRest || '').trim();
+
+    if (!trimmed) {
+      if (!confirmed.length) return 'Belum ada transaksi aktif yang bisa dibatalkan.';
+      const latest = confirmed[0];
+      return [
+        '👀 *Batalkan transaksi terakhir?*',
+        SlashCommandService._formatTxnLine(latest, catById, accById),
+        `ID: \`${latest.transaction_id}\``,
+        '',
+        `Ketik \`${cmdName} batal ${latest.transaction_id}\` atau \`${cmdName} batal terakhir\` untuk konfirmasi.`
+      ].join('\n');
+    }
+
+    const parts = trimmed.split(/\s+/);
+    const token = parts[0];
+    const reason = parts.slice(1).join(' ').trim() || `Dibatalkan melalui ${cmdName} batal`;
+
+    let target = null;
+    if (/^(terakhir|last)$/i.test(token)) {
+      target = confirmed[0] || null;
+      if (!target) return 'Belum ada transaksi aktif yang bisa dibatalkan.';
+    } else {
+      const all = d.repos.Transactions.list({});
+      const found = all.find(t => String(t.transaction_id) === token) || null;
+      if (!found) {
+        return `🤔 Transaksi \`${token.slice(0, 40)}\` tidak ditemukan. Cek ID-nya lewat \`${cmdName} batal\` ya.`;
+      }
+      if (found.status === 'reversed') {
+        return `Transaksi \`${found.transaction_id}\` sudah pernah dibatalkan sebelumnya kok.`;
+      }
+      target = found;
+    }
+
+    const reverseFn = (input && typeof input.reverseTransaction === 'function')
+      ? input.reverseTransaction
+      : (id, r) => d.txService.reverseTransaction(id, r, { type: 'owner', id: 'slack_slash' });
+
+    reverseFn(target.transaction_id, reason);
+    return [
+      'Sip! Transaksi sudah dibatalkan ✨',
+      SlashCommandService._formatTxnLine(target, catById, accById),
+      `_Alasan: ${reason}_`
+    ].join('\n');
+  },
+
+  linkText(input) {
+    const url = input && typeof input.dashboard_url === 'string' ? input.dashboard_url.trim() : '';
+    if (!url) {
+      return 'URL dashboard belum diatur di Gateway (`DASHBOARD_URL`).';
+    }
+    return `📱 *Buka Dashboard Numi:*\n${url}`;
   }
 };
 

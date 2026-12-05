@@ -46,7 +46,7 @@ Error:
 | GET | `/health` | Non-sensitive health check |
 | GET | `/` and `/dashboard` | 302 redirect to the Apps Script dashboard |
 | POST | `/internal/notify` | Apps Script → Worker outbound notification (daily/monthly report, alerts, tests) |
-| POST | `/webhooks/slack/commands` | Slack slash command `/numi` (read-only summaries) |
+| POST | `/webhooks/slack/commands` | Slack slash command `/numi` (summaries, search, pace, plus `/numi tambah` & `/numi batal`) |
 
 ### Slack slash command
 - Verifies `X-Slack-Signature` over the raw form body (same as events). A missing signing secret fails closed (500).
@@ -142,7 +142,7 @@ Important implementation note: Apps Script `doPost(e)` does not expose arbitrary
 
 Internal `doPost` actions:
 - `processEvent`: for Slack events with a `reply_context`, Apps Script posts the reply and the daily-limit alerts itself through `/internal/notify`, then returns `reply_delivered: true` and `data.notifications: []`, so the Worker posts nothing. This is how a slow message still gets its confirmation after the Worker's 25 s timeout. If delivery fails (for example `GATEWAY_URL` is empty), `reply_delivered` is absent and the Worker posts as before. `data.timings` = `{ ai_ms, save_ms, deliver_ms, total_ms }` is logged by the Worker. Telegram uses the Worker path.
-- `slashCommand`: `{ command: { text } }` → `data.reply.text`. Read-only. Text must be a string of at most 200 characters (`INVALID_COMMAND`). Internal errors return `COMMAND_FAILED` with a generic message.
+- `slashCommand`: `{ command: { text, name?, user_id?, channel_id?, trigger_id?, dashboard_url? } }` → `data.reply.text`. Supports read-only summaries (`hari`, `kemarin`, `minggu`, `bulan`, `bulan lalu`, `budget`, `jatah`/`pace`, `kategori`, `rekening`, `cari`, `terakhir`, `review`, `link`) plus quick add (`tambah <teks>`) and confirmed reversal (`batal <id|terakhir>`). Text must be a string of at most 200 characters (`INVALID_COMMAND`). Internal errors return `COMMAND_FAILED` with a generic message.
 - `dashboardCall`: `{ fn, args }` → dispatches allowlisted dashboard functions (`getAppInfo`, `dashboardLogin`, `dashboardChangePin`, `getOverview`, `getReport`, `getMonthlyReview`, `getSettings`, `saveAccount`, `saveCategory`, `savePeriodSettings`, `listBudgetSettings`, `saveBudgetSetting`, `saveNotificationSettings`, `sendTestReport`, `sendTestMonthlyReport`, `reverseTransaction`, etc.) for the Cloudflare Pages PWA same-origin proxy (`POST /api/rpc`). Sensitive functions still verify the session token server-side via `DashboardAuth.verify`.
 
 Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:

@@ -56,7 +56,17 @@ export async function runSlashCommand(env, command) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), COMMAND_TIMEOUT_MS);
   try {
-    const envelope = await signEnvelope({ action: 'slashCommand', command: { text: command.text, name: command.name || '/numi' } }, secret, `slash_${command.trigger_id || Date.now()}`);
+    const envelope = await signEnvelope({
+      action: 'slashCommand',
+      command: {
+        text: command.text,
+        name: command.name || '/numi',
+        user_id: command.user_id || '',
+        channel_id: command.channel_id || '',
+        trigger_id: command.trigger_id || '',
+        dashboard_url: (env.DASHBOARD_URL || '').trim()
+      }
+    }, secret, `slash_${command.trigger_id || Date.now()}`);
     const startedAt = Date.now();
     const res = await fetch(webappUrl, {
       method: 'POST',
@@ -122,6 +132,13 @@ export async function handleSlackCommand(request, env, ctx) {
   // The configured name (/numi, /numi-staging, …) so help text matches what the owner typed.
   const rawName = form.get('command') || '';
   const name = /^\/[a-z0-9_-]{1,32}$/i.test(rawName) ? rawName : '/numi';
-  ctx.waitUntil(runSlashCommand(env, { text, name, response_url: responseUrl, trigger_id: form.get('trigger_id') || '' }));
+  ctx.waitUntil(runSlashCommand(env, {
+    text,
+    name,
+    user_id: userId,
+    channel_id: form.get('channel_id') || '',
+    response_url: responseUrl,
+    trigger_id: form.get('trigger_id') || ''
+  }));
   return ephemeral(labelForEnv(env, '⏳ Sebentar, Numi cek dulu…'));
 }

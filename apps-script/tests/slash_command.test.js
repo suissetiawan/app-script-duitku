@@ -176,6 +176,86 @@ describe('/numi', () => {
     assert.match(run('review lalu'), /Oktober 2026/);
     assert.equal(geminiCalls.length, 2);
   });
+
+  test('cari: searches confirmed transactions across description, category and account', () => {
+    add('a', '2026-11-10', 'expense', 'cat_coffee', 22000, { desc: 'Kopi susu gula aren', account: 'acc_bca' });
+    add('b', '2026-11-11', 'expense', 'cat_food', 35000, { desc: 'Nasi padang', account: 'acc_cash' });
+    add('c', '2026-11-12', 'expense', 'cat_coffee', 99000, { desc: 'Kopi batal', status: 'reversed' });
+    const hit = run('cari kopi');
+    assert.match(hit, /Hasil "kopi"\* — 1 transaksi · Total pengeluaran: \*Rp22\.000\*/);
+    assert.match(hit, /Kopi susu gula aren/);
+    assert.doesNotMatch(hit, /Kopi batal/);
+    assert.match(run('cari boba'), /Tidak ada transaksi/);
+    assert.match(run('cari'), /Contoh: `\/numi cari kopi`/);
+  });
+
+  test('kategori: lists period categories or drills down into one category', () => {
+    add('a', '2026-11-10', 'expense', 'cat_food', 250000, { desc: 'Makan siang' });
+    add('b', '2026-11-12', 'expense', 'cat_transport', 50000, { desc: 'Gojek' });
+    const all = run('kategori');
+    assert.match(all, /Per kategori — November 2026/);
+    assert.match(all, /Makan — \*Rp250\.000\*/);
+    const drill = run('kategori makan');
+    assert.match(drill, /🏷️ \*Makan\* — November 2026/);
+    assert.match(drill, /Total keluar: \*Rp250\.000\*/);
+    assert.match(drill, /Anggaran: 25%/);
+    assert.match(drill, /Makan siang/);
+    assert.match(run('kategori hiburan'), /belum ketemu/);
+  });
+
+  test('rekening: lists per-account spending or drills down into one account', () => {
+    add('a', '2026-11-10', 'expense', 'cat_food', 120000, { desc: 'Makan BCA', account: 'acc_bca' });
+    add('b', '2026-11-11', 'income', 'cat_salary', 5000000, { desc: 'Gaji', account: 'acc_bca' });
+    add('c', '2026-11-12', 'expense', 'cat_transport', 30000, { desc: 'Parkir', account: 'acc_cash' });
+    const summary = run('rekening');
+    assert.match(summary, /Per rekening — November 2026/);
+    assert.match(summary, /BCA — \*Rp120\.000\* \(80%\)/);
+    assert.match(summary, /Cash — \*Rp30\.000\* \(20%\)/);
+    const drill = run('rekening bca');
+    assert.match(drill, /🏦 \*BCA\* — November 2026/);
+    assert.match(drill, /Keluar: \*Rp120\.000\* · Masuk: Rp5\.000\.000 · 2 transaksi/);
+    assert.match(drill, /Makan BCA/);
+  });
+
+  test('jatah / pace: shows period progress, safe daily allowance and fast-pacing categories', () => {
+    add('a', '2026-11-10', 'expense', 'cat_food', 950000, { desc: 'Makan' });
+    const pace = run('jatah');
+    assert.match(pace, /Pace November 2026/);
+    assert.match(pace, /Hari ke-28 dari 30 \(93% periode · sisa 3 hari\)/);
+    assert.match(pace, /Anggaran terpakai: \*95%\* \(Rp950\.000 \/ Rp1\.000\.000\)/);
+    assert.match(pace, /Jatah aman: \*Rp16\.666\/hari\*/);
+  });
+
+  test('batal: previews latest transaction when empty, and reverses when confirmed with ID or terakhir', () => {
+    add('txn_1', '2026-11-27', 'expense', 'cat_food', 45000, { desc: 'Salah ketik' });
+    add('txn_2', '2026-11-28', 'expense', 'cat_coffee', 18000, { desc: 'Kopi doble' });
+    const preview = run('batal');
+    assert.match(preview, /Batalkan transaksi terakhir\?/);
+    assert.match(preview, /ID: `txn_2`/);
+    assert.match(preview, /\/numi batal txn_2/);
+
+    const reversed = [];
+    const res = SlashCommandService.handle({
+      text: 'batal txn_2 salah nominal',
+      reverseTransaction: (id, reason) => { reversed.push({ id, reason }); }
+    });
+    assert.deepEqual(reversed, [{ id: 'txn_2', reason: 'salah nominal' }]);
+    assert.match(res, /Sip! Transaksi sudah dibatalkan ✨/);
+    assert.match(res, /Kopi doble/);
+    assert.match(res, /Alasan: salah nominal/);
+
+    const resLast = SlashCommandService.handle({
+      text: 'batal terakhir',
+      reverseTransaction: (id, reason) => { reversed.push({ id, reason }); }
+    });
+    assert.equal(reversed[1].id, 'txn_2');
+    assert.match(resLast, /Dibatalkan melalui \/numi batal/);
+  });
+
+  test('link: returns dashboard URL when configured', () => {
+    assert.match(SlashCommandService.handle({ text: 'link', dashboard_url: 'https://numi.pages.dev' }), /https:\/\/numi\.pages\.dev/);
+    assert.match(SlashCommandService.handle({ text: 'dashboard' }), /belum diatur/);
+  });
 });
 
 describe('ApiHandler slashCommand action', () => {
@@ -208,6 +288,71 @@ describe('ApiHandler slashCommand action', () => {
     assert.equal(res.success, false);
     assert.equal(res.error.code, 'COMMAND_FAILED');
     assert.doesNotMatch(res.error.message, /Sheet tab/);
+  });
+
+  test('tambah <teks> processes transaction through processEvent and returns ephemeral confirmation', () => {
+    const saved = [];
+    const h = new ApiHandler({
+      repositories: {
+        Accounts: { listActive: () => [{ account_id: 'acc_bca', account_name: 'BCA', is_active: true }] },
+        Categories: { listActive: () => [{ category_id: 'cat_food', category_name: 'Makan', category_type: 'expense', is_active: true }] },
+        ProcessedEvents: { getEvent: () => null }
+      },
+      gemini: {
+        extractFromText: () => ({
+          intent: 'create_transaction',
+          needs_clarification: false,
+          transactions: [{ type: 'expense', amount: 35000, category_id: 'cat_food', account_id: 'acc_bca', description: 'Bakso', date: TODAY, confidence: 0.96 }]
+        })
+      },
+      transactionService: {
+        createTransaction: (t) => {
+          const row = Object.assign({ transaction_id: 'txn_slash_1', status: 'confirmed' }, t);
+          saved.push(row);
+          return { transaction: row };
+        }
+      },
+      notifications: null,
+      slashCommands: SlashCommandService
+    });
+    h.getSharedSecret = () => secret;
+    const res = h.handlePost(signed({
+      action: 'slashCommand',
+      command: { text: 'tambah bakso 35rb pakai BCA', name: '/numi', user_id: 'U0OWNER', channel_id: 'C1', trigger_id: 'trig1' }
+    }));
+    assert.equal(res.success, true);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].amount, 35000);
+    assert.match(res.data.reply.text, /Bakso.*Rp35\.000/);
+  });
+
+  test('tambah with missing account returns clarification hint without saving', () => {
+    const h = new ApiHandler({
+      repositories: {
+        Accounts: { listActive: () => [{ account_id: 'acc_bca', account_name: 'BCA', is_active: true }] },
+        Categories: { listActive: () => [{ category_id: 'cat_food', category_name: 'Makan', category_type: 'expense', is_active: true }] },
+        ProcessedEvents: { getEvent: () => null }
+      },
+      gemini: {
+        extractFromText: () => ({
+          intent: 'create_transaction',
+          needs_clarification: true,
+          clarification_question: 'Pakai rekening yang mana ya?',
+          transactions: []
+        })
+      },
+      transactionService: {},
+      notifications: null,
+      slashCommands: SlashCommandService
+    });
+    h.getSharedSecret = () => secret;
+    const res = h.handlePost(signed({
+      action: 'slashCommand',
+      command: { text: 'tambah bakso 35rb', name: '/numi', trigger_id: 'trig2' }
+    }));
+    assert.equal(res.success, true);
+    assert.match(res.data.reply.text, /Pakai rekening yang mana ya\?/);
+    assert.match(res.data.reply.text, /\/numi tambah/);
   });
 });
 

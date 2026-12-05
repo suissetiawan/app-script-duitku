@@ -302,7 +302,7 @@ class ApiHandler {
   }
 
   /**
-   * Read-only /numi command. The Worker already verified Slack's signature and the
+   * Slack /numi command. The Worker already verified Slack's signature and the
    * owner allowlist; this envelope's HMAC proves the request came from the Worker.
    */
   handleSlashCommand(command, correlationId) {
@@ -311,12 +311,57 @@ class ApiHandler {
     }
     const service = this.slashCommands || _apiGetSlashCommands();
     try {
-      const text = service.handle({ text: command.text, name: typeof command.name === 'string' ? command.name : '' });
+      const payload = Object.assign({}, command, {
+        name: typeof command.name === 'string' ? command.name : '',
+        processText: (rawText) => this._quickAddFromSlash(rawText, command, correlationId),
+        reverseTransaction: (txnId, reason) => {
+          if (!this.txService || typeof this.txService.reverseTransaction !== 'function') {
+            throw new Error('TransactionService unavailable');
+          }
+          return this.txService.reverseTransaction(txnId, reason, { type: 'owner', id: 'slack_slash' });
+        }
+      });
+      const text = service.handle(payload);
       return this._formatResponse(true, { reply: { type: 'slash_command', text } }, null, correlationId);
     } catch (err) {
       console.error(`[${correlationId}] Slash command failed: ${err && err.message}`);
       return this._formatResponse(false, null, { code: 'COMMAND_FAILED', message: 'Data belum bisa diambil. Coba lagi sebentar.' }, correlationId);
     }
+  }
+
+  _quickAddFromSlash(rawText, command, correlationId) {
+    const event = {
+      channel: 'slack',
+      event_id: `slash_${command.trigger_id || correlationId}`,
+      user_id: command.user_id || 'owner',
+      conversation_id: command.channel_id || '',
+      message_id: command.trigger_id || correlationId,
+      message_type: 'text',
+      text: rawText,
+      received_at: new Date().toISOString()
+    };
+    const res = this.processEvent(event, correlationId);
+    if (!res || !res.success) {
+      const msg = (res && res.error && res.error.message) || 'coba lagi sebentar ya.';
+      return `Waduh, gagal nyatet: ${msg}`;
+    }
+    const data = res.data || {};
+    if (data.status === 'needs_clarification') {
+      const q = (data.reply && data.reply.text) || 'Boleh lengkapi nominal atau rekeningnya?';
+      return `🤔 ${q}\n_Ketik ulang lengkap lewat \`${command.name || '/numi'} tambah ...\` atau chat biasa ke Numi ya._`;
+    }
+    let text = (data.reply && data.reply.text) || 'Sip! Transaksi tercatat ✨';
+    const notifications = Array.isArray(data.notifications) ? data.notifications : [];
+    if (notifications.length) {
+      if (this.notifications && typeof this.notifications.send === 'function') {
+        notifications.forEach(n => {
+          try { this.notifications.send(n); } catch (e) { text += `\n${n.text}`; }
+        });
+      } else {
+        text += '\n' + notifications.map(n => n.text).join('\n');
+      }
+    }
+    return text;
   }
 
   /**
