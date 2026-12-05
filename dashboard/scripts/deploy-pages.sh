@@ -22,7 +22,7 @@ fi
 
 echo "Deploy Dashboard Pages [$TARGET] $RELEASE → $PROJECT"
 npm test
-npm run build:pages
+NUMI_APP_ENV="$TARGET" npm run build:pages
 
 WRANGLER="../gateway/node_modules/.bin/wrangler"
 if [ ! -x "$WRANGLER" ]; then

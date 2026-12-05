@@ -39,6 +39,7 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
   - Berlaku seragam di Dashboard (Ringkasan & Pemilih Periode), Anggaran, Laporan & Review AI, notifikasi harian/bulanan, dan command `/numi` di Slack (`bulan`, `bulan lalu`, `budget`, `review`).
 
 ### Diperbaiki
+- **Nama PWA & iOS Home Screen untuk environment staging (`Numi Staging`)**: saat build/deploy staging (`deploy:pages:staging`), `vite.config.ts` otomatis menyesuaikan `name`/`short_name` di `manifest.webmanifest`, `apple-mobile-web-app-title`, dan `<title>` menjadi **`Numi Staging`** agar tidak tertukar dengan aplikasi production (`Numi`).
 - **App-shell mobile anti-bounce, anti-zoom, pull-to-refresh & tab Pengaturan horizontal-only**:
   - Mengunci viewport mobile (`html, body` `overscroll-behavior: none`, `touch-action: pan-x pan-y`, `maximum-scale=1.0, user-scalable=no`, plus `fixed inset-0` app shell dengan area konten `overscroll-y-contain`) agar tidak ikut tertarik atau ter-zoom secara tidak sengaja saat disentuh di HP.
   - Menambahkan gestur *pull-to-refresh* khusus mobile (`PullToRefresh`) di bagian atas Ringkasan, Laporan, dan Pengaturan.
