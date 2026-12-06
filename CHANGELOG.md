@@ -8,7 +8,7 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
-## [Unreleased]
+## [v1.5.0] - 2026-12-06
 
 ### Ditambahkan
 - **Sistem Utang & Piutang terpisah (`Debts` & `DebtPayments`)**:
