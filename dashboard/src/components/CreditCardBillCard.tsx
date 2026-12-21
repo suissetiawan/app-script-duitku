@@ -64,7 +64,7 @@ function StatusChip({ bill, className }: { bill: CreditCardBill; className?: str
   )
 }
 
-function Row({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
+function Row({ label, value, strong, tone }: { label: ReactNode; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-sm">
       <span className="text-muted-foreground">{label}</span>
@@ -73,7 +73,7 @@ function Row({ label, value, strong, tone }: { label: string; value: ReactNode; 
   )
 }
 
-function BillDetail({ bill, onSetup }: { bill: CreditCardBill; onSetup?: () => void }) {
+function BillDetail({ bill, today, onSetup }: { bill: CreditCardBill; today: string; onSetup?: () => void }) {
   if (!bill.configured) {
     return (
       <section className="space-y-2 rounded-lg border p-3">
@@ -97,8 +97,34 @@ function BillDetail({ bill, onSetup }: { bill: CreditCardBill; onSetup?: () => v
       {bill.paid_since_statement > 0 && <Row label="Sudah dibayar" value={<RupiahText amount={bill.paid_since_statement} />} />}
       <Row label="Sisa tagihan" value={<RupiahText amount={bill.remaining_statement} />} strong tone={tone} />
       {bill.due_date && <Row label="Jatuh tempo" value={`${shortDate(bill.due_date)}${bill.remaining_statement > 0 ? ` · ${dueText(bill.days_to_due)}` : ''}`} />}
-      <div className="border-t pt-2">
-        <Row label={`Berjalan${bill.next_statement_date ? ` (tagihan ${shortDate(bill.next_statement_date)})` : ''}`} value={<RupiahText amount={bill.running_amount} />} />
+      <div className="space-y-1 border-t pt-2">
+        {bill.cycle_start_date && (
+          <p className="text-xs text-muted-foreground">
+            {shortDate(bill.cycle_start_date)} – {shortDate(today)}
+          </p>
+        )}
+        <Row label="Belanja siklus ini" value={<RupiahText amount={bill.cycle_charges ?? bill.running_amount} />} />
+        {(bill.prior_credit ?? 0) > 0 && (
+          <Row label="Saldo lebih lalu" value={<>−<RupiahText amount={bill.prior_credit ?? 0} /></>} />
+        )}
+        {(bill.paid_early ?? 0) > 0 && (
+          <Row label="Dibayar duluan" value={<>−<RupiahText amount={bill.paid_early ?? 0} /></>} />
+        )}
+        <Row
+          label={
+            <span className="inline-flex items-center gap-1">
+              {`Est. tagihan${bill.next_statement_date ? ` ${shortDate(bill.next_statement_date)}` : ''}`}
+              <InfoTip label="Perhitungan tagihan berikutnya">
+                Pembelian setelah tanggal cetak terakhir s.d. hari ini, dikurangi pembayaran duluan atau saldo lebih sebelum tanggal cetak berikutnya.
+              </InfoTip>
+            </span>
+          }
+          value={<RupiahText amount={bill.running_amount} />}
+          strong
+        />
+        {(bill.overpaid_amount ?? 0) > 0 && (
+          <Row label="Lebih bayar" value={<RupiahText amount={bill.overpaid_amount ?? 0} />} />
+        )}
         <Row label="Total utang kartu" value={<RupiahText amount={bill.total_outstanding} />} strong />
       </div>
     </section>
@@ -126,7 +152,10 @@ export function CreditCardBillCard({ bills, onSetup }: Props) {
   const hero = bill.configured ? (owing ? bill.remaining_statement : bill.running_amount) : bill.total_outstanding
   const caption = !bill.configured
     ? `Utang kartu · ${bill.account_name}`
-    : owing ? `Sisa tagihan · ${bill.account_name}` : `Berjalan · ${bill.account_name}`
+    : owing
+      ? `Sisa tagihan · ${bill.account_name}`
+      : `Est. tagihan${bill.next_statement_date ? ` ${shortDate(bill.next_statement_date)}` : ''} · ${bill.account_name}`
+  const hasCycleBreakdown = bill.configured && !owing && ((bill.cycle_charges ?? 0) > 0 || (bill.paid_early ?? 0) > 0 || (bill.prior_credit ?? 0) > 0)
   const heroTone = bill.status === 'overdue' ? 'text-destructive' : bill.status === 'due_soon' ? 'text-warning' : ''
 
   const facts: { Icon: LucideIcon; value: ReactNode; label: string }[] = []
@@ -167,6 +196,28 @@ export function CreditCardBillCard({ bills, onSetup }: Props) {
               <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground sm:text-xs">{paidPct}%</span>
             </div>
           )}
+          {hasCycleBreakdown && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground sm:text-xs">
+              <span className="tabular-nums">
+                Belanja <RupiahText amount={bill.cycle_charges ?? 0} />
+              </span>
+              {(bill.paid_early ?? 0) > 0 && (
+                <span className="tabular-nums">
+                  · Dibayar <RupiahText amount={bill.paid_early ?? 0} />
+                </span>
+              )}
+              {(bill.prior_credit ?? 0) > 0 && (
+                <span className="tabular-nums">
+                  · Saldo lebih <RupiahText amount={bill.prior_credit ?? 0} />
+                </span>
+              )}
+              {(bill.overpaid_amount ?? 0) > 0 && (
+                <span className="tabular-nums text-primary">
+                  · Lebih <RupiahText amount={bill.overpaid_amount ?? 0} />
+                </span>
+              )}
+            </div>
+          )}
           {!bill.configured && onSetup && (
             <button type="button" onClick={onSetup} className="text-[13px] font-medium text-primary underline-offset-4 hover:underline sm:text-xs">
               Atur tanggal tagihan
@@ -197,7 +248,7 @@ export function CreditCardBillCard({ bills, onSetup }: Props) {
             </div>
           )}
           {bills.cards.map(c => (
-            <BillDetail key={c.account_id} bill={c} onSetup={onSetup ? () => { setOpen(false); onSetup() } : undefined} />
+            <BillDetail key={c.account_id} bill={c} today={bills.today} onSetup={onSetup ? () => { setOpen(false); onSetup() } : undefined} />
           ))}
         </div>
       </DetailDialog>

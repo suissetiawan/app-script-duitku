@@ -278,6 +278,78 @@ describe('getCreditCardBills RPC and /numi tagihan', () => {
     setup(['acc_cc', 'Kartu BCA', 'credit_card', 'BCA', true, '', '', '']);
     assert.match(SlashCommandService.handle({ text: 'kartu' }), /belum ada tanggal cetak/);
   });
+
+  test('breaks down cycle spending and early payments for the next statement', () => {
+    today = '2026-12-21';
+    setup();
+    purchase('2026-12-10', 1860000);
+    repay('2026-12-20', 1860000);
+    const c = only();
+    assert.equal(c.statement_amount, 0);
+    assert.equal(c.running_amount, 0);
+    assert.equal(c.total_outstanding, 0);
+    assert.equal(c.cycle_start_date, '2026-12-05');
+    assert.equal(c.cycle_charges, 1860000);
+    assert.equal(c.paid_early, 1860000);
+    assert.equal(c.prior_credit, 0);
+    assert.equal(c.overpaid_amount, 0);
+
+    const out = SlashCommandService.handle({ text: 'tagihan' });
+    assert.match(out, /Est\. tagihan 4 Jan: \*Rp0\*/);
+    assert.match(out, /5 Des–21 Des: belanja Rp1\.860\.000 · dibayar duluan −Rp1\.860\.000/);
+  });
+
+  test('computes net next bill when partially paid early and tracks overpayment', () => {
+    today = '2026-12-21';
+    setup();
+    purchase('2026-12-10', 1860000);
+    repay('2026-12-20', 1000000);
+    const partial = only();
+    assert.equal(partial.cycle_charges, 1860000);
+    assert.equal(partial.paid_early, 1000000);
+    assert.equal(partial.running_amount, 860000);
+    assert.equal(partial.overpaid_amount, 0);
+
+    repay('2026-12-21', 1000000); // total repaid 2,000,000 vs 1,860,000 spent
+    const over = only();
+    assert.equal(over.paid_early, 2000000);
+    assert.equal(over.running_amount, 0);
+    assert.equal(over.overpaid_amount, 140000);
+    const out = SlashCommandService.handle({ text: 'tagihan' });
+    assert.match(out, /lebih bayar Rp140\.000/);
+  });
+
+  test('carries prior credit balance into the cycle breakdown without double counting', () => {
+    today = '2026-12-21';
+    setup();
+    repay('2026-12-02', 200000); // credit before Dec 4 statement
+    purchase('2026-12-10', 500000);
+    const c = only();
+    assert.equal(c.statement_amount, 0);
+    assert.equal(c.prior_credit, 200000);
+    assert.equal(c.cycle_charges, 500000);
+    assert.equal(c.paid_early, 0);
+    assert.equal(c.running_amount, 300000);
+    const out = SlashCommandService.handle({ text: 'tagihan' });
+    assert.match(out, /saldo lebih lalu −Rp200\.000/);
+  });
+
+  test('unconfigured card and statement day leave cycle breakdown empty', () => {
+    today = '2026-12-04'; // on statement day itself
+    setup();
+    purchase('2026-12-04', 100000);
+    const onDay = only();
+    assert.equal(onDay.cycle_start_date, null);
+    assert.equal(onDay.cycle_charges, 0);
+    assert.equal(onDay.statement_amount, 100000);
+
+    setup(['acc_cc', 'Kartu BCA', 'credit_card', 'BCA', true, '', '', '']);
+    const unconf = only();
+    assert.equal(unconf.cycle_start_date, null);
+    assert.equal(unconf.cycle_charges, 0);
+    assert.equal(unconf.paid_early, 0);
+    assert.equal(unconf.overpaid_amount, 0);
+  });
 });
 
 describe('saveAccount card settings', () => {

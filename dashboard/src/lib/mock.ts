@@ -296,7 +296,12 @@ export const mockApi = {
       status: configured ? 'due_soon' as const : 'unconfigured' as const,
       statement_amount: configured ? 1850000 : 0, paid_since_statement: configured ? 500000 : 0,
       remaining_statement: configured ? 1350000 : 0, running_amount: 450000,
-      total_outstanding: configured ? 1800000 : 450000
+      total_outstanding: configured ? 1800000 : 450000,
+      cycle_start_date: configured ? '2026-11-05' : null,
+      cycle_charges: configured ? 450000 : 0,
+      paid_early: 0,
+      prior_credit: 0,
+      overpaid_amount: 0
     }
     return delay({
       today: '2026-11-28', has_cards: true, cards: [bill],

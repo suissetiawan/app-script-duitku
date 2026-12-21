@@ -8,6 +8,11 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
+## [v1.7.2] - 2026-12-21
+
+### Diubah
+- **Rincian siklus berjalan Tagihan kartu**: kartu **Tagihan kartu** dan `/numi tagihan` kini menampilkan rincian faktual untuk tagihan berikutnya (dari sehari setelah tanggal cetak terakhir s.d. hari ini) beserta uang yang dibayar duluan, saldo lebih sebelumnya, dan lebih bayar bila ada — tanpa estimasi rata-rata harian dan tanpa mengubah total pengeluaran/utang apa pun.
+
 ## [v1.7.1] - 2026-12-21
 
 ### Ditambahkan

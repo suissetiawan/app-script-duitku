@@ -78,6 +78,12 @@ function _ccDiffDays(from, to) {
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86400000);
 }
 
+function _ccAddDays(ymd, days) {
+  const p = _ccParts(ymd);
+  const dt = new Date(Date.UTC(p.year, p.month - 1, p.day + days));
+  return `${String(dt.getUTCFullYear()).padStart(4, '0')}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
 /** Latest statement date on or before `today`. */
 function _ccLastStatement(today, statementDay) {
   const t = _ccParts(today);
@@ -154,11 +160,13 @@ const CreditCardService = {
       return Object.assign(base, {
         last_statement_date: null, next_statement_date: null, due_date: null, days_to_due: null,
         status: 'unconfigured',
-        statement_amount: 0, paid_since_statement: 0, remaining_statement: 0, running_amount: owed, total_outstanding: owed
+        statement_amount: 0, paid_since_statement: 0, remaining_statement: 0, running_amount: owed, total_outstanding: owed,
+        cycle_start_date: null, cycle_charges: 0, paid_early: 0, prior_credit: 0, overpaid_amount: 0
       });
     }
 
     const last = _ccLastStatement(today, statementDay);
+    const next = _ccNextStatement(last, statementDay);
     const balanceAtLast = opening + sum(charge, null, last) - sum(credit, null, last);
     const statement = Math.max(0, balanceAtLast);
     const creditBalance = Math.max(0, -balanceAtLast);
@@ -167,6 +175,8 @@ const CreditCardService = {
     const remaining = Math.max(0, statement - paidAfter);
     const excess = Math.max(0, paidAfter - statement);
     const running = Math.max(0, chargedAfter - excess - creditBalance);
+    const overpaid = Math.max(0, excess + creditBalance - chargedAfter);
+    const cycleStart = today > last ? _ccAddDays(last, 1) : null;
 
     const dueDate = dueDay ? _ccDueDate(last, statementDay, dueDay) : null;
     const daysToDue = dueDate ? _ccDiffDays(today, dueDate) : null;
@@ -179,7 +189,7 @@ const CreditCardService = {
 
     return Object.assign(base, {
       last_statement_date: last,
-      next_statement_date: _ccNextStatement(last, statementDay),
+      next_statement_date: next,
       due_date: dueDate,
       days_to_due: daysToDue,
       status,
@@ -187,7 +197,12 @@ const CreditCardService = {
       paid_since_statement: Math.min(paidAfter, statement),
       remaining_statement: remaining,
       running_amount: running,
-      total_outstanding: remaining + running
+      total_outstanding: remaining + running,
+      cycle_start_date: cycleStart,
+      cycle_charges: chargedAfter,
+      paid_early: excess,
+      prior_credit: creditBalance,
+      overpaid_amount: overpaid
     });
   },
 
@@ -252,7 +267,15 @@ const CreditCardService = {
       } else {
         lines.push(`• Tidak ada tagihan di cetakan ${short(c.last_statement_date)} 🌱`);
       }
-      lines.push(`• Belanja berjalan (masuk tagihan ${short(c.next_statement_date)}): ${money(c.running_amount)}`);
+      lines.push(`• Est. tagihan ${short(c.next_statement_date)}: *${money(c.running_amount)}*`);
+      if (c.cycle_charges > 0 || c.paid_early > 0 || c.prior_credit > 0) {
+        const range = c.cycle_start_date ? `${short(c.cycle_start_date)}–${short(s.today)}` : short(s.today);
+        const parts = [`belanja ${money(c.cycle_charges)}`];
+        if (c.prior_credit > 0) parts.push(`saldo lebih lalu −${money(c.prior_credit)}`);
+        if (c.paid_early > 0) parts.push(`dibayar duluan −${money(c.paid_early)}`);
+        if (c.overpaid_amount > 0) parts.push(`lebih bayar ${money(c.overpaid_amount)}`);
+        lines.push(`  _(${range}: ${parts.join(' · ')})_`);
+      }
       lines.push(`• Total utang kartu: *${money(c.total_outstanding)}*`);
     });
     if (s.cards.length > 1) {

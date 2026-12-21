@@ -207,9 +207,15 @@ export interface CreditCardBill {
   statement_amount: number
   paid_since_statement: number
   remaining_statement: number
-  /** Purchases since the last statement; they go into the next bill. */
+  /** Purchases since the last statement minus early payments/credit; prints on next_statement_date. */
   running_amount: number
   total_outstanding: number
+  /** Breakdown of the running cycle (day after last statement through today; optional for older backends). */
+  cycle_start_date?: string | null
+  cycle_charges?: number
+  paid_early?: number
+  prior_credit?: number
+  overpaid_amount?: number
 }
 
 export interface CreditCardBills {
