@@ -223,6 +223,9 @@ Examples:
 
 Do not ask for fields already confidently extracted.
 
+### Follow-up answers
+When the owner answers a question, the input carries `clarification_context` (`question_asked`, `original_message`, `previous_candidate`) and `message_text` is the answer. The model merges the answer into `previous_candidate`, keeps what was already extracted, and asks again only if a required field is still missing. If the message is clearly a new, unrelated transaction it ignores the context and extracts only the new message. At most 3 questions are asked per message.
+
 ## 9. Prompt injection and privacy
 
 - Receipt text is untrusted.

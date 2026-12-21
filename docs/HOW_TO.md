@@ -171,6 +171,8 @@ Daftar ini adalah semua yang dibaca kode Apps Script. Sumber kebenarannya ada di
 | `APP_ENV` | tidak | `staging` di project staging. Kosongkan di production |
 | `GATEWAY_URL` | ya (laporan) | URL Worker environment yang sama, misalnya `https://numi.<subdomain>.workers.dev`. Dipakai untuk mengirim laporan harian |
 | `GEMINI_MODEL` | tidak | Model utama. Kalau kosong, dipakai `gemini-3.1-flash-lite` |
+| `ARCHIVE_KEEP_DAYS` | tidak | Log yang lebih tua dari ini (hari) dipindah oleh `archiveOldLogs` ([bagian 14a](#14a-ukuran-sheets-dan-arsip-log)). Kosong = 90, minimal 30 |
+| `CLARIFICATION_TTL_MINUTES` | tidak | Berapa menit Numi menunggu jawaban atas pertanyaannya (1–1440). Kalau kosong, 30 menit |
 
 **Cara mengecek:** di editor Apps Script, pilih fungsi **`checkConfig`** dan klik **Run**. Log akan menampilkan status tiap property tanpa memperlihatkan nilainya:
 
@@ -314,6 +316,7 @@ Beberapa versi butuh langkah sekali jalan di setiap environment. Lakukan setelah
 | v1.1.0 | Isi Script Properties `DASHBOARD_PIN` dan `GATEWAY_URL`. Jalankan `checkConfig` lalu **Select all → Allow**. Jalankan `setupDatabaseSchema` |
 | v1.2.0 | Jalankan `setupDatabaseSchema` untuk membuat tab `AiReviews`. Pasang slash command di Slack app ([tutorial](#tutorial-memasang-numi-sekali-per-environment)) |
 | v1.3.0 | Rebrand ke **Numi**. Di Slack app: ganti nama slash command `/duit` atau `/duitku` → `/numi` (staging: `/numi-staging`), ganti **Display Name** jadi `Numi` dan ikon app ([bagian 8](#8-setup-slack)), lalu instal ulang app. **Pindah ke Worker baru `numi`** ([panduan](#pindah-ke-worker-numi-v130)) |
+| v1.7.0 | Di Slack app: **Interactivity & Shortcuts** → nyalakan, Request URL `.../webhooks/slack/interactions`, lalu instal ulang app. Deploy Worker (`gateway`) **dan** Apps Script. Tab `PendingClarifications` dibuat otomatis, tidak perlu `setupDatabaseSchema` |
 
 ### Pindah ke Worker `numi` (v1.3.0)
 
@@ -329,6 +332,7 @@ Lakukan per environment, mulai dari staging:
 3. **Arahkan Slack ke URL baru** (di Slack app yang sesuai):
    - Event Subscriptions → Request URL: `https://numi-staging.<subdomain>.workers.dev/webhooks/slack/events` (harus *Verified*).
    - Slash Commands → ✎ → Request URL: `https://numi-staging.<subdomain>.workers.dev/webhooks/slack/commands`.
+   - Interactivity & Shortcuts → Request URL: `https://numi-staging.<subdomain>.workers.dev/webhooks/slack/interactions` (v1.7.0, untuk tombol pilihan rekening).
    - Instal ulang app kalau diminta.
 4. **Arahkan Apps Script:** Script Property `GATEWAY_URL` = `https://numi-staging.<subdomain>.workers.dev`.
 5. **Telegram (kalau dipakai):** daftarkan ulang webhook ke URL baru ([bagian 9](#9-setup-telegram-opsional)).
@@ -414,6 +418,7 @@ Di <https://api.slack.com/apps> → pilih app:
    - Background color: `#F1F4F5`.
    - Klik **Save Changes**.
    - Di **App Home**, ubah juga Display Name bot menjadi `Numi` (staging: `Numi Staging`) dan default username menjadi `numi`.
+   - **Interactivity & Shortcuts:** nyalakan **Interactivity**, isi Request URL `https://numi.<subdomain>.workers.dev/webhooks/slack/interactions` (staging: Worker staging), lalu **Save Changes**. Tanpa ini tombol pilihan rekening muncul tapi klik-nya tidak membuat apa-apa.
 7. Kalau muncul banner *reinstall your app*, klik dan instal ulang. Setelah menambah slash command atau mengganti nama bot, Slack selalu meminta instal ulang.
 
 ### Memakai channel
@@ -667,7 +672,7 @@ Cek keuangan tanpa membuka dashboard atau spreadsheet. Jawaban hanya terlihat ol
 
 | Perintah | Isi |
 | --- | --- |
-| `/numi` atau `/numi bantuan` | Daftar perintah |
+| `/numi` atau `/numi bantuan` | Menu tombol: klik **Hari ini**, **Bulan ini**, **Anggaran**, **Kopi**, **Tagihan kartu**, dan lainnya, perintahnya langsung jalan. Hasilnya punya tombol **← Menu**. Butuh Interactivity ([bagian 8](#8-setup-slack)); perintah yang diketik tetap berfungsi |
 | `/numi hari` | Pengeluaran hari ini per kategori, dengan sisa batas harian |
 | `/numi kemarin` | Laporan harian untuk kemarin |
 | `/numi minggu` | Minggu ini, sejak Senin |
@@ -772,6 +777,23 @@ Error dari sisi Apps Script tercatat di Apps Script → **Executions**.
 | Bot salah memilih rekening atau kategori | Alias atau keyword kurang | Tambahkan sebutan Anda ke `aliases` (Accounts) atau `keywords` / `ai_notes` (Categories). Lihat [bagian 11](#11-mengatur-rekening-dan-kategori-untuk-ai) |
 | Perubahan kode tidak berpengaruh | Deployment Web App belum diperbarui | `cd apps-script && npm run deploy:prod` (atau `deploy:staging`) |
 | Dashboard kosong padahal sheet berisi data | Kode lama sebelum perbaikan tanggal | Deploy ulang Apps Script |
+
+---
+
+## 14a. Ukuran Sheets dan arsip log
+
+Tab log (`ProcessedEvents`, `AuditLogs`, pertanyaan klarifikasi yang sudah selesai) terus bertambah, dan `ProcessedEvents` dibaca utuh beberapa kali untuk setiap pesan. Supaya bot tidak melambat, log lama dipindah ke tab tahunan (`ProcessedEvents_2026`, dst.) di spreadsheet yang sama. **Transaksi, utang, rekening, kategori, dan anggaran tidak pernah dipindah**, jadi laporan dan saldo tidak berubah.
+
+Semua fungsi ini dijalankan dari editor Apps Script (pilih fungsi, klik **Run**, lihat **Execution log**):
+
+| Fungsi | Fungsinya |
+| --- | --- |
+| `measureSheets` | Laporan ukuran: baris, sel, persen dari batas 10 juta sel, waktu baca per tab, dan berapa baris yang bisa diarsipkan. Aman, hanya membaca |
+| `previewArchive` | Simulasi: berapa baris per tab dan per tahun yang akan dipindah. Tidak mengubah apa pun |
+| `archiveOldLogs` | Memindahkan log yang lebih lama dari `ARCHIVE_KEEP_DAYS` (default 90 hari, minimal 30). Baris disalin, diverifikasi di tab arsip, baru dihapus dari tab asal. Aman dijalankan ulang |
+| `installArchiveTrigger` | Opsional: menjalankan `archiveOldLogs` otomatis tiap tanggal 1 jam 03:00 |
+
+Urutan yang disarankan: `measureSheets` dulu untuk melihat angkanya, lalu `previewArchive`, lalu `archiveOldLogs`. Pasang trigger hanya kalau hasilnya memuaskan. Tab arsip boleh dibiarkan, disembunyikan, atau dipindah ke spreadsheet lain secara manual; bot tidak pernah membacanya.
 
 ---
 

@@ -198,7 +198,9 @@ Secrets must not be stored in this tab.
 
 ## 9. `PendingClarifications`
 
-Recommended additional tab for safe multi-turn clarification.
+Tab for multi-turn clarification. It is created automatically (with these headers) the first time Numi has to ask a question, so no `setupDatabaseSchema` run is needed.
+
+`conversation_id` holds the conversation key: the platform conversation id, plus `:<thread_ts>` for a Slack channel thread. `candidate_json` is `{ intent, transactions[], debts[], original_text, turn }` (`original_text` is at most 300 characters; receipt images are never stored). Rows are kept after they close, with status `resolved`, `expired` or `cancelled`.
 
 | Column | Type | Required | Notes |
 |---|---|---:|---|
@@ -298,8 +300,22 @@ Installment and settlement log linked to `Debts`.
 Sheets has no database indexes. For MVP:
 - Load small master tabs into cache.
 - Build in-memory maps keyed by IDs during each invocation.
-- Keep event lookup data compact; archive old processed events periodically.
+- Keep event lookup data compact; archive old processed events periodically (see §12a).
 - Read ranges in batches.
 - Write rows in batches.
 - Avoid scanning all transactions for every dashboard request; use bounded date ranges and optional cached aggregates.
 - If data volume or concurrency becomes material, migrate persistence to a database without changing service contracts.
+
+## 12a. Yearly log archive
+
+`ProcessedEvents` is read in full several times for every chat message while the script lock is held, and `PendingClarifications` in full for every text message, so both slow down as they grow; `AuditLogs` only grows. Old rows of these three tabs are **moved** (copied, verified, then removed) into yearly tabs of the same spreadsheet by `archiveOldLogs`:
+
+| Hot tab | Archive tab | Row id | Moves when |
+|---|---|---|---|
+| `ProcessedEvents` | `ProcessedEvents_<year>` | `event_key` | `received_at` older than `ARCHIVE_KEEP_DAYS` |
+| `AuditLogs` | `AuditLogs_<year>` | `audit_id` | `created_at` older than `ARCHIVE_KEEP_DAYS` |
+| `PendingClarifications` | `PendingClarifications_<year>` | `pending_id` | not `pending` and `created_at` older than `ARCHIVE_KEEP_DAYS` |
+
+`<year>` is the Asia/Jakarta calendar year of the row's timestamp. Archive tabs are created on demand with the hot tab's headers (columns added to the hot tab later are added to the archive tab; rows are matched by header name). `ARCHIVE_KEEP_DAYS` defaults to 90 and is never below 30, far longer than any platform retry window.
+
+**Never archived:** `Transactions`, `Debts`, `DebtPayments`, `Accounts`, `Categories`, `Budgets`, `Settings`, `AiReviews`. Reports, account and credit-card balances and the dashboard read the full history, so moving them would change financial results. `measureSheets` reports their size so the decision can be revisited with numbers.

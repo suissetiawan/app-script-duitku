@@ -126,6 +126,16 @@ The system shall show, per active `credit_card` account, what is still due on th
 
 ## 8. Non-functional requirements
 
+### FR-18 Multi-turn clarification
+When Numi asks a question, the owner's next message in the same conversation is read as the answer.
+
+- The question and the half-extracted candidate are parked in `PendingClarifications`. Only the same channel, user and conversation (a Slack thread in a channel; the whole DM or Telegram chat) can answer it; a message anywhere else is a new message.
+- The answer and the parked candidate go back through the AI, then the normal validation and save path. Numi never saves before every mandatory field is valid, and never says it saved before the commit succeeds.
+- A question expires after `CLARIFICATION_TTL_MINUTES` (default 30). After 3 questions on one message Numi stops and asks the owner to resend it in one message. "batal" / "gak jadi" cancels. A receipt photo is never an answer.
+- A platform retry of the same event repeats the question instead of asking twice.
+- The Slack `/numi` command opens a **button menu**: every command that needs no keyword (today, week, month, budget, pace, categories, accounts, coffee, card bills, recent, debts, review, undo-last, dashboard) is one click, and the answer replaces the menu with a "← Menu" button. Undo-last shows the transaction and asks for "Ya, batalkan" before reversing anything. Typed commands keep working, and keyword commands (`cari`, `kategori <nama>`, `rekening <nama>`) are still typed.
+- On Slack, when the question is about the account, Numi shows one **button per active account plus "Batal"**. A click is the same as typing that account name in the thread (same matching, validation and save path); the buttons are then replaced by "✅ Kamu pilih …". Only the owner's clicks are accepted, and buttons never carry amounts or transactions.
+
 ### Security
 - Verify Slack request signatures and timestamps.
 - Verify Telegram webhook secret token.

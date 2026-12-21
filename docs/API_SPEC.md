@@ -45,6 +45,7 @@ Error:
 | GET/POST | `/webhooks/whatsapp` | Future WhatsApp verification/events |
 | GET | `/health` | Non-sensitive health check |
 | GET | `/` and `/dashboard` | 302 redirect to the Apps Script dashboard |
+| POST | `/webhooks/slack/interactions` | Slack Interactivity: a click on a Numi quick-reply button. Verified with the Slack signature and the owner allowlist, then handled as if the owner typed the button's value |
 | POST | `/internal/notify` | Apps Script → Worker outbound notification (daily/monthly report, alerts, tests) |
 | POST | `/webhooks/slack/commands` | Slack slash command `/numi` (summaries, search, pace, `/numi batal`, `/numi kopi` coffee spending, `/numi tagihan` credit-card bills, and `/numi utang` / `/numi piutang` list & cancel; chat handles recording) |
 
@@ -142,7 +143,10 @@ Important implementation note: Apps Script `doPost(e)` does not expose arbitrary
 
 Internal `doPost` actions:
 - `processEvent`: for Slack events with a `reply_context`, Apps Script posts the reply and the daily-limit alerts itself through `/internal/notify`, then returns `reply_delivered: true` and `data.notifications: []`, so the Worker posts nothing. This is how a slow message still gets its confirmation after the Worker's 25 s timeout. If delivery fails (for example `GATEWAY_URL` is empty), `reply_delivered` is absent and the Worker posts as before. `data.timings` = `{ ai_ms, save_ms, deliver_ms, total_ms }` is logged by the Worker. Telegram uses the Worker path.
+- Quick-reply buttons: a `reply` may carry `buttons: [{ label, value }]` (Slack only, at most 8 accounts plus one "Batal"; label ≤ 40, value ≤ 80 characters). Today they are offered when Numi asks which account to use and a transaction has none: one button per active account (`value` = the account name) and "Batal" (`value` = `batal`). `/internal/notify` passes `notification.buttons` through, and the Worker renders them as Block Kit (`action_id` `numi_choice_<n>`, `text` stays as the fallback). A click is posted to `/webhooks/slack/interactions`, the buttons are replaced with "✅ Kamu pilih *…*" through Slack's `response_url` (only `https://hooks.slack.com/actions/…` is accepted), and a normalized event with `text = value` (`event_id` `int_<trigger_id>`, same conversation and thread as the question) goes through the normal `processEvent` path, so clarification matching, validation and saving are unchanged. A button never carries a transaction or an amount.
 - `slashCommand`: `{ command: { text, name?, user_id?, channel_id?, trigger_id?, dashboard_url? } }` → `data.reply.text`. Supports read-only summaries (`hari`, `kemarin`, `minggu`, `bulan`, `bulan lalu`, `budget`, `jatah`/`pace`, `kategori`, `rekening`, `cari`, `terakhir`, `review`, `link`) plus quick add (`tambah <teks>`) and confirmed reversal (`batal <id|terakhir>`). Text must be a string of at most 200 characters (`INVALID_COMMAND`). Internal errors return `COMMAND_FAILED` with a generic message.
+  - The reply may carry `commands: [[{ label, value }, …], …]` (rows of buttons, at most 6 rows × 5). `/numi` and `/numi help` return the button menu (every command that needs no keyword); every other answer returns a single "← Menu" button; `batal` returns "✅ Ya, batalkan" (`value` = `batal <id>`) and "Tidak jadi". The Worker renders them as Block Kit (`action_id` `numi_cmd_<row>_<n>`).
+  - A click arrives at `/webhooks/slack/interactions` (Slack signature, owner allowlist and a `https://hooks.slack.com/actions/…` `response_url` required). The Worker replaces the menu with "⏳ …" (so it cannot be clicked twice), runs the button's `value` through the same `slashCommand` action as if it had been typed, and replaces the message with the answer. `value` must match `^[\p{L}\p{N} _?-]{1,60}$`; anything else is ignored. The command name is `/numi`, or `/numi-staging` on staging (override with Worker var `SLASH_COMMAND_NAME`). Keyword commands (`cari`, `kategori <nama>`, `rekening <nama>`, `utang batal <id>`) are still typed.
 - `dashboardCall`: `{ fn, args }` → dispatches allowlisted dashboard functions (`getAppInfo`, `dashboardLogin`, `dashboardChangePin`, `getOverview`, `getReport`, `getMonthlyReview`, `getSettings`, `saveAccount`, `saveCategory`, `savePeriodSettings`, `listBudgetSettings`, `saveBudgetSetting`, `saveNotificationSettings`, `sendTestReport`, `sendTestMonthlyReport`, `reverseTransaction`, `getCoffeeStats`, `saveCoffeeSettings`, `getCreditCardBills`, etc.) for the Cloudflare Pages PWA same-origin proxy (`POST /api/rpc`). Sensitive functions still verify the session token server-side via `DashboardAuth.verify`.
 
 Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
@@ -242,7 +246,9 @@ Output:
 
 Possible statuses:
 - `saved`
-- `needs_clarification`
+- `needs_clarification` (the question is parked; the next message from the same user in the same conversation is read as the answer, see ARCHITECTURE §8)
+- `cancelled` (the owner said "batal" / "gak jadi" to an open question)
+- `clarification_abandoned` (3 questions without a complete answer)
 - `ignored`
 - `rejected`
 - `duplicate`

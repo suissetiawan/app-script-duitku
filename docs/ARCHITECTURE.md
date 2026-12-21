@@ -202,6 +202,15 @@ Retries must not create duplicate transactions. Use a stable unique event key an
 
 Do not treat arbitrary follow-up messages as clarification unless they match an active pending request for the same user/conversation.
 
+Implementation (`ClarificationService.js`, wired in `ApiHandler.processEvent`):
+- The match key is channel + `user_id` + conversation. In a Slack channel the conversation includes the thread (`conversation_id` is stored as `<channel>:<thread_ts>`); DMs and Telegram chats are one conversation.
+- The reply is sent to the AI as `message_text` together with `clarification_context` (`question_asked`, `original_message`, `previous_candidate`). The AI merges them; the result still goes through deterministic validation.
+- A reply that still lacks something updates the same pending row (`turn` +1, max 3, then it is cancelled). A saved reply marks the row `resolved`; a failed save leaves it `pending` until it expires.
+- Expiry is checked lazily when the next message arrives (`CLARIFICATION_TTL_MINUTES`, default 30). A new question in a conversation cancels any older open one.
+- Retries: the row keeps the latest `event_key`; the same event again repeats the stored question. A resolved reply is protected by the transaction idempotency key.
+- A pending-tab failure is logged and the message is processed as a normal new one.
+- Slack buttons: an account question includes `reply.buttons`; the Worker renders Block Kit, and `/webhooks/slack/interactions` (signature + owner check) turns a click into a normalized text event that re-enters this same lifecycle. The Worker holds no business logic for it.
+
 ## 9. Outbound messaging
 
 Define a channel-neutral response object:
@@ -247,6 +256,7 @@ Use separate development and production resources:
 ## 11. Known constraints and risks
 
 - Apps Script quotas and execution limits make it unsuitable for high-volume concurrent workloads.
+- Per-message cost grows with `ProcessedEvents` and `PendingClarifications` (full reads under the script lock). `archiveOldLogs` keeps them small by moving old rows to yearly tabs; financial tabs are never archived ([DATABASE_SCHEMA §12a](DATABASE_SCHEMA.md#12a-yearly-log-archive)).
 - Sheets is not a transactional relational database. Use locks, stable IDs, idempotency, and reconciliation.
 - Cloudflare Queue delivery is at-least-once; consumers must be idempotent.
 - Without Queues (Workers free plan), slow Gemini responses can exceed the ~30 s `waitUntil` budget; the user then receives a timeout reply instead of a confirmation, and nothing is retried automatically.
