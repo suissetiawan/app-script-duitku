@@ -17,7 +17,7 @@ describe('Config (Script Properties)', () => {
   });
 
   test('lists exactly the settings the code reads', () => {
-    assert.deepEqual(NAMES.sort(), ['APP_ENV', 'DASHBOARD_PIN', 'DASHBOARD_SESSION_SECRET', 'GATEWAY_SHARED_SECRET', 'GATEWAY_URL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'SPREADSHEET_ID']);
+    assert.deepEqual(NAMES.sort(), ['APP_ENV', 'ARCHIVE_KEEP_DAYS', 'CLARIFICATION_TTL_MINUTES', 'DASHBOARD_PIN', 'DASHBOARD_SESSION_SECRET', 'GATEWAY_SHARED_SECRET', 'GATEWAY_URL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'SPREADSHEET_ID']);
   });
 
   test('values are trimmed', () => {

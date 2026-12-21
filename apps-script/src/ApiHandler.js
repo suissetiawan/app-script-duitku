@@ -36,6 +36,11 @@ function _apiGetDebtService() {
   return typeof require !== 'undefined' ? require('./DebtService.js') : null;
 }
 
+function _apiGetClarifications() {
+  // Only auto-wired inside Apps Script; Node tests inject it explicitly.
+  return (typeof ClarificationService !== 'undefined') ? new ClarificationService() : null;
+}
+
 function _apiConfig() {
   if (typeof Config !== 'undefined') return Config;
   return require('./Config.js').Config;
@@ -67,6 +72,7 @@ class ApiHandler {
     this.debtService = options.debtService || _apiGetDebtService();
     this.notifications = options.notifications !== undefined ? options.notifications : _apiGetNotifications();
     this.slashCommands = options.slashCommands || null;
+    this.clarifications = options.clarifications !== undefined ? options.clarifications : _apiGetClarifications();
     this.dashboardFns = options.dashboardFns || null;
   }
 
@@ -127,16 +133,79 @@ class ApiHandler {
   }
 
   /**
-   * Process a normalized chat event from Slack / Telegram
+   * Process a normalized chat event from Slack / Telegram.
+   * Wraps the extraction/save pipeline with the multi-turn clarification state: a message
+   * that answers an open question is read together with that question, and a question
+   * that still lacks something is parked for the next message.
    */
   processEvent(event, correlationId) {
+    const svc = this.clarifications;
+    if (!svc || !event || typeof event !== 'object') {
+      return this._processEventCore(event, correlationId, null);
+    }
+
+    const eventKey = this._eventKey(event);
+    const hasImage = !!(event.attachments && event.attachments.length > 0 && event.attachments[0].base64);
+    let pending = null;
+    try {
+      pending = svc.findActive(event);
+    } catch (err) {
+      // A broken pending tab must never stop a normal message from being recorded.
+      console.error(`[${correlationId}] Pending clarification lookup failed: ${err && err.message}`);
+    }
+
+    if (pending && !hasImage) {
+      // Same event again (platform retry): repeat the question, do not ask twice.
+      if (pending.event_key === eventKey) return this._clarify(pending.question, correlationId);
+      if (svc.isCancel(event.text)) {
+        try { svc.cancel(pending); } catch (err) { console.error(`[${correlationId}] Cancel pending failed: ${err && err.message}`); }
+        return this._formatResponse(true, {
+          status: 'cancelled',
+          reply: { type: 'clarification_cancelled', text: 'Oke, nggak jadi aku catat ya 👌' }
+        }, null, correlationId);
+      }
+    }
+
+    const answering = pending && !hasImage ? pending : null;
+    this._candidate = null;
+    const result = this._processEventCore(event, correlationId, answering ? svc.contextFor(answering) : null);
+
+    try {
+      const status = result && result.success && result.data ? result.data.status : null;
+      if (status === 'needs_clarification') {
+        const turn = answering && answering.state ? (answering.state.turn || 0) + 1 : 1;
+        if (turn > svc.maxTurns) {
+          if (answering) svc.cancel(answering);
+          return this._formatResponse(true, {
+            status: 'clarification_abandoned',
+            reply: {
+              type: 'clarification_abandoned',
+              text: 'Aku belum berhasil menangkap detailnya nih. Coba kirim ulang dalam satu pesan lengkap (nominal, apa, dan rekening) ya 🙏'
+            }
+          }, null, correlationId);
+        }
+        svc.save({ event, eventKey, candidate: this._candidate, question: result.data.question, pending: answering });
+      } else if (answering && status) {
+        svc.resolve(answering);
+      }
+    } catch (err) {
+      console.error(`[${correlationId}] Saving clarification state failed: ${err && err.message}`);
+    }
+    return result;
+  }
+
+  _eventKey(event) {
+    return `${event.channel}:${event.event_id || event.message_id || Date.now()}`;
+  }
+
+  _processEventCore(event, correlationId, clarification) {
     if (!event || typeof event !== 'object') {
       return this._formatResponse(false, null, { code: 'INVALID_EVENT', message: 'Event object is required' }, correlationId);
     }
 
     this._timings = {};
     const loadStart = Date.now();
-    const eventKey = `${event.channel}:${event.event_id || event.message_id || Date.now()}`;
+    const eventKey = this._eventKey(event);
     const accounts = this.repos && this.repos.Accounts ? this.repos.Accounts.listActive() : [];
     const categories = this.repos && this.repos.Categories ? this.repos.Categories.listActive() : [];
 
@@ -170,11 +239,11 @@ class ApiHandler {
         });
       } else {
         // Natural language text extraction
-        candidateData = this.gemini.extractFromText(event.text || '', {
+        candidateData = this.gemini.extractFromText(event.text || '', Object.assign({
           accounts,
           categories,
           received_at: event.received_at
-        });
+        }, clarification ? { clarification } : {}));
       }
     } catch (aiErr) {
       this._timings.ai_ms = Date.now() - aiStart;
@@ -187,6 +256,7 @@ class ApiHandler {
 
     const aiMs = Date.now() - aiStart;
     this._timings.ai_ms = aiMs;
+    this._candidate = candidateData; // read by processEvent to park an open question
 
     // 2. Handle debt / receivable events from natural chat before transaction fallback
     const debtCandidates = Array.isArray(candidateData.debts) ? candidateData.debts : [];
@@ -198,13 +268,13 @@ class ApiHandler {
     // 3. Handle clarification required
     if (candidateData.needs_clarification || !candidateData.transactions || candidateData.transactions.length === 0) {
       const question = candidateData.clarification_question || 'Boleh sebutkan nominal atau rekening yang dipakai? 👀';
+      const reply = { type: 'clarification_needed', text: question };
+      const buttons = event.channel === 'slack' ? this._accountButtons(candidateData, accounts, question) : null;
+      if (buttons) reply.buttons = buttons;
       return this._formatResponse(true, {
         status: 'needs_clarification',
         question: question,
-        reply: {
-          type: 'clarification_needed',
-          text: question
-        }
+        reply
       }, null, correlationId);
     }
 
@@ -276,6 +346,23 @@ class ApiHandler {
       notifications,
       timings: Object.assign(this._timings, { alerts_ms: Date.now() - alertStart })
     }, null, correlationId);
+  }
+
+  /**
+   * Quick-reply buttons for "pakai rekening apa?": one per active account plus "Batal".
+   * A click comes back as the account name typed by the owner, so it goes through the
+   * same clarification path. Only offered when the question really is about the account
+   * and a transaction is missing one; otherwise the owner just types the answer.
+   */
+  _accountButtons(candidateData, accounts, question) {
+    const txs = Array.isArray(candidateData.transactions) ? candidateData.transactions : [];
+    const missingAccount = txs.some(t => t && Number(t.amount) > 0 && !t.account_id);
+    if (!missingAccount || !/rekening|akun|account|dompet|kartu|pakai apa|pakai mana/i.test(String(question || ''))) return null;
+    const list = Array.isArray(accounts) ? accounts.filter(a => a && a.account_name) : [];
+    if (list.length === 0 || list.length > 8) return null;
+    const buttons = list.map(a => ({ label: String(a.account_name).slice(0, 40), value: String(a.account_name).slice(0, 80) }));
+    buttons.push({ label: 'Batal', value: 'batal' });
+    return buttons;
   }
 
   _clarify(question, correlationId) {
@@ -435,7 +522,10 @@ class ApiHandler {
     try {
       // Timings ride along so the Worker can log them even when it already stopped waiting.
       const timings = Object.assign({}, this._timings, { elapsed_ms: Date.now() - startedAt });
-      notify.send({ channel: 'slack', target: rc.channel, thread_ts: rc.thread_ts || null, text, kind: 'chat_reply', timings });
+      const notification = { channel: 'slack', target: rc.channel, thread_ts: rc.thread_ts || null, text, kind: 'chat_reply', timings };
+      const buttons = result && result.success && result.data && result.data.reply ? result.data.reply.buttons : null;
+      if (Array.isArray(buttons) && buttons.length) notification.buttons = buttons;
+      notify.send(notification);
     } catch (err) {
       console.error(`[${correlationId}] Reply via gateway failed, Worker will post: ${err && err.message}`);
       return result;
@@ -470,8 +560,15 @@ class ApiHandler {
           return this.txService.reverseTransaction(txnId, reason, { type: 'owner', id: 'slack_slash' });
         }
       });
-      const text = service.handle(payload);
-      return this._formatResponse(true, { reply: { type: 'slash_command', text } }, null, correlationId);
+      const reply = { type: 'slash_command', text: '' };
+      if (typeof service.handleWithButtons === 'function') {
+        const out = service.handleWithButtons(payload);
+        reply.text = out.text;
+        if (Array.isArray(out.commands) && out.commands.length) reply.commands = out.commands;
+      } else {
+        reply.text = service.handle(payload);
+      }
+      return this._formatResponse(true, { reply }, null, correlationId);
     } catch (err) {
       console.error(`[${correlationId}] Slash command failed: ${err && err.message}`);
       return this._formatResponse(false, null, { code: 'COMMAND_FAILED', message: 'Data belum bisa diambil. Coba lagi sebentar.' }, correlationId);

@@ -32,6 +32,7 @@ Account and category options come from the owner's spreadsheet configuration:
 - Choose the category whose name, keywords, or notes best describe the transaction, and whose category_type equals the transaction type (expense category for expense, income category for income). Transfers have no category.
 - Never pick an account just because it is the only one or a common default; it must be mentioned or clearly identified.
 When you ask a clarification_question, write it as Numi: one short, friendly Indonesian question using "kamu" (never "Anda"), without blaming the user. Example: "Bayarnya pakai rekening apa? 👀".
+Follow-up answers: when the input has clarification_context, message_text is the user's answer to the question Numi asked earlier. Merge the answer into clarification_context.previous_candidate and return the completed candidate, keeping every field already extracted. If message_text is clearly not an answer but a new, unrelated transaction, ignore clarification_context and extract only the new message. Ask again (needs_clarification) only if something required is still missing.
 For receipts: distinguish subtotal from total paid. Prefer the final amount actually paid/charged. Do not infer account from card digits.
 Return structured output matching the provided schema. Do not include prose outside the schema.`;
 
@@ -302,6 +303,7 @@ class GeminiClient {
       received_at: receivedAt,
       timezone: timezone,
       currency: 'IDR',
+      ...(context.clarification ? { clarification_context: context.clarification } : {}),
       ...buildAiOptions(activeAccounts, activeCategories)
     };
 

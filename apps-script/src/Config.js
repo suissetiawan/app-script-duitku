@@ -38,6 +38,16 @@ const CONFIG_KEYS = {
     defaultValue: 'production',
     description: 'Isi "staging" di project Apps Script staging; dashboard lalu menampilkan badge STAGING.'
   },
+  CLARIFICATION_TTL_MINUTES: {
+    required: false,
+    defaultValue: '30',
+    description: 'Berapa menit Numi menunggu jawaban atas pertanyaan klarifikasi sebelum dianggap kedaluwarsa (1-1440).'
+  },
+  ARCHIVE_KEEP_DAYS: {
+    required: false,
+    defaultValue: '90',
+    description: 'Log (ProcessedEvents, AuditLogs, pertanyaan klarifikasi yang sudah selesai) yang lebih lama dari ini dipindah ke tab arsip tahunan oleh archiveOldLogs. Minimal 30 hari.'
+  },
   GEMINI_MODEL: {
     required: false,
     defaultValue: 'gemini-3.1-flash-lite',

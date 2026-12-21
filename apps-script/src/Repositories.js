@@ -488,6 +488,55 @@ class ProcessedEventRepository extends BaseRepository {
   }
 }
 
+const PENDING_CLARIFICATION_HEADERS = [
+  'pending_id', 'event_key', 'channel', 'user_id', 'conversation_id',
+  'candidate_json', 'question', 'status', 'expires_at', 'created_at', 'updated_at'
+];
+
+/**
+ * Open questions Numi asked and is waiting on (multi-turn clarification).
+ * The tab is created on first use, so no manual setup run is needed.
+ */
+class PendingClarificationRepository extends BaseRepository {
+  constructor(options = {}) {
+    super('PendingClarifications', Object.assign({ autoHeaders: PENDING_CLARIFICATION_HEADERS }, options));
+  }
+
+  /** Newest still-pending row for this person in this conversation, or null. */
+  findActive(channel, userId, conversationId) {
+    const rows = this.getAllRows().filter(r =>
+      r.status === 'pending' &&
+      String(r.channel) === String(channel) &&
+      String(r.user_id) === String(userId) &&
+      String(r.conversation_id) === String(conversationId));
+    return rows.length ? rows[rows.length - 1] : null;
+  }
+
+  /** Every still-pending row for this person in this conversation (oldest first). */
+  listActive(channel, userId, conversationId) {
+    return this.getAllRows().filter(r =>
+      r.status === 'pending' &&
+      String(r.channel) === String(channel) &&
+      String(r.user_id) === String(userId) &&
+      String(r.conversation_id) === String(conversationId));
+  }
+
+  create(entity) {
+    this.appendRow(entity);
+    return entity;
+  }
+
+  /** Updates by stable pending_id. Returns the merged row or null when missing. */
+  update(pendingId, patch) {
+    const row = this.getAllRows().find(r => r.pending_id === pendingId);
+    if (!row) return null;
+    this.updateRow(row._rowNumber, patch);
+    const merged = Object.assign({}, row, patch);
+    delete merged._rowNumber;
+    return merged;
+  }
+}
+
 /**
  * Saved AI reviews, one row per month and scope ("2026-11:mtd" = month-to-date,
  * "2026-11:full" = complete month). Reused until the owner asks to regenerate,
@@ -663,6 +712,7 @@ const Repositories = {
   Debts: new DebtRepository(),
   DebtPayments: new DebtPaymentRepository(),
   ProcessedEvents: new ProcessedEventRepository(),
+  PendingClarifications: new PendingClarificationRepository(),
   AuditLogs: new AuditLogRepository(),
   AiReviews: new AiReviewRepository(),
   Settings: new SettingsRepository()
@@ -680,6 +730,8 @@ if (typeof module !== 'undefined' && module.exports) {
     DebtRepository,
     DebtPaymentRepository,
     ProcessedEventRepository,
+    PendingClarificationRepository,
+    PENDING_CLARIFICATION_HEADERS,
     AuditLogRepository,
     AiReviewRepository,
     SettingsRepository,
