@@ -8,6 +8,7 @@ import { AppHeader, type View } from '@/components/AppHeader'
 import { BottomNav } from '@/components/BottomNav'
 import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { CoffeeCornerCard } from '@/components/CoffeeCornerCard'
+import { CreditCardBillCard, useCreditCardBills } from '@/components/CreditCardBillCard'
 import { DailyTrendCard } from '@/components/DailyTrendCard'
 import { HomeCarousel } from '@/components/HomeCarousel'
 import { DebtDialog } from '@/components/DebtDialog'
@@ -103,6 +104,7 @@ export default function App() {
 
   useEffect(() => { if (view === 'overview') loadOverview() }, [loadOverview, view])
 
+  const cardBills = useCreditCardBills(token, view === 'overview', overview?.generated_at, handleError)
   const summary = overview?.summary
   const items = useMemo(() => {
     const all = overview?.transactions.items
@@ -265,6 +267,7 @@ export default function App() {
                 periodConfig={periodConfig}
                 onError={handleError}
               />
+              {cardBills?.has_cards && <CreditCardBillCard bills={cardBills} onSetup={() => setView('settings')} />}
               <AccountCard
                 data={summary?.expense_by_account}
                 loading={loading && !summary}

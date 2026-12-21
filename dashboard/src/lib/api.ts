@@ -1,5 +1,5 @@
 import type {
-  Account, AppInfo, CoffeeStats, DebtInput, DebtPayment, DebtPaymentInput, DebtRecord, DebtsView,
+  Account, AppInfo, CoffeeStats, CreditCardBills, DebtInput, DebtPayment, DebtPaymentInput, DebtRecord, DebtsView,
   MonthlyReview, Overview, PeriodConfig, Report, ReportPeriod,
   Budget, Category, NotificationSettings, Settings, Transaction, TransactionInput
 } from './types'
@@ -96,6 +96,7 @@ export const api = {
     call<CoffeeStats>('getCoffeeStats', token, month ? { month } : {}),
   saveCoffeeSettings: (token: string, input: { daily_budget: number }) =>
     call<{ daily_budget: number }>('saveCoffeeSettings', token, input),
+  creditCards: (token: string) => call<CreditCardBills>('getCreditCardBills', token),
   debts: (token: string) => call<DebtsView>('listDebts', token),
   createDebt: (token: string, input: DebtInput) => call<DebtRecord>('createDebt', token, input),
   recordDebtPayment: (token: string, input: DebtPaymentInput) =>

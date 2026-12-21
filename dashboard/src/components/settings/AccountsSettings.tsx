@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api, humanMessage } from '@/lib/api'
+import { digitsOnly, groupDigits } from '@/lib/format'
 import { isActive, type Account, type AccountType } from '@/lib/types'
 import { Chips, Field, SectionHeader, SwitchRow } from './shared'
 
@@ -79,6 +80,11 @@ export function AccountsSettings({ token, accounts, onSaved, onError }: Props) {
                   <span className="text-xs text-muted-foreground">{typeLabel(a.account_type)}{a.institution ? ` · ${a.institution}` : ''}</span>
                   {!isActive(a.is_active) && <Badge variant="outline">Nonaktif</Badge>}
                 </div>
+                {a.account_type === 'credit_card' && Number(a.statement_day) > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Cetak tgl {Number(a.statement_day)}{Number(a.due_day) > 0 ? ` · jatuh tempo tgl ${Number(a.due_day)}` : ''}
+                  </p>
+                )}
                 <Chips value={a.aliases} />
                 {a.ai_notes && <p className="text-xs text-muted-foreground">{a.ai_notes}</p>}
               </div>
@@ -111,6 +117,22 @@ export function AccountsSettings({ token, accounts, onSaved, onError }: Props) {
                   </Select>
                 </Field>
               </div>
+              {draft.account_type === 'credit_card' && (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field id="acc-statement" label="Tanggal cetak" tip="Tanggal tagihan kartu dicetak tiap bulan. Pembelian sampai tanggal ini (termasuk harinya) masuk tagihan tersebut. Dipakai untuk menghitung tagihan di beranda.">
+                    <Input id="acc-statement" inputMode="numeric" maxLength={2} className="tabular-nums" placeholder="4" value={String(draft.statement_day ?? '')} onChange={e => set({ statement_day: digitsOnly(e.target.value).slice(0, 2) })} />
+                  </Field>
+                  <Field id="acc-due" label="Jatuh tempo" tip="Tanggal terakhir membayar tagihan. Kalau angkanya tidak lebih besar dari tanggal cetak, dihitung bulan berikutnya. Isi tanggal cetak dulu.">
+                    <Input id="acc-due" inputMode="numeric" maxLength={2} className="tabular-nums" placeholder="24" value={String(draft.due_day ?? '')} onChange={e => set({ due_day: digitsOnly(e.target.value).slice(0, 2) })} />
+                  </Field>
+                  <Field id="acc-opening" label="Utang awal" tip="Utang kartu yang sudah ada sebelum kamu mulai mencatat di Numi. Kosongkan kalau tidak ada. Pelunasan yang kamu catat akan mengurangi angka ini.">
+                    <div className="relative">
+                      <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-muted-foreground">Rp</span>
+                      <Input id="acc-opening" inputMode="numeric" className="pl-8 text-right tabular-nums" placeholder="0" value={groupDigits(digitsOnly(String(draft.opening_balance ?? '')))} onChange={e => set({ opening_balance: digitsOnly(e.target.value).slice(0, 11) })} />
+                    </div>
+                  </Field>
+                </div>
+              )}
               <Field id="acc-inst" label="Institusi" hint="Opsional, misalnya BCA, Jago, GoTo.">
                 <Input id="acc-inst" maxLength={60} value={draft.institution ?? ''} onChange={e => set({ institution: e.target.value })} />
               </Field>

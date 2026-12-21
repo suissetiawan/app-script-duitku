@@ -1,5 +1,5 @@
 import type {
-  Account, AppInfo, Budget, Category, CoffeePurchase, CoffeeStats, DashboardSummary,
+  Account, AppInfo, Budget, Category, CoffeePurchase, CoffeeStats, CreditCardBills, DashboardSummary,
   DebtInput, DebtPayment, DebtPaymentInput, DebtRecord, DebtsView,
   MonthlyReview, NotificationSettings, Overview, PeriodConfig, Report,
   Settings, Transaction, TransactionInput
@@ -20,6 +20,7 @@ const accounts: Account[] = [
   { account_id: 'acc_cash', account_name: 'Cash', account_type: 'cash', aliases: 'tunai, cash', is_active: true },
   { account_id: 'acc_bca_debit', account_name: 'BCA Debit', account_type: 'bank', institution: 'BCA', aliases: 'bca, m-bca, qris bca', is_active: true },
   { account_id: 'acc_gopay', account_name: 'GoPay', account_type: 'ewallet', aliases: 'gopay', ai_notes: 'Dipakai untuk ojek dan jajan', is_active: true },
+  { account_id: 'acc_cc_bca', account_name: 'Kartu BCA', account_type: 'credit_card', institution: 'BCA', aliases: 'kartu bca, cc bca', statement_day: 4, due_day: 1, opening_balance: '', is_active: true },
   { account_id: 'acc_old', account_name: 'Rekening Lama', account_type: 'bank', is_active: false }
 ]
 const categories: Category[] = [
@@ -282,6 +283,25 @@ export const mockApi = {
   saveCoffeeSettings: (_t: string, input: { daily_budget: number }) => {
     coffeeDailyBudget = input.daily_budget
     return delay({ daily_budget: coffeeDailyBudget })
+  },
+  // Demo: statement on the 4th, due on the 1st (so, three days from "today" = 28 Nov).
+  getCreditCardBills: (): Promise<CreditCardBills> => {
+    const card = accounts.find(a => a.account_id === 'acc_cc_bca')
+    const configured = !!card && Number(card.statement_day) > 0
+    const bill = {
+      account_id: 'acc_cc_bca', account_name: 'Kartu BCA', institution: 'BCA', configured,
+      statement_day: Number(card?.statement_day) || 0, due_day: Number(card?.due_day) || 0, opening_balance: 0,
+      last_statement_date: configured ? '2026-11-04' : null, next_statement_date: configured ? '2026-12-04' : null,
+      due_date: configured ? '2026-12-01' : null, days_to_due: configured ? 3 : null,
+      status: configured ? 'due_soon' as const : 'unconfigured' as const,
+      statement_amount: configured ? 1850000 : 0, paid_since_statement: configured ? 500000 : 0,
+      remaining_statement: configured ? 1350000 : 0, running_amount: 450000,
+      total_outstanding: configured ? 1800000 : 450000
+    }
+    return delay({
+      today: '2026-11-28', has_cards: true, cards: [bill],
+      totals: { remaining_statement: bill.remaining_statement, running_amount: bill.running_amount, total_outstanding: bill.total_outstanding }
+    })
   },
   getCoffeeStats: (_t: string, f: { month?: string } = {}): Promise<CoffeeStats> => {
     const today = '2026-11-28'

@@ -188,6 +188,37 @@ export interface CoffeeStats {
   recent: CoffeePurchase[]
 }
 
+export type CreditCardStatus = 'unconfigured' | 'paid' | 'upcoming' | 'due_soon' | 'overdue'
+
+export interface CreditCardBill {
+  account_id: string
+  account_name: string
+  institution: string
+  configured: boolean
+  statement_day: number
+  due_day: number
+  opening_balance: number
+  last_statement_date: string | null
+  next_statement_date: string | null
+  due_date: string | null
+  days_to_due: number | null
+  status: CreditCardStatus
+  /** The printed bill, what was paid on it since, and what is still due. */
+  statement_amount: number
+  paid_since_statement: number
+  remaining_statement: number
+  /** Purchases since the last statement; they go into the next bill. */
+  running_amount: number
+  total_outstanding: number
+}
+
+export interface CreditCardBills {
+  today: string
+  has_cards: boolean
+  cards: CreditCardBill[]
+  totals: { remaining_statement: number; running_amount: number; total_outstanding: number }
+}
+
 export interface OverviewAccount {
   account_id: string
   account_name: string
@@ -240,6 +271,10 @@ export interface Account {
   aliases?: string
   ai_notes?: string
   is_active: boolean | string
+  /** Credit cards only: day of month the statement is printed (1-31), due day, and debt from before Numi. */
+  statement_day?: number | string
+  due_day?: number | string
+  opening_balance?: number | string
 }
 
 export interface Category {

@@ -1,9 +1,6 @@
 import { Children, useCallback, useRef, useState, type ReactNode } from 'react'
-import { activeSlide } from '@/lib/carousel'
+import { activeSlide, desktopLayout } from '@/lib/carousel'
 import { cn } from '@/lib/utils'
-
-// Static class names so Tailwind can see them.
-const DESKTOP_COLS: Record<number, string> = { 1: 'lg:grid-cols-1', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4' }
 
 /**
  * Banner-style row of cards. On phones and tablets it is a swipeable scroll-snap track
@@ -12,6 +9,7 @@ const DESKTOP_COLS: Record<number, string> = { 1: 'lg:grid-cols-1', 2: 'lg:grid-
  */
 export function HomeCarousel({ children, label }: { children: ReactNode; label: string }) {
   const slides = Children.toArray(children)
+  const layout = desktopLayout(slides.length)
   const trackRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(0)
 
@@ -44,7 +42,7 @@ export function HomeCarousel({ children, label }: { children: ReactNode; label: 
           'relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:gap-6 sm:px-6',
           'overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
           'lg:mx-0 lg:grid lg:gap-6 lg:overflow-visible lg:px-0 lg:pb-0',
-          DESKTOP_COLS[Math.min(4, Math.max(1, slides.length))]
+          layout.grid
         )}
       >
         {slides.map((slide, i) => (
@@ -53,7 +51,7 @@ export function HomeCarousel({ children, label }: { children: ReactNode; label: 
             role="group"
             aria-roledescription="slide"
             aria-label={`${i + 1} dari ${slides.length}`}
-            className="w-full shrink-0 snap-start sm:w-[calc(50%-12px)] lg:w-auto"
+            className={cn('w-full shrink-0 snap-start sm:w-[calc(50%-12px)] lg:w-auto', layout.spans[i])}
           >
             {slide}
           </div>
