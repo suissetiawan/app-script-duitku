@@ -8,7 +8,7 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
-## [Unreleased]
+## [v1.7.0] - 2026-12-21
 
 ### Ditambahkan
 - **Arsip log tahunan**: log lama dipindah ke tab tahunan (`ProcessedEvents_2026`, `AuditLogs_2026`, `PendingClarifications_2026`) supaya bot tidak melambat seiring waktu. `ProcessedEvents` dibaca utuh beberapa kali untuk setiap pesan, jadi inilah yang paling terasa.
