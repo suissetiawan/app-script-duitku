@@ -8,7 +8,7 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
-## [Unreleased]
+## [v1.6.0] - 2026-12-21
 
 ### Ditambahkan
 - **Coffee Corner**: kartu di beranda dashboard untuk memantau pengeluaran kopi, tanpa menu baru, tanpa mengubah schema Sheets, dan tanpa menambah total apa pun.
