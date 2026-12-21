@@ -23,6 +23,7 @@ function slashHelp(cmd) {
     `• \`${c} kategori [nama]\` — rincian per kategori`,
     `• \`${c} rekening [nama]\` — pengeluaran per rekening`,
     `• \`${c} kopi\` — jajan kopi periode ini (\`${c} kopi lalu\` untuk periode lalu) 📊`,
+    `• \`${c} tagihan\` — tagihan kartu kredit & jatuh temponya 💳`,
     `• \`${c} cari <kata>\` — cari transaksi`,
     `• \`${c} terakhir 5\` — transaksi terakhir (maks 10)`,
     `• \`${c} batal\` — batalkan transaksi terakhir`,
@@ -54,6 +55,7 @@ function _slashDeps() {
     notifications: (typeof NotificationService !== 'undefined') ? NotificationService : pick('NotificationService', './NotificationService.js', 'NotificationService'),
     debts: (typeof DebtService !== 'undefined') ? DebtService : pick('DebtService', './DebtService.js'),
     coffee: (typeof CoffeeService !== 'undefined') ? CoffeeService : pick('CoffeeService', './CoffeeService.js', 'CoffeeService'),
+    cards: (typeof CreditCardService !== 'undefined') ? CreditCardService : pick('CreditCardService', './CreditCardService.js', 'CreditCardService'),
     utils: (typeof Utils !== 'undefined') ? Utils : pick('Utils', './Utils.js'),
     txService: txCtor ? new txCtor() : null,
     processText: null
@@ -156,6 +158,8 @@ const SlashCommandService = {
         return SlashCommandService.accountText(rawRest, month);
       case 'kopi': case 'coffee': case 'ngopi':
         return d.coffee.text(last ? SlashCommandService._prevMonth(month) : month);
+      case 'tagihan': case 'kartu': case 'cc': case 'bill':
+        return d.cards.text();
       case 'cari': case 'search': case 'find':
         return SlashCommandService.searchText(rawRest, name);
       case 'terakhir': case 'last': case 'riwayat':

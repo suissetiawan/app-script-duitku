@@ -10,7 +10,7 @@ const ALLOWED_FUNCTIONS = new Set([
   'listTransactions', 'createTransaction', 'updateTransaction', 'reverseTransaction',
   'listAccounts', 'listCategories', 'listBudgets', 'saveBudget',
   'listDebts', 'createDebt', 'recordDebtPayment', 'cancelDebt',
-  'getCoffeeStats', 'saveCoffeeSettings',
+  'getCoffeeStats', 'saveCoffeeSettings', 'getCreditCardBills',
   'getSettings', 'saveAccount', 'saveCategory', 'listBudgetSettings',
   'saveBudgetSetting', 'savePeriodSettings',
   'saveNotificationSettings', 'sendTestReport', 'sendTestMonthlyReport'

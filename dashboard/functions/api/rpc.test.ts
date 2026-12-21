@@ -81,6 +81,20 @@ describe('Cloudflare Pages /api/rpc proxy', () => {
     expect(forwardedEnvelope?.payload.fn).toBe('getCoffeeStats')
   })
 
+  test('forwards getCreditCardBills like any other allowlisted dashboard function', async () => {
+    let forwardedEnvelope: { payload: { fn: string; args: unknown[] } } | null = null
+    const fakeFetch = async (_url: string, init: RequestInit) => {
+      forwardedEnvelope = JSON.parse(String(init.body))
+      return new Response(JSON.stringify({ success: true, data: { has_cards: false, cards: [] }, error: null, correlation_id: 'corr_3' }), { status: 200 })
+    }
+    const res = await handleRpcRequest(new Request('https://app.example/api/rpc', {
+      method: 'POST',
+      body: JSON.stringify({ fn: 'getCreditCardBills', args: ['tok'] })
+    }), env, fakeFetch)
+    expect(res.status).toBe(200)
+    expect(forwardedEnvelope?.payload.fn).toBe('getCreditCardBills')
+  })
+
   test('maps UNAUTHORIZED errors to HTTP 401 without exposing secrets', async () => {
     const fakeFetch = async () => new Response(JSON.stringify({
       success: false,

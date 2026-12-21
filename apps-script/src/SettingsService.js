@@ -60,6 +60,41 @@ function _assertNoLongNumbers(fields) {
   });
 }
 
+const CARD_COLUMNS = ['statement_day', 'due_day', 'opening_balance'];
+
+/**
+ * Credit-card bill settings from an account form. Only credit cards keep them; on any
+ * other type they are cleared (when set). A field the caller did not send is left alone.
+ * @returns {Object} the columns to write (possibly none)
+ */
+function _cardFields(input, type, existing) {
+  const out = {};
+  if (type !== 'credit_card') {
+    CARD_COLUMNS.forEach(k => { if (existing && String(existing[k] || '') !== '') out[k] = ''; });
+    return out;
+  }
+  const strict = (v, label, max) => {
+    const raw = String(v).trim();
+    if (raw === '') return '';
+    if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > max) throw new SettingsError(`${label} harus angka bulat 1 sampai ${max}.`);
+    return Number(raw);
+  };
+  if (input.statement_day !== undefined) out.statement_day = strict(input.statement_day, 'Tanggal cetak tagihan', 31);
+  if (input.due_day !== undefined) out.due_day = strict(input.due_day, 'Tanggal jatuh tempo', 31);
+  if (input.opening_balance !== undefined) {
+    const raw = String(input.opening_balance).trim();
+    if (raw === '') out.opening_balance = '';
+    else if (!/^\d{1,11}$/.test(raw) || Number(raw) > 10000000000) throw new SettingsError('Utang awal kartu harus angka rupiah bulat, 0 sampai 10.000.000.000.');
+    else out.opening_balance = Number(raw);
+  }
+  const statement = out.statement_day !== undefined ? out.statement_day : (existing && existing.statement_day);
+  const due = out.due_day !== undefined ? out.due_day : (existing && existing.due_day);
+  if (String(due || '') !== '' && String(statement || '') === '') {
+    throw new SettingsError('Isi tanggal cetak tagihan dulu sebelum tanggal jatuh tempo.');
+  }
+  return out;
+}
+
 function _withLock(fn) {
   if (typeof LockService === 'undefined') return fn();
   const lock = LockService.getScriptLock();
@@ -138,7 +173,11 @@ const SettingsService = {
 
       const now = new Date().toISOString();
       const existing = all.find(a => a.account_id === id);
-      const entity = Object.assign({ account_id: id, updated_at: now }, fields);
+      const card = _cardFields(input, type, existing);
+      if (Object.keys(card).length && typeof repos.Accounts.ensureColumns === 'function') {
+        repos.Accounts.ensureColumns(CARD_COLUMNS); // older sheets get the new columns on first save
+      }
+      const entity = Object.assign({ account_id: id, updated_at: now }, fields, card);
       if (!existing) {
         entity.created_at = now;
         entity.display_order = all.length + 1;

@@ -50,6 +50,17 @@ describe('ApiHandler dashboardCall action', () => {
     assert.deepEqual(calls, [{ token: 'tok_1', filters: { month: '2026-11' } }]);
   });
 
+  test('getCreditCardBills is allowlisted, resolves from CreditCardService.js and demands a valid session', () => {
+    const calls = [];
+    const stub = makeHandler({ getCreditCardBills: (token) => { calls.push(token); return { has_cards: false }; } });
+    assert.equal(stub.handlePost(signed({ action: 'dashboardCall', fn: 'getCreditCardBills', args: ['tok_1'] })).success, true);
+    assert.deepEqual(calls, ['tok_1']);
+    const real = makeHandler();
+    const res = real.handlePost(signed({ action: 'dashboardCall', fn: 'getCreditCardBills', args: ['bad-token'] }));
+    assert.equal(res.success, false);
+    assert.match(res.error.code, /^(UNAUTHORIZED|LOGIN_NOT_CONFIGURED)$/);
+  });
+
   test('getCoffeeStats resolves from CoffeeService.js and still demands a valid session', () => {
     const h = makeHandler();
     const res = h.handlePost(signed({ action: 'dashboardCall', fn: 'getCoffeeStats', args: ['bad-token', {}] }));

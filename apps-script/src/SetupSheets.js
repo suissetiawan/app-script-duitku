@@ -22,7 +22,7 @@ function setupDatabaseSchema() {
       headers: [
         'account_id', 'account_name', 'account_type', 'account_group',
         'institution', 'is_active', 'display_order', 'created_at', 'updated_at',
-        'aliases', 'ai_notes'
+        'aliases', 'ai_notes', 'statement_day', 'due_day', 'opening_balance'
       ],
       seeds: [
         ['acc_cash', 'Cash', 'cash', 'Cash & Equivalents', 'Cash', true, 1, new Date().toISOString(), new Date().toISOString(), 'tunai,cash,uang cash,cash di dompet', ''],

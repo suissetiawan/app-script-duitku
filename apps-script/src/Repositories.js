@@ -137,6 +137,25 @@ class BaseRepository {
 
 
   /**
+   * Appends any of `names` that are missing from row 1 (at the end, data untouched).
+   * Needed because updateRow/appendRow silently skip fields without a column, so a
+   * new field must have its column before it is written.
+   * @returns {string[]} the columns that were added
+   */
+  ensureColumns(names) {
+    const have = this.getHeaderMap();
+    const missing = names.filter(n => !have.has(n));
+    if (!missing.length) return [];
+    const sheet = this.getSheet();
+    const lastCol = sheet.getLastColumn();
+    const range = sheet.getRange(1, lastCol + 1, 1, missing.length);
+    range.setValues([missing]);
+    if (range.setFontWeight) range.setFontWeight('bold');
+    this._headerCache = null;
+    return missing;
+  }
+
+  /**
    * Reads all data rows as an array of objects mapped by header names.
    */
   getAllRows() {
