@@ -71,7 +71,7 @@ describe('DebtService Tests (Utang & Piutang)', () => {
       counterparty: 'Budi',
       description: 'Talangin makan siang',
       principal_amount: 150000,
-      due_date: '2026-12-20'
+      due_date: '2099-12-31' // far future: must never become overdue as the calendar moves on
     });
     assert.equal(rec.debt_type, 'receivable');
     assert.equal(rec.remaining_amount, 150000);
