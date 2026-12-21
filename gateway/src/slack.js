@@ -88,12 +88,105 @@ function normalizeSlackEvent(body) {
   };
 }
 
-async function sendSlackReply(botToken, channelId, threadTs, replyText) {
+const MAX_BUTTONS = 8;
+const BUTTON_LABEL_MAX = 40;
+const BUTTON_VALUE_MAX = 80;
+export const BUTTON_ACTION_PREFIX = 'numi_choice_';
+
+/**
+ * Quick-reply buttons. Clicking one sends `value` back as if the owner had typed it.
+ * Anything malformed is dropped so a bad payload can never break the plain-text reply.
+ */
+function sanitizeButtons(buttons) {
+  if (!Array.isArray(buttons)) return [];
+  const out = [];
+  for (const b of buttons) {
+    if (!b || typeof b.label !== 'string' || typeof b.value !== 'string') continue;
+    const label = b.label.trim().slice(0, BUTTON_LABEL_MAX);
+    const value = b.value.trim().slice(0, BUTTON_VALUE_MAX);
+    if (!label || !value) continue;
+    out.push({ label, value });
+    if (out.length >= MAX_BUTTONS + 1) break; // + one "Batal"
+  }
+  return out;
+}
+
+/** Block Kit for a reply with buttons. `text` stays as the notification/fallback text. */
+function buildReplyBlocks(text, buttons) {
+  const clean = sanitizeButtons(buttons);
+  if (!clean.length) return null;
+  return [
+    { type: 'section', text: { type: 'mrkdwn', text: String(text).slice(0, 2900) } },
+    {
+      type: 'actions',
+      block_id: 'numi_choices',
+      elements: clean.map((b, i) => ({
+        type: 'button',
+        action_id: `${BUTTON_ACTION_PREFIX}${i}`,
+        text: { type: 'plain_text', text: b.label, emoji: true },
+        value: b.value
+      }))
+    }
+  ];
+}
+
+const MAX_COMMAND_ROWS = 6;
+const MAX_COMMANDS_PER_ROW = 5;
+const COMMAND_VALUE_MAX = 60;
+const COMMAND_VALUE_PATTERN = /^[\p{L}\p{N} _?-]{1,60}$/u;
+export const COMMAND_ACTION_PREFIX = 'numi_cmd_';
+
+/**
+ * Rows of slash-command buttons ("/numi" menu). `value` is the command text that is run
+ * when clicked, so it is limited to plain words, digits, spaces, "_" and "-".
+ */
+function sanitizeCommandRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const row of rows) {
+    if (!Array.isArray(row)) continue;
+    const clean = [];
+    for (const b of row) {
+      if (!b || typeof b.label !== 'string' || typeof b.value !== 'string') continue;
+      const label = b.label.trim().slice(0, BUTTON_LABEL_MAX);
+      const value = b.value.trim();
+      if (!label || value.length > COMMAND_VALUE_MAX || !COMMAND_VALUE_PATTERN.test(value)) continue;
+      clean.push({ label, value });
+      if (clean.length >= MAX_COMMANDS_PER_ROW) break;
+    }
+    if (clean.length) out.push(clean);
+    if (out.length >= MAX_COMMAND_ROWS) break;
+  }
+  return out;
+}
+
+/** Block Kit for a slash-command answer: the text, then one actions block per row. */
+function buildCommandBlocks(text, rows) {
+  const clean = sanitizeCommandRows(rows);
+  if (!clean.length) return null;
+  return [
+    { type: 'section', text: { type: 'mrkdwn', text: String(text).slice(0, 2900) } },
+    ...clean.map((row, r) => ({
+      type: 'actions',
+      block_id: `numi_cmds_${r}`,
+      elements: row.map((b, i) => ({
+        type: 'button',
+        action_id: `${COMMAND_ACTION_PREFIX}${r}_${i}`,
+        text: { type: 'plain_text', text: b.label, emoji: true },
+        value: b.value
+      }))
+    }))
+  ];
+}
+
+async function sendSlackReply(botToken, channelId, threadTs, replyText, buttons = null) {
   const url = 'https://slack.com/api/chat.postMessage';
   const payload = {
     channel: channelId,
     text: replyText
   };
+  const blocks = buildReplyBlocks(replyText, buttons);
+  if (blocks) payload.blocks = blocks;
   if (threadTs) {
     payload.thread_ts = threadTs;
   }
@@ -117,5 +210,9 @@ async function sendSlackReply(botToken, channelId, threadTs, replyText) {
 export {
   verifySlackSignature,
   normalizeSlackEvent,
-  sendSlackReply
+  sendSlackReply,
+  sanitizeButtons,
+  buildReplyBlocks,
+  sanitizeCommandRows,
+  buildCommandBlocks
 };

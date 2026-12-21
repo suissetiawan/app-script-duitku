@@ -722,3 +722,299 @@ describe('Reply delivered by Apps Script', () => {
     } finally { globalThis.fetch = original; }
   });
 });
+
+
+describe('Slack quick-reply buttons', async () => {
+  const { sanitizeButtons, buildReplyBlocks } = await import('../src/slack.js');
+  const { normalizeSlackInteraction, isSlackActionResponseUrl } = await import('../src/interactions.js');
+  const signingSecret = 'btn-signing-secret';
+  const env = {
+    SLACK_SIGNING_SECRET: signingSecret, OWNER_SLACK_USER_ID: 'U0OWNER', SLACK_BOT_TOKEN: 'xoxb-test',
+    APPS_SCRIPT_WEBAPP_URL: 'https://script.example.com/exec', GATEWAY_SHARED_SECRET: 'gw-secret'
+  };
+  const RESPONSE_URL = 'https://hooks.slack.com/actions/T1/222/abc';
+  const click = (over = {}) => ({
+    type: 'block_actions',
+    user: { id: 'U0OWNER' },
+    channel: { id: 'D0DM' },
+    trigger_id: '111.222.abc',
+    response_url: RESPONSE_URL,
+    message: { ts: '1795708900.000200', text: 'Bayarnya pakai rekening apa? 👀' },
+    actions: [{ type: 'button', action_id: 'numi_choice_0', value: 'BCA Debit', text: { type: 'plain_text', text: 'BCA Debit' }, action_ts: '1795708950.000300' }],
+    ...over
+  });
+  async function interactionRequest(payload, secret = signingSecret) {
+    const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
+    const ts = Math.floor(Date.now() / 1000);
+    const hex = await computeHmacSha256(`v0:${ts}:${body}`, secret);
+    return new Request('https://gw.example.com/webhooks/slack/interactions', {
+      method: 'POST',
+      headers: { 'x-slack-signature': `v0=${hex}`, 'x-slack-request-timestamp': String(ts), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    });
+  }
+  const ctxCollect = () => { const tasks = []; return { tasks, waitUntil: (p) => tasks.push(p) }; };
+  function mockFetch() {
+    const calls = { slack: [], responseUrl: [] };
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('https://slack.com/api/chat.postMessage')) { calls.slack.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true })); }
+      if (String(url).startsWith('https://hooks.slack.com/')) { calls.responseUrl.push({ url: String(url), body: JSON.parse(init.body) }); return new Response('ok'); }
+      throw new Error('unexpected fetch ' + url);
+    };
+    return { calls, restore: () => { globalThis.fetch = original; } };
+  }
+
+  test('sanitizeButtons drops malformed entries and clamps lengths', () => {
+    assert.deepEqual(sanitizeButtons('x'), []);
+    const out = sanitizeButtons([{ label: ' BCA ', value: 'BCA' }, { label: '', value: 'x' }, { label: 'y' }, null, { label: 'L'.repeat(100), value: 'V'.repeat(200) }]);
+    assert.equal(out.length, 2);
+    assert.equal(out[1].label.length, 40);
+    assert.equal(out[1].value.length, 80);
+    assert.equal(sanitizeButtons(Array.from({ length: 30 }, (_, i) => ({ label: `a${i}`, value: `a${i}` }))).length, 9);
+  });
+
+  test('buildReplyBlocks makes a section plus one button per choice, or null without buttons', () => {
+    assert.equal(buildReplyBlocks('hi', []), null);
+    const blocks = buildReplyBlocks('Pilih', [{ label: 'BCA', value: 'BCA' }, { label: 'Batal', value: 'batal' }]);
+    assert.equal(blocks[0].text.text, 'Pilih');
+    assert.deepEqual(blocks[1].elements.map(e => e.action_id), ['numi_choice_0', 'numi_choice_1']);
+    assert.equal(blocks[1].elements[1].value, 'batal');
+  });
+
+  test('the Apps Script notification with buttons is posted with blocks and a text fallback', async () => {
+    const m = mockFetch();
+    try {
+      const { deliverNotification } = await import('../src/notify.js');
+      const res = await deliverNotification({ SLACK_BOT_TOKEN: 'xoxb-test', ENVIRONMENT: 'staging' }, {
+        channel: 'slack', target: 'D0DMCHAN1', text: 'Pakai rekening apa?', kind: 'chat_reply', buttons: [{ label: 'BCA', value: 'BCA' }]
+      });
+      assert.equal(res.ok, true);
+      assert.match(m.calls.slack[0].text, /^🧪 \[STAGING\] Pakai rekening apa\?/);
+      assert.equal(m.calls.slack[0].blocks[1].elements[0].value, 'BCA');
+    } finally { m.restore(); }
+  });
+
+  test('a Worker-posted reply carries the buttons too; one without buttons has no blocks', async () => {
+    const m = mockFetch();
+    const original = globalThis.fetch;
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => String(url).startsWith('https://script.example.com/')
+      ? new Response(JSON.stringify({ success: true, data: { reply: { text: 'Pakai rekening apa?', buttons: [{ label: 'BCA', value: 'BCA' }] } } }))
+      : inner(url, init);
+    try {
+      await gateway.processEventDirect({ event_id: 'E5', channel: 'slack', user_id: 'U0OWNER', text: 'kopi', reply_context: { channel: 'D0DM', thread_ts: null } }, env);
+      assert.equal(m.calls.slack[0].blocks[1].elements.length, 1);
+      const { sendSlackReply } = await import('../src/slack.js');
+      await sendSlackReply('xoxb', 'D0DM', null, 'halo');
+      assert.equal('blocks' in m.calls.slack[1], false);
+    } finally { globalThis.fetch = original; m.restore(); }
+  });
+
+  test('normalizeSlackInteraction turns a click into a text event in the same conversation', () => {
+    const { event, choice } = normalizeSlackInteraction(click(), new Date('2026-12-21T03:00:00Z'));
+    assert.equal(choice, 'BCA Debit');
+    assert.equal(event.text, 'BCA Debit');
+    assert.equal(event.channel, 'slack');
+    assert.equal(event.user_id, 'U0OWNER');
+    assert.equal(event.conversation_id, 'D0DM');
+    assert.equal(event.event_id, 'int_111.222.abc');
+    assert.deepEqual(event.reply_context, { channel: 'D0DM', thread_ts: null });
+  });
+
+  test('in a channel the click stays in the thread the buttons were posted in', () => {
+    const inThread = normalizeSlackInteraction(click({ channel: { id: 'C0CH' }, message: { ts: '1.2', thread_ts: '1795708840.000100', text: 'q' } }));
+    assert.equal(inThread.event.reply_context.thread_ts, '1795708840.000100');
+  });
+
+  test('unknown actions, non-button payloads and empty values are ignored', () => {
+    assert.ok(normalizeSlackInteraction({ type: 'view_submission' }).ignore);
+    assert.ok(normalizeSlackInteraction(click({ actions: [{ type: 'button', action_id: 'other', value: 'x' }] })).ignore);
+    assert.ok(normalizeSlackInteraction(click({ actions: [{ type: 'button', action_id: 'numi_choice_0', value: '  ' }] })).ignore);
+    assert.ok(normalizeSlackInteraction(click({ channel: undefined })).ignore);
+  });
+
+  test('response_url must be Slack\'s action URL', () => {
+    assert.equal(isSlackActionResponseUrl(RESPONSE_URL), true);
+    ['https://evil.example.com/actions/x', 'http://hooks.slack.com/actions/x', 'https://hooks.slack.com/commands/x', 'nope'].forEach(u => assert.equal(isSlackActionResponseUrl(u), false, u));
+  });
+
+  test('owner click: instant empty 200, buttons replaced, event dispatched as typed text', async () => {
+    const m = mockFetch();
+    try {
+      const dispatched = [];
+      const ctx = ctxCollect();
+      const gwEnv = { ...env, INBOUND_QUEUE: { send: async (e) => dispatched.push(e) } };
+      const res = await gateway.fetch(await interactionRequest(click()), gwEnv, ctx);
+      assert.equal(res.status, 200);
+      await Promise.all(ctx.tasks);
+      assert.equal(dispatched.length, 1);
+      assert.equal(dispatched[0].text, 'BCA Debit');
+      assert.equal(m.calls.responseUrl.length, 1);
+      assert.equal(m.calls.responseUrl[0].body.replace_original, true);
+      assert.match(m.calls.responseUrl[0].body.text, /Kamu pilih \*BCA Debit\*/);
+      assert.equal(m.calls.responseUrl[0].body.blocks.length, 1, 'buttons are gone');
+    } finally { m.restore(); }
+  });
+
+  test('bad signature is rejected; a non-owner click does nothing', async () => {
+    const m = mockFetch();
+    try {
+      const dispatched = [];
+      const gwEnv = { ...env, INBOUND_QUEUE: { send: async (e) => dispatched.push(e) } };
+      const bad = await gateway.fetch(await interactionRequest(click(), 'other-secret'), gwEnv, ctxCollect());
+      assert.equal(bad.status, 401);
+      const ctx = ctxCollect();
+      const stranger = await gateway.fetch(await interactionRequest(click({ user: { id: 'U0EVIL' } })), gwEnv, ctx);
+      assert.equal(stranger.status, 200);
+      await Promise.all(ctx.tasks);
+      assert.equal(dispatched.length, 0);
+      assert.equal(m.calls.responseUrl.length, 0);
+    } finally { m.restore(); }
+  });
+
+  test('without a queue the click is processed directly through Apps Script', async () => {
+    const original = globalThis.fetch;
+    const posts = [];
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('https://script.example.com/')) { posts.push(JSON.parse(init.body)); return new Response(JSON.stringify({ success: true, data: { reply: { text: 'Sip!' } } })); }
+      return new Response(JSON.stringify({ ok: true }));
+    };
+    try {
+      const ctx = ctxCollect();
+      await gateway.fetch(await interactionRequest(click()), env, ctx);
+      await Promise.all(ctx.tasks);
+      assert.equal(posts.length, 1);
+      assert.equal(posts[0].payload.action, 'processEvent');
+      assert.equal(posts[0].payload.event.text, 'BCA Debit');
+    } finally { globalThis.fetch = original; }
+  });
+
+  test('an unconfigured signing secret rejects everything', async () => {
+    const res = await gateway.fetch(await interactionRequest(click()), { ...env, SLACK_SIGNING_SECRET: '' }, ctxCollect());
+    assert.equal(res.status, 500);
+  });
+});
+
+describe('Slack /numi menu buttons', async () => {
+  const { sanitizeCommandRows, buildCommandBlocks } = await import('../src/slack.js');
+  const { commandFromInteraction } = await import('../src/interactions.js');
+  const signingSecret = 'menu-signing-secret';
+  const env = {
+    SLACK_SIGNING_SECRET: signingSecret, OWNER_SLACK_USER_ID: 'U0OWNER',
+    APPS_SCRIPT_WEBAPP_URL: 'https://script.example.com/exec', GATEWAY_SHARED_SECRET: 'gw-secret', DASHBOARD_URL: 'https://numi.pages.dev'
+  };
+  const RESPONSE_URL = 'https://hooks.slack.com/actions/T1/333/xyz';
+  const menuClick = (value = 'hari', over = {}) => ({
+    type: 'block_actions',
+    user: { id: 'U0OWNER' },
+    channel: { id: 'C0CHAN' },
+    trigger_id: '9.8.z',
+    response_url: RESPONSE_URL,
+    message: { ts: '1.2', text: 'menu' },
+    actions: [{ type: 'button', action_id: 'numi_cmd_0_0', value, text: { type: 'plain_text', text: 'Hari ini' }, action_ts: '1.3' }],
+    ...over
+  });
+  async function req(payload, secret = signingSecret) {
+    const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
+    const ts = Math.floor(Date.now() / 1000);
+    const hex = await computeHmacSha256(`v0:${ts}:${body}`, secret);
+    return new Request('https://gw.example.com/webhooks/slack/interactions', {
+      method: 'POST',
+      headers: { 'x-slack-signature': `v0=${hex}`, 'x-slack-request-timestamp': String(ts), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    });
+  }
+  const ctxCollect = () => { const tasks = []; return { tasks, waitUntil: (p) => tasks.push(p) }; };
+  function mockFetch(commands) {
+    const calls = { appsScript: [], responseUrl: [] };
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('https://hooks.slack.com/')) { calls.responseUrl.push(JSON.parse(init.body)); return new Response('ok'); }
+      if (String(url).startsWith('https://script.example.com/')) {
+        calls.appsScript.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ success: true, data: { reply: { text: '💰 *Hari ini* — Rp45.000', commands } } }));
+      }
+      throw new Error('unexpected fetch ' + url);
+    };
+    return { calls, restore: () => { globalThis.fetch = original; } };
+  }
+
+  test('sanitizeCommandRows keeps plain command words only and limits rows and widths', () => {
+    const rows = sanitizeCommandRows([
+      [{ label: 'Hari', value: 'hari' }, { label: 'Bad', value: 'hari; rm -rf' }, { label: 'Id', value: 'batal txn_abc-1' }, { label: '', value: 'x' }],
+      'nope',
+      [],
+      ...Array.from({ length: 10 }, (_, i) => [{ label: `r${i}`, value: `cmd ${i}` }])
+    ]);
+    assert.deepEqual(rows[0], [{ label: 'Hari', value: 'hari' }, { label: 'Id', value: 'batal txn_abc-1' }]);
+    assert.equal(rows.length, 6);
+    assert.equal(sanitizeCommandRows([Array.from({ length: 9 }, (_, i) => ({ label: `b${i}`, value: `v${i}` }))])[0].length, 5);
+    assert.equal(sanitizeCommandRows([[{ label: 'x', value: 'v'.repeat(61) }]]).length, 0);
+  });
+
+  test('buildCommandBlocks makes one actions block per row with unique ids', () => {
+    assert.equal(buildCommandBlocks('t', []), null);
+    const blocks = buildCommandBlocks('Menu', [[{ label: 'A', value: 'a' }, { label: 'B', value: 'b' }], [{ label: 'C', value: 'c' }]]);
+    assert.equal(blocks.length, 3);
+    assert.deepEqual(blocks.slice(1).map(b => b.block_id), ['numi_cmds_0', 'numi_cmds_1']);
+    assert.deepEqual(blocks[1].elements.map(e => e.action_id), ['numi_cmd_0_0', 'numi_cmd_0_1']);
+  });
+
+  test('typing /numi shows the menu buttons returned by Apps Script', async () => {
+    const m = mockFetch([[{ label: '💰 Hari ini', value: 'hari' }]]);
+    try {
+      const { runSlashCommand } = await import('../src/slashCommands.js');
+      await runSlashCommand(env, { text: '', name: '/numi', response_url: 'https://hooks.slack.com/commands/T/1/a', trigger_id: '1' });
+      assert.equal(m.calls.responseUrl[0].replace_original, true);
+      assert.equal(m.calls.responseUrl[0].blocks[1].elements[0].value, 'hari');
+    } finally { m.restore(); }
+  });
+
+  test('commandFromInteraction accepts menu buttons only, with safe values', () => {
+    assert.equal(commandFromInteraction(menuClick('hari')).text, 'hari');
+    assert.equal(commandFromInteraction(menuClick('batal txn_1_abc')).text, 'batal txn_1_abc');
+    assert.equal(commandFromInteraction(menuClick('hari; drop')), null);
+    assert.equal(commandFromInteraction(menuClick('')), null);
+    assert.equal(commandFromInteraction(menuClick('x'.repeat(61))), null);
+    assert.equal(commandFromInteraction(menuClick('hari', { actions: [{ type: 'button', action_id: 'numi_choice_0', value: 'hari' }] })), null);
+  });
+
+  test('owner clicks a menu button: menu replaced by ⏳, command runs, answer + "← Menu" replace it', async () => {
+    const m = mockFetch([[{ label: '← Menu', value: 'help' }]]);
+    try {
+      const ctx = ctxCollect();
+      const res = await gateway.fetch(await req(menuClick('bulan lalu')), { ...env, ENVIRONMENT: 'staging' }, ctx);
+      assert.equal(res.status, 200);
+      await Promise.all(ctx.tasks);
+      assert.match(m.calls.responseUrl[0].text, /Sebentar, Numi cek dulu/);
+      assert.equal(m.calls.appsScript.length, 1);
+      const cmd = m.calls.appsScript[0].payload;
+      assert.equal(cmd.action, 'slashCommand');
+      assert.equal(cmd.command.text, 'bulan lalu');
+      assert.equal(cmd.command.name, '/numi-staging');
+      assert.equal(cmd.command.dashboard_url, 'https://numi.pages.dev');
+      const last = m.calls.responseUrl[1];
+      assert.match(last.text, /Hari ini/);
+      assert.equal(last.blocks[1].elements[0].value, 'help');
+    } finally { m.restore(); }
+  });
+
+  test('production uses /numi; a menu click from a stranger or with a foreign response_url does nothing', async () => {
+    const m = mockFetch(null);
+    try {
+      let ctx = ctxCollect();
+      await gateway.fetch(await req(menuClick('hari')), env, ctx);
+      await Promise.all(ctx.tasks);
+      assert.equal(m.calls.appsScript[0].payload.command.name, '/numi');
+
+      const before = m.calls.appsScript.length;
+      ctx = ctxCollect();
+      await gateway.fetch(await req(menuClick('hari', { user: { id: 'U0EVIL' } })), env, ctx);
+      await gateway.fetch(await req(menuClick('hari', { response_url: 'https://evil.example.com/actions/x' })), env, ctx);
+      await Promise.all(ctx.tasks);
+      assert.equal(m.calls.appsScript.length, before);
+      assert.equal((await gateway.fetch(await req(menuClick('hari'), 'wrong-secret'), env, ctxCollect())).status, 401);
+    } finally { m.restore(); }
+  });
+});

@@ -33,7 +33,7 @@ export async function deliverNotification(env, notification) {
     // Chat replies go into the thread of the user's message; reports/alerts have no thread.
     const threadTs = n.thread_ts && SLACK_TS.test(String(n.thread_ts)) ? String(n.thread_ts) : null
     try {
-      await sendSlackReply(token, n.target, threadTs, labelForEnv(env, text))
+      await sendSlackReply(token, n.target, threadTs, labelForEnv(env, text), n.buttons)
       return { ok: true }
     } catch (err) {
       // e.g. "Slack postMessage failed: not_in_channel"

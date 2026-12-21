@@ -11,7 +11,7 @@
 
 import { signEnvelope } from './signer.js';
 import { labelForEnv } from './notify.js';
-import { verifySlackSignature } from './slack.js';
+import { verifySlackSignature, buildCommandBlocks } from './slack.js';
 
 const COMMAND_TIMEOUT_MS = 25000;
 const MAX_TEXT = 200;
@@ -30,13 +30,16 @@ export function isSlackResponseUrl(value) {
   }
 }
 
-async function postToResponseUrl(responseUrl, text) {
+async function postToResponseUrl(responseUrl, text, commands = null) {
   const body = text.length > SLACK_TEXT_LIMIT ? `${text.slice(0, SLACK_TEXT_LIMIT)}\n…` : text;
+  const payload = { response_type: 'ephemeral', replace_original: true, text: body };
+  const blocks = buildCommandBlocks(body, commands);
+  if (blocks) payload.blocks = blocks;
   try {
     const res = await fetch(responseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ response_type: 'ephemeral', replace_original: true, text: body })
+      body: JSON.stringify(payload)
     });
     if (!res.ok) console.error(`[slash] response_url HTTP ${res.status}`);
   } catch (err) {
@@ -80,7 +83,7 @@ export async function runSlashCommand(env, command) {
     let result = null;
     try { result = JSON.parse(raw); } catch (e) { result = null; }
     if (result && result.success && result.data && result.data.reply) {
-      await postToResponseUrl(command.response_url, label(result.data.reply.text));
+      await postToResponseUrl(command.response_url, label(result.data.reply.text), result.data.reply.commands);
     } else {
       const msg = (result && result.error && result.error.message) || `Apps Script HTTP ${res.status}`;
       console.error('[slash] Apps Script error:', result && result.error ? result.error.code : res.status);

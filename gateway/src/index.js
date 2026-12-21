@@ -7,6 +7,7 @@ import { signEnvelope, verifyEnvelope } from './signer.js';
 import { deliverNotification, isStaging, labelForEnv } from './notify.js';
 import { verifySlackSignature, normalizeSlackEvent, sendSlackReply } from './slack.js';
 import { handleSlackCommand } from './slashCommands.js';
+import { handleSlackInteraction } from './interactions.js';
 import { verifyTelegramSecret, normalizeTelegramUpdate, sendTelegramReply } from './telegram.js';
 
 // Apps Script must answer before the Worker's waitUntil budget (~30s) runs out,
@@ -17,13 +18,13 @@ const GAS_TIMEOUT_MS = 25000;
  * Posts a Slack message without letting a Slack API failure crash the caller.
  * Slack errors (missing_scope, not_in_channel, invalid_auth) are logged so they show up in `wrangler tail`.
  */
-async function safeSlackReply(token, replyCtx, text) {
+async function safeSlackReply(token, replyCtx, text, buttons = null) {
   if (!token) {
     console.error('[Slack] SLACK_BOT_TOKEN is not configured; cannot reply.');
     return false;
   }
   try {
-    await sendSlackReply(token, replyCtx.channel, replyCtx.thread_ts, text);
+    await sendSlackReply(token, replyCtx.channel, replyCtx.thread_ts, text, buttons);
     console.log('[Slack] Reply posted.');
     return true;
   } catch (err) {
@@ -188,6 +189,14 @@ const gateway = {
       return handleSlackCommand(request, env, ctx);
     }
 
+    // Slack buttons (Interactivity): a click is handled like the owner typing the button's value
+    if (url.pathname === '/webhooks/slack/interactions' && request.method === 'POST') {
+      return handleSlackInteraction(request, env, ctx, async (event) => {
+        if (env.INBOUND_QUEUE) await env.INBOUND_QUEUE.send(event);
+        else ctx.waitUntil(processEventDirect(event, env));
+      });
+    }
+
     // Apps Script → Worker: daily report / test notifications
     if (url.pathname === '/internal/notify' && request.method === 'POST') {
       return handleInternalNotify(request, env);
@@ -324,7 +333,7 @@ async function processEventDirect(normalizedEvent, env) {
     if (gasResult && gasResult.success && gasResult.data && gasResult.data.reply) {
       const replyText = label(gasResult.data.reply.text);
       if (isSlack) {
-        await safeSlackReply(slackBotToken, replyCtx, replyText);
+        await safeSlackReply(slackBotToken, replyCtx, replyText, gasResult.data.reply.buttons);
       } else if (normalizedEvent.channel === 'telegram' && telegramBotToken) {
         await sendTelegramReply(telegramBotToken, replyCtx.chat_id, replyText, replyCtx.message_id);
       }
