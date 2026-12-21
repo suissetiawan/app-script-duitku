@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RupiahText } from '@/components/RupiahText'
@@ -76,22 +77,62 @@ interface Props {
   onFilterChange: (f: TypeFilter) => void
   search: string
   onSearchChange: (q: string) => void
-  activeChips?: { label: string; onClear: () => void }[]
+  /** Options for the category and account filters (shown when there is more than one). */
+  categories?: FilterOption[]
+  accounts?: FilterOption[]
+  categoryId?: string | null
+  accountId?: string | null
+  onCategoryChange?: (opt: FilterOption | null) => void
+  onAccountChange?: (opt: FilterOption | null) => void
   onAdd?: () => void
   onEdit?: (t: Transaction) => void
   onReverse: (t: Transaction, reason: string) => Promise<void>
 }
 
+export interface FilterOption { id: string; name: string }
+
+const ALL = '__all__'
+
+/** Compact dropdown: the trigger reads "Kategori" until something is picked; "Semua …" clears it. */
+function FilterSelect({ label, placeholder, allLabel, options, value, onChange }: {
+  label: string
+  placeholder: string
+  allLabel: string
+  options: FilterOption[]
+  value?: string | null
+  onChange: (opt: FilterOption | null) => void
+}) {
+  const items = [{ value: ALL, label: allLabel }, ...options.map(o => ({ value: o.id, label: o.name }))]
+  const active = !!value && options.some(o => o.id === value)
+  return (
+    <Select
+      items={items}
+      value={active ? value : ALL}
+      onValueChange={v => onChange(v === ALL ? null : options.find(o => o.id === v) ?? null)}
+    >
+      <SelectTrigger aria-label={label} className={cn('w-full min-w-0 sm:w-40', active && 'border-primary/40 bg-primary/10 text-primary')}>
+        <SelectValue>{(v: string) => (v === ALL ? placeholder : items.find(i => i.value === v)?.label ?? placeholder)}</SelectValue>
+      </SelectTrigger>
+      <SelectContent className="max-h-64">
+        {items.map(i => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  )
+}
+
 export function TransactionsCard({
-  items, loading, periodKey, filter, onFilterChange, search, onSearchChange, activeChips, onAdd, onEdit, onReverse
+  items, loading, periodKey, filter, onFilterChange, search, onSearchChange,
+  categories = [], accounts = [], categoryId, accountId, onCategoryChange, onAccountChange,
+  onAdd, onEdit, onReverse
 }: Props) {
   const [target, setTarget] = useState<Transaction | null>(null)
   const [page, setPage] = useState(1)
-  const chipsKey = activeChips?.map(c => c.label).join('|') ?? ''
+  const showCategory = !!onCategoryChange
+  const showAccount = !!onAccountChange
 
   useEffect(() => {
     setPage(1)
-  }, [periodKey, filter, search, chipsKey])
+  }, [periodKey, filter, search, categoryId, accountId])
 
   const paged = paginate(items ?? [], page, PAGE_SIZE)
 
@@ -109,7 +150,8 @@ export function TransactionsCard({
             )}
           </div>
         </div>
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1 sm:max-w-64">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -130,6 +172,17 @@ export function TransactionsCard({
               </button>
             )}
           </div>
+          {(showCategory || showAccount) && (
+            <div className="grid grid-cols-2 gap-2.5 sm:flex">
+              {showCategory && (
+                <FilterSelect label="Filter kategori" placeholder="Kategori" allLabel="Semua kategori" options={categories} value={categoryId} onChange={onCategoryChange!} />
+              )}
+              {showAccount && (
+                <FilterSelect label="Filter rekening" placeholder="Rekening" allLabel="Semua rekening" options={accounts} value={accountId} onChange={onAccountChange!} />
+              )}
+            </div>
+          )}
+          </div>
           <Tabs value={filter} onValueChange={v => onFilterChange(v as TypeFilter)}>
             <TabsList className="w-full sm:w-fit">
               <TabsTrigger value="all">Semua</TabsTrigger>
@@ -139,21 +192,6 @@ export function TransactionsCard({
             </TabsList>
           </Tabs>
         </div>
-        {activeChips && activeChips.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {activeChips.map(chip => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={chip.onClear}
-                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
-              >
-                <span>{chip.label}</span>
-                <X className="size-3" />
-              </button>
-            ))}
-          </div>
-        )}
       </CardHeader>
       <CardContent className="px-0">
         {loading ? (
@@ -164,6 +202,16 @@ export function TransactionsCard({
           <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
             <NumiMascot mood="thinking" size={56} />
             Tidak ada transaksi.
+            {(categoryId || accountId) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => { onCategoryChange?.(null); onAccountChange?.(null) }}
+              >
+                Hapus filter
+              </Button>
+            )}
           </div>
         ) : (
           <>

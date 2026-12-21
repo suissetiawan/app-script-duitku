@@ -1,5 +1,5 @@
 import type {
-  Account, AppInfo, Budget, Category, DashboardSummary,
+  Account, AppInfo, Budget, Category, CoffeePurchase, CoffeeStats, DashboardSummary,
   DebtInput, DebtPayment, DebtPaymentInput, DebtRecord, DebtsView,
   MonthlyReview, NotificationSettings, Overview, PeriodConfig, Report,
   Settings, Transaction, TransactionInput
@@ -33,6 +33,7 @@ let notifications: NotificationSettings = {
   monthly_enabled: true, monthly_day: 1, monthly_time: '08:00', monthly_ai: true
 }
 let periodConfig: PeriodConfig = { mode: 'monthly', payday_day: 25 }
+let coffeeDailyBudget = 30000
 const budgets: Budget[] = [{ budget_id: 'b1', month: '2026-11', category_id: 'cat_food', planned_amount: 1500000 }]
 let debts: DebtRecord[] = [
   {
@@ -277,6 +278,60 @@ export const mockApi = {
     const t = txns.find(x => x.transaction_id === id)
     if (t) t.status = 'reversed'
     return delay({ ok: true })
+  },
+  saveCoffeeSettings: (_t: string, input: { daily_budget: number }) => {
+    coffeeDailyBudget = input.daily_budget
+    return delay({ daily_budget: coffeeDailyBudget })
+  },
+  getCoffeeStats: (_t: string, f: { month?: string } = {}): Promise<CoffeeStats> => {
+    const today = '2026-11-28'
+    const month = f.month || periodForDate(today, periodConfig)
+    const range = periodRange(month, periodConfig)
+    const isCurrent = month === periodForDate(today, periodConfig)
+    const to = isCurrent ? today : range.to
+    const isCoffee = (t: Transaction) => t.status === 'confirmed' && t.type === 'expense' && /\b(kopi|coffee|latte|americano)\b/i.test(`${t.description} ${t.merchant_name ?? ''}`)
+    const mine = txns.filter(t => t.date >= range.from && t.date <= to && isCoffee(t))
+    const brief = (t: Transaction): CoffeePurchase => ({
+      transaction_id: t.transaction_id, date: t.date, amount: t.amount, description: t.description ?? '',
+      merchant_name: t.merchant_name ?? '', category_name: t.category_name ?? ''
+    })
+    const total = mine.reduce((s, t) => s + t.amount, 0)
+    const dayTotals: Record<string, number> = {}
+    const dayCounts: Record<string, number> = {}
+    mine.forEach(t => {
+      dayTotals[t.date] = (dayTotals[t.date] || 0) + t.amount
+      dayCounts[t.date] = (dayCounts[t.date] || 0) + 1
+    })
+    const daysCounted = Math.max(1, Math.round((Date.parse(to) - Date.parse(range.from)) / 86400000) + 1)
+    const places: Record<string, { name: string; count: number; amount: number }> = {}
+    mine.forEach(t => {
+      const name = (t.merchant_name ?? '').trim()
+      if (!name) return
+      const p = places[name.toLowerCase()] ??= { name, count: 0, amount: 0 }
+      p.count += 1
+      p.amount += t.amount
+    })
+    const sorted = [...mine].sort((a, b) => (a.date < b.date ? 1 : -1))
+    const biggest = mine.reduce<Transaction | null>((best, t) => (!best || t.amount > best.amount ? t : best), null)
+    return delay({
+      month, month_label: month, period_mode: periodConfig.mode, payday_day: periodConfig.payday_day,
+      period_from: range.from, period_to: range.to, counted_to: to, is_month_to_date: isCurrent,
+      days_counted: daysCounted, days_in_month: range.days,
+      total, count: mine.length, average: mine.length ? Math.round(total / mine.length) : 0,
+      coffee_days: Object.keys(dayTotals).length, daily_average: Math.round(total / daysCounted), share_pct: 4,
+      daily_budget: coffeeDailyBudget,
+      today: isCurrent ? { date: today, total: dayTotals[today] || 0, count: dayCounts[today] || 0 } : null,
+      over_budget_days: coffeeDailyBudget > 0 ? Object.values(dayTotals).filter(a => a > coffeeDailyBudget).length : 0,
+      previous: { month: '2026-10', total: 150000, count: 8, change_pct: total > 0 ? Math.round(((total - 150000) / 150000) * 100) : null },
+      biggest: biggest ? brief(biggest) : null,
+      favorite: mine.length > 1 ? { kind: 'menu' as const, name: 'Kopi susu', count: 2 } : null,
+      places: Object.values(places).sort((a, b) => b.count - a.count).slice(0, 5),
+      daily: Array.from({ length: daysCounted }, (_, i) => {
+        const date = shiftDateYmd(range.from, i)
+        return { date, amount: dayTotals[date] || 0, count: dayCounts[date] || 0 }
+      }),
+      recent: sorted.slice(0, 5).map(brief)
+    }, 400)
   },
   listDebts: (): Promise<DebtsView> => {
     const open = debts.filter(d => d.status === 'open' || d.status === 'partial')

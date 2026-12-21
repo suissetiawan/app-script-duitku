@@ -144,6 +144,50 @@ export interface DailyTrendPoint {
   amount: number
 }
 
+export interface CoffeePlace { name: string; count: number; amount: number }
+
+export interface CoffeePurchase {
+  transaction_id: string
+  date: string
+  amount: number
+  description: string
+  merchant_name: string
+  category_name: string
+}
+
+/** Coffee spending for one period (a read-only view of expense transactions). */
+export interface CoffeeStats {
+  month: string
+  month_label: string
+  period_mode: PeriodMode
+  payday_day: number
+  period_from: string
+  period_to: string
+  counted_to: string
+  is_month_to_date: boolean
+  days_counted: number
+  days_in_month: number
+  total: number
+  count: number
+  average: number
+  coffee_days: number
+  daily_average: number
+  share_pct: number
+  /** Owner-set daily coffee budget in rupiah; 0 = no budget. */
+  daily_budget: number
+  /** Coffee bought today; null when the period is not the running one. */
+  today: { date: string; total: number; count: number } | null
+  /** Days in the counted window above daily_budget (0 without a budget). */
+  over_budget_days: number
+  previous: { month: string; total: number; count: number; change_pct: number | null }
+  biggest: CoffeePurchase | null
+  /** Most repeated menu, else most visited place (2+ times); null when nothing repeats. */
+  favorite?: { kind: 'menu' | 'place'; name: string; count: number } | null
+  places: CoffeePlace[]
+  daily: (DailyTrendPoint & { count: number })[]
+  recent: CoffeePurchase[]
+}
+
 export interface OverviewAccount {
   account_id: string
   account_name: string

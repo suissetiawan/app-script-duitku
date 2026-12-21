@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
 import { BottomNav } from '@/components/BottomNav'
 import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
+import { CoffeeCornerCard } from '@/components/CoffeeCornerCard'
 import { DailyTrendCard } from '@/components/DailyTrendCard'
+import { HomeCarousel } from '@/components/HomeCarousel'
 import { DebtDialog } from '@/components/DebtDialog'
 import { DebtsPage } from '@/components/DebtsPage'
 import { KpiCards } from '@/components/KpiCards'
@@ -117,12 +120,21 @@ export default function App() {
     })
   }, [overview, filter, catFilter, accFilter, search])
 
-  const activeChips = useMemo(() => {
-    const chips: { label: string; onClear: () => void }[] = []
-    if (catFilter) chips.push({ label: `Kategori: ${catFilter.name}`, onClear: () => setCatFilter(null) })
-    if (accFilter) chips.push({ label: `Rekening: ${accFilter.name}`, onClear: () => setAccFilter(null) })
-    return chips
-  }, [catFilter, accFilter])
+  // Filter options: only categories/accounts that appear in this period's transactions.
+  const filterOptions = useMemo(() => {
+    const cats = new Map<string, string>()
+    const accs = new Map<string, string>()
+    for (const t of overview?.transactions.items ?? []) {
+      if (t.category_id && t.category_name) cats.set(t.category_id, t.category_name)
+      if (t.account_id && t.account_name) accs.set(t.account_id, t.account_name)
+      if (t.to_account_id && t.to_account_name) accs.set(t.to_account_id, t.to_account_name)
+    }
+    // A filter picked from a card stays visible even if no listed transaction carries it.
+    if (catFilter && !cats.has(catFilter.id)) cats.set(catFilter.id, catFilter.name)
+    if (accFilter && !accs.has(accFilter.id)) accs.set(accFilter.id, accFilter.name)
+    const sorted = (m: Map<string, string>) => [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+    return { categories: sorted(cats), accounts: sorted(accs) }
+  }, [overview, catFilter, accFilter])
 
   async function saveTransaction(input: TransactionInput) {
     if (!token) return
@@ -138,6 +150,8 @@ export default function App() {
     }
     await loadOverview(true)
   }
+
+  const showPace = loading || !!overview?.period_progress
 
   async function saveDebt(input: DebtInput) {
     if (!token) return
@@ -223,34 +237,60 @@ export default function App() {
                 />
               )}
             />
-            <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+            {showPace ? (
+              <Card className="grid grid-cols-2 divide-x [--card-spacing:--spacing(3.5)] sm:[--card-spacing:--spacing(4)]">
+                <div className="min-w-0 md:pr-6">
+                  <TodayCard data={today} loading={loading} bare />
+                </div>
+                <div className="min-w-0 md:pl-6">
+                  <PaceCard
+                    period={overview?.period}
+                    progress={overview?.period_progress}
+                    budgets={summary?.budget_progress}
+                    totalExpense={summary?.summary.total_expense ?? 0}
+                    loading={loading && !overview}
+                    bare
+                  />
+                </div>
+              </Card>
+            ) : (
               <TodayCard data={today} loading={loading} />
-              <PaceCard
-                period={overview?.period}
-                progress={overview?.period_progress}
-                budgets={summary?.budget_progress}
-                totalExpense={summary?.summary.total_expense ?? 0}
-                loading={loading && !overview}
-              />
-            </div>
+            )}
             <KpiCards summary={summary?.summary} loading={loading && !summary} />
-            <DailyTrendCard data={overview?.daily_trend} loading={loading && !overview} />
-            <div className="grid gap-4 sm:gap-6 md:grid-cols-2 xl:grid-cols-3">
-              <CategoryCard
-                data={summary?.expense_by_category}
-                total={summary?.summary.total_expense ?? 0}
-                loading={loading && !summary}
-                selectedId={catFilter?.id}
-                onSelect={(id, name) => setCatFilter(curr => (curr?.id === id ? null : { id, name }))}
+            <HomeCarousel label="Sorotan">
+              <CoffeeCornerCard
+                token={token}
+                month={overview?.month ?? null}
+                refreshKey={overview?.generated_at}
+                periodConfig={periodConfig}
+                onError={handleError}
               />
               <AccountCard
                 data={summary?.expense_by_account}
                 loading={loading && !summary}
                 selectedId={accFilter?.id}
-                onSelect={(id, name) => setAccFilter(curr => (curr?.id === id ? null : { id, name }))}
+                onSelect={(id, name) => {
+                  const next = accFilter?.id === id ? null : { id, name }
+                  setAccFilter(next)
+                  // Picked from the "Lihat semua" dialog: bring the filtered list into view.
+                  if (next) setTimeout(() => document.getElementById('transactions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+                }}
+              />
+              <CategoryCard
+                data={summary?.expense_by_category}
+                total={summary?.summary.total_expense ?? 0}
+                loading={loading && !summary}
+                selectedId={catFilter?.id}
+                onSelect={(id, name) => {
+                  const next = catFilter?.id === id ? null : { id, name }
+                  setCatFilter(next)
+                  if (next) setTimeout(() => document.getElementById('transactions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+                }}
               />
               <BudgetCard data={summary?.budget_progress} loading={loading && !summary} />
-            </div>
+            </HomeCarousel>
+            <DailyTrendCard data={overview?.daily_trend} loading={loading && !overview} />
+            <div id="transactions" className="scroll-mt-20">
             <TransactionsCard
               items={items}
               loading={loading && !items}
@@ -259,11 +299,17 @@ export default function App() {
               onFilterChange={setFilter}
               search={search}
               onSearchChange={setSearch}
-              activeChips={activeChips}
+              categories={filterOptions.categories}
+              accounts={filterOptions.accounts}
+              categoryId={catFilter?.id}
+              accountId={accFilter?.id}
+              onCategoryChange={setCatFilter}
+              onAccountChange={setAccFilter}
               onAdd={overview?.accounts?.length ? () => setTxnDialog({ open: true, editing: null }) : undefined}
               onEdit={overview?.accounts?.length ? (t => setTxnDialog({ open: true, editing: t })) : undefined}
               onReverse={reverse}
             />
+            </div>
           </>
         )}
         </main>
@@ -315,7 +361,6 @@ function HomeGreeting({ action }: { action?: ReactNode }) {
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
-      <p className="text-[13px] text-muted-foreground sm:hidden">{greeting.message}</p>
     </div>
   )
 }

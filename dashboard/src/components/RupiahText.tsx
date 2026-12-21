@@ -1,5 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { formatCompactRupiah, formatRupiah } from '@/lib/format'
+import { COMPACT_FROM, formatCompactRupiah, formatRupiah } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -10,10 +10,10 @@ interface Props {
 }
 
 /**
- * Displays a compact rupiah string (`Rp253,2 jt`) when `abs(amount) >= compactFrom`.
+ * Displays a compact rupiah string (`Rp216 rb`, `Rp253,2 jt`) when `abs(amount) >= compactFrom`.
  * Hovering or tapping reveals the exact amount (`Rp253.203.000`) with no underline clutter.
  */
-export function RupiahText({ amount, prefix = '', compactFrom = 1_000_000, className }: Props) {
+export function RupiahText({ amount, prefix = '', compactFrom = COMPACT_FROM, className }: Props) {
   const full = `${prefix}${formatRupiah(amount)}`
   const compact = `${prefix}${formatCompactRupiah(amount, compactFrom)}`
 

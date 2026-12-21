@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  digitsOnly, formatCompactRupiah, formatFriendlyGreeting, formatHeaderStatus, formatRupiah,
+  cappedPercent, digitsOnly, formatCompactRupiah, formatFriendlyGreeting, formatHeaderStatus, formatRupiah,
   greetingForHour, groupDigits, halfHourTimes, isCustomPayday, monthLabel, percent, periodForDate,
   periodRange, shiftMonth, shortDate, shortRange, toMonthKey
 } from './format'
@@ -27,8 +27,19 @@ describe('formatRupiah', () => {
 describe('formatCompactRupiah', () => {
   test('leaves values below compactFrom exact', () => {
     expect(formatCompactRupiah(0)).toBe('Rp0')
-    expect(formatCompactRupiah(500_000)).toBe('Rp500.000')
-    expect(formatCompactRupiah(-999_999)).toBe('−Rp999.999')
+    expect(formatCompactRupiah(66_000)).toBe('Rp66.000')
+    expect(formatCompactRupiah(99_999)).toBe('Rp99.999')
+    expect(formatCompactRupiah(-50_000)).toBe('−Rp50.000')
+    expect(formatCompactRupiah(500_000, 1_000_000)).toBe('Rp500.000')
+  })
+  test('compacts ratusan ribu as rb from Rp100.000', () => {
+    expect(formatCompactRupiah(100_000)).toBe('Rp100 rb')
+    expect(formatCompactRupiah(216_000)).toBe('Rp216 rb')
+    expect(formatCompactRupiah(215_250)).toBe('Rp215 rb')
+    expect(formatCompactRupiah(472_333)).toBe('Rp472 rb')
+    expect(formatCompactRupiah(472_500)).toBe('Rp473 rb')
+    expect(formatCompactRupiah(-120_000)).toBe('−Rp120 rb')
+    expect(formatCompactRupiah(999_999)).toBe('Rp1 jt')
   })
   test('compacts jt, M, T, and rb with Indonesian units', () => {
     expect(formatCompactRupiah(5_000_000)).toBe('Rp5 jt')
@@ -136,5 +147,14 @@ describe('header status & greeting helpers (Asia/Jakarta)', () => {
     expect(status.time).toBe('21:08 WIB')
     expect(status.date).toMatch(/5/)
     expect(greeting.title).toContain('Selamat malam')
+  })
+})
+
+describe('cappedPercent', () => {
+  test('shows normal and over-budget shares, capping absurd ones', () => {
+    expect(cappedPercent(0)).toBe('0%')
+    expect(cappedPercent(120)).toBe('120%')
+    expect(cappedPercent(999)).toBe('999%')
+    expect(cappedPercent(21600)).toBe('999%+')
   })
 })

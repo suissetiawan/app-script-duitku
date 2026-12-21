@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Numi brand marks (docs/BRAND.md). Flat 2D geometric, no gradients or 3D.
- * Use the mascot sparingly: login, empty or error states — never in every card.
+ * Use the mascot sparingly: login, empty or error states, and the Coffee Corner card — never in every card.
  */
 
 const SLATE = '#263746'
@@ -12,6 +12,9 @@ const MONEY = '#A8CFA7'
 const MONEY_LINE = '#7DB38A'
 const PEACH = '#F2C6A6'
 const PEACH_ACCENT = '#EDA47C'
+const MUG = '#FFF8F0'
+const COFFEE = '#6F4A35'
+const STEAM = '#B8957A'
 
 /** Lowercase wordmark "numi." with the peach dot. */
 export function NumiLogo({ className }: { className?: string }) {
@@ -22,7 +25,7 @@ export function NumiLogo({ className }: { className?: string }) {
   )
 }
 
-export type MascotMood = 'happy' | 'thinking' | 'sad'
+export type MascotMood = 'happy' | 'thinking' | 'sad' | 'coffee'
 
 /** Wallet mascot. Decorative unless `title` is given. */
 export function NumiMascot({ mood = 'happy', size = 96, title, animated = true, className }: {
@@ -51,7 +54,12 @@ export function NumiMascot({ mood = 'happy', size = 96, title, animated = true, 
         <ellipse cx="38" cy="74" rx="6.5" ry="3.5" fill={PEACH} />
         <ellipse cx="82" cy="74" rx="6.5" ry="3.5" fill={PEACH} />
         {/* eyes */}
-        {mood === 'sad' ? (
+        {mood === 'coffee' ? (
+          <>
+            <path d="M42 66 Q48 58 54 66" stroke={SLATE} strokeWidth="3.5" fill="none" strokeLinecap="round" />
+            <path d="M66 66 Q72 58 78 66" stroke={SLATE} strokeWidth="3.5" fill="none" strokeLinecap="round" />
+          </>
+        ) : mood === 'sad' ? (
           <>
             <path d="M42 64 Q48 60 54 64" stroke={SLATE} strokeWidth="3.5" fill="none" strokeLinecap="round" />
             <path d="M66 64 Q72 60 78 64" stroke={SLATE} strokeWidth="3.5" fill="none" strokeLinecap="round" />
@@ -71,6 +79,7 @@ export function NumiMascot({ mood = 'happy', size = 96, title, animated = true, 
             <ellipse cx="60" cy="78.5" rx="3" ry="1.8" fill="#E9967A" />
           </>
         )}
+        {mood === 'coffee' && <path d="M53 75 Q60 82 67 75" stroke={SLATE} strokeWidth="3.5" fill="none" strokeLinecap="round" />}
         {mood === 'thinking' && <path d="M55 77 Q60 75 65 77" stroke={SLATE} strokeWidth="3" fill="none" strokeLinecap="round" />}
         {mood === 'sad' && <path d="M53 80 Q60 73 67 80" stroke={SLATE} strokeWidth="3" fill="none" strokeLinecap="round" />}
         {/* accents */}
@@ -78,6 +87,19 @@ export function NumiMascot({ mood = 'happy', size = 96, title, animated = true, 
           <g stroke={PEACH_ACCENT} strokeWidth="4" strokeLinecap="round" className={cn(animated && 'animate-numi-sparkle')}>
             <path d="M100 18 L106 10" />
             <path d="M106 26 L115 23" />
+          </g>
+        )}
+        {mood === 'coffee' && (
+          <g className={cn(animated && 'animate-numi-sip')}>
+            {/* mug in the right hand, with steam; it lifts toward the mouth now and then */}
+            <path d="M115 66 q7 0 7 7 q0 7 -7 7" stroke={SLATE} strokeWidth="3.5" fill="none" strokeLinecap="round" />
+            <rect x="92" y="60" width="24" height="26" rx="6" fill={MUG} stroke={SLATE} strokeWidth="4" />
+            <rect x="96" y="64" width="16" height="5" rx="2.5" fill={COFFEE} />
+            <circle cx="104" cy="77" r="3" fill={STEAM} />
+            <g stroke={STEAM} strokeWidth="3" fill="none" strokeLinecap="round" className={cn(animated && 'animate-numi-steam')}>
+              <path d="M98 53 q-3 -4 0 -8 q3 -4 0 -8" />
+              <path d="M108 53 q-3 -4 0 -8 q3 -4 0 -8" />
+            </g>
           </g>
         )}
         {mood === 'thinking' && (

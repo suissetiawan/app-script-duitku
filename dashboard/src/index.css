@@ -16,6 +16,10 @@
     --color-brand-peach: var(--brand-peach);
     --color-brand-cream: var(--brand-cream);
     --color-brand-slate: var(--brand-slate);
+    --color-coffee-cream: var(--coffee-cream);
+    --color-coffee-foam: var(--coffee-foam);
+    --color-coffee-latte: var(--coffee-latte);
+    --color-coffee-mocha: var(--coffee-mocha);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -63,6 +67,11 @@
     --brand-peach: #F2C6A6;  /* Peach */
     --brand-cream: #F1F4F5;  /* Cream */
     --brand-slate: #263746;  /* Slate */
+    /* Coffee Corner only (DESIGN_RULES §2.12): warm latte tones for the one playful card. */
+    --coffee-cream: #FBF1E6; /* card surface */
+    --coffee-foam: #F0DFCD;  /* chip, progress track, dividers */
+    --coffee-latte: #B8957A; /* progress fill, icons */
+    --coffee-mocha: #7A5540; /* chip text, accents */
 
     --background: #F1F4F5;           /* Cream dominates */
     --foreground: #263746;           /* Slate text */
@@ -102,6 +111,10 @@
 }
 
 .dark {
+    --coffee-cream: #3A2E27;
+    --coffee-foam: #4D3D33;
+    --coffee-latte: #C9A385;
+    --coffee-mocha: #E8CDB4;
     --background: #1B2833;           /* deeper Slate */
     --foreground: #F1F4F5;
     --card: #263746;                 /* Slate */
@@ -191,6 +204,16 @@
   50% { opacity: 0.45; transform: scale(0.9); }
 }
 
+@keyframes numi-steam {
+  0%, 100% { opacity: 0.9; transform: translateY(0); }
+  50% { opacity: 0.35; transform: translateY(-3px); }
+}
+
+@keyframes numi-sip {
+  0%, 55%, 100% { transform: translate(0, 0) rotate(0deg); }
+  68%, 82% { transform: translate(-12px, -9px) rotate(-14deg); }
+}
+
 @keyframes numi-shake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-7px); }
@@ -210,6 +233,8 @@
 .animate-numi-blink { animation: numi-blink 5.4s ease-in-out infinite; transform-origin: 60px 63px; }
 .animate-numi-money { animation: numi-money 3.2s ease-in-out infinite; transform-origin: 60px 30px; }
 .animate-numi-sparkle { animation: numi-sparkle 2.2s ease-in-out infinite; transform-origin: 106px 20px; }
+.animate-numi-steam { animation: numi-steam 2.6s ease-in-out infinite; }
+.animate-numi-sip { animation: numi-sip 4.8s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 90%; }
 .animate-numi-shake { animation: numi-shake 0.36s ease-in-out; }
 .animate-numi-dot { animation: numi-dot-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
@@ -219,6 +244,8 @@
   .animate-numi-blink,
   .animate-numi-money,
   .animate-numi-sparkle,
+  .animate-numi-steam,
+  .animate-numi-sip,
   .animate-numi-shake,
   .animate-numi-dot {
     animation: none !important;

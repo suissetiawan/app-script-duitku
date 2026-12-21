@@ -16,13 +16,16 @@ const COMPACT_UNITS = [
   { divisor: 1_000, suffix: 'rb' }
 ] as const
 
+/** Amounts from Rp100.000 up read compact (`Rp216 rb`, `Rp9,3 jt`); smaller ones stay exact. */
+export const COMPACT_FROM = 100_000
+
 /**
- * Compact display for large integer rupiah (`Rp253,2 jt`, `Rp1,5 M`, `Rp2 T`),
- * leaving smaller amounts exact. Display-only; pair with full `formatRupiah` detail on hover/tap.
+ * Compact display for large integer rupiah (`Rp216 rb`, `Rp253,2 jt`, `Rp1,5 M`, `Rp2 T`),
+ * leaving amounts below `compactFrom` exact. Display-only; pair with full `formatRupiah` detail on hover/tap.
  */
 export function formatCompactRupiah(
   amount: number | string | undefined | null,
-  compactFrom = 1_000_000
+  compactFrom = COMPACT_FROM
 ): string {
   const raw = typeof amount === 'number' ? Math.trunc(amount) : parseInt(String(amount ?? 0), 10) || 0
   const abs = Math.abs(raw)
@@ -32,7 +35,8 @@ export function formatCompactRupiah(
   for (let i = 0; i < COMPACT_UNITS.length; i++) {
     const { divisor, suffix } = COMPACT_UNITS[i]
     if (abs < divisor) continue
-    const scale = abs >= divisor * 100 ? 10 : 100
+    // `rb` reads whole (Rp472 rb); larger units keep up to 2 decimals (Rp1,25 jt).
+    const scale = suffix === 'rb' ? 1 : abs >= divisor * 100 ? 10 : 100
     const scaled = Math.round((abs * scale) / divisor)
     if (scaled >= 1000 * scale && i > 0) {
       return `${sign}Rp1 ${COMPACT_UNITS[i - 1].suffix}`
@@ -188,4 +192,9 @@ export function formatHeaderStatus(now: Date = new Date()): {
     clock,
     time: `${clock} WIB`
   }
+}
+
+/** "120%" for a budget share; absurd values (a Rp1.000 budget) read "999%+". */
+export function cappedPercent(pct: number): string {
+  return pct > 999 ? '999%+' : `${pct}%`
 }
