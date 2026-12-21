@@ -39,6 +39,51 @@ function slashHelp(cmd) {
 
 const SLASH_HELP = slashHelp(DEFAULT_SLASH_COMMAND);
 
+/**
+ * Interactive menu shown for `/numi` and `/numi help`. Each button runs the command in
+ * `value` exactly as if it had been typed. Only commands that need no argument are here;
+ * the ones with a keyword stay typed and are listed in the menu text.
+ */
+const SLASH_MENU_ROWS = [
+  [
+    { label: '💰 Hari ini', value: 'hari' },
+    { label: 'Kemarin', value: 'kemarin' },
+    { label: 'Minggu ini', value: 'minggu' },
+    { label: '📊 Bulan ini', value: 'bulan' },
+    { label: 'Bulan lalu', value: 'bulan lalu' }
+  ],
+  [
+    { label: '🎯 Anggaran', value: 'anggaran' },
+    { label: '⏱️ Jatah', value: 'jatah' },
+    { label: 'Per kategori', value: 'kategori' },
+    { label: 'Per rekening', value: 'rekening' }
+  ],
+  [
+    { label: '☕ Kopi', value: 'kopi' },
+    { label: '💳 Tagihan kartu', value: 'tagihan' },
+    { label: 'Terakhir', value: 'terakhir 5' },
+    { label: 'Utang', value: 'utang' },
+    { label: 'Piutang', value: 'piutang' }
+  ],
+  [
+    { label: '🌱 Review AI', value: 'review' },
+    { label: '↩️ Batalkan terakhir', value: 'batal' },
+    { label: '📱 Dashboard', value: 'link' }
+  ]
+];
+
+const SLASH_BACK_ROW = [{ label: '← Menu', value: 'help' }];
+
+function slashMenuText(cmd) {
+  const c = cmd || DEFAULT_SLASH_COMMAND;
+  return [
+    '👋 *Hai! Mau lihat apa?* Pilih salah satu ya.',
+    `_Yang butuh kata kunci tetap diketik:_ \`${c} cari <kata>\` · \`${c} kategori <nama>\` · \`${c} rekening <nama>\` · \`${c} utang batal <id>\``,
+    '',
+    '_Mau catat transaksi, utang, atau pembayaran? Cukup chat biasa ke Numi (mis. "makan siang 45rb pakai BCA" atau "Budi pinjam 150rb")._'
+  ].join('\n');
+}
+
 function _slashDeps() {
   const pick = (name, file, key) => {
     if (typeof globalThis !== 'undefined' && typeof globalThis[name] !== 'undefined') return globalThis[name];
@@ -125,6 +170,30 @@ const SlashCommandService = {
     return [...rows].sort((a, b) =>
       (b.date > a.date ? 1 : b.date < a.date ? -1 : String(b.created_at || '').localeCompare(String(a.created_at || '')))
     );
+  },
+
+  /**
+   * Same as handle(), plus the buttons to show under the answer.
+   * `/numi` and `/numi help` become the button menu; every other answer gets "← Menu";
+   * "batal" gets a confirm / cancel pair instead of asking the owner to type the id.
+   * @returns {{ text: string, commands: Array<Array<{label: string, value: string}>> }}
+   */
+  handleWithButtons(input) {
+    let text = SlashCommandService.handle(input);
+    const name = (input && /^\/[a-z0-9_-]{1,32}$/i.test(input.name || '')) ? input.name : DEFAULT_SLASH_COMMAND;
+    const help = slashHelp(name);
+    if (text.includes(help)) {
+      return { text: text.replace(help, slashMenuText(name)), commands: SLASH_MENU_ROWS };
+    }
+    const confirm = /^👀 \*Batalkan transaksi terakhir\?\*[\s\S]*\nID: `([^`]{1,60})`/.exec(text);
+    if (confirm) {
+      text = text.replace(/\n\nKetik `[^`]*` atau `[^`]*` untuk konfirmasi\.$/, '');
+      return {
+        text,
+        commands: [[{ label: '✅ Ya, batalkan', value: `batal ${confirm[1]}` }, { label: 'Tidak jadi', value: 'help' }]]
+      };
+    }
+    return { text, commands: [SLASH_BACK_ROW] };
   },
 
   /** @returns {string} Slack mrkdwn text. Never throws for user input errors. */
@@ -545,5 +614,5 @@ const SlashCommandService = {
 };
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { SlashCommandService, SLASH_HELP, slashHelp, DEFAULT_SLASH_COMMAND };
+  module.exports = { SlashCommandService, SLASH_HELP, slashHelp, slashMenuText, SLASH_MENU_ROWS, DEFAULT_SLASH_COMMAND };
 }

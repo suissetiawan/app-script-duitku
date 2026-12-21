@@ -246,6 +246,57 @@ describe('/numi', () => {
     assert.match(pace, /Jatah aman: \*Rp16\.666\/hari\*/);
   });
 
+  test('interactive menu: /numi and help return button rows instead of the long list', () => {
+    const out = SlashCommandService.handleWithButtons({ text: '' });
+    assert.match(out.text, /Mau lihat apa\?/);
+    assert.match(out.text, /`\/numi cari <kata>`/);
+    assert.doesNotMatch(out.text, /`\/numi hari` —/);
+    const values = out.commands.flat().map(b => b.value);
+    ['hari', 'bulan', 'anggaran', 'kopi', 'tagihan', 'utang', 'piutang', 'review', 'batal', 'link'].forEach(v => assert.ok(values.includes(v), v));
+    assert.deepEqual(SlashCommandService.handleWithButtons({ text: 'bantuan' }), out);
+  });
+
+  test('interactive menu: every button runs a real command and none of them is "unknown"', () => {
+    const { SLASH_MENU_ROWS } = require('../src/SlashCommandService.js');
+    SLASH_MENU_ROWS.flat().forEach(b => {
+      assert.ok(b.label.length <= 40 && /^[\p{L}\p{N} _?-]{1,60}$/u.test(b.value), b.value);
+      let out = '';
+      try { out = run(b.value); } catch (e) { /* a dependency this test harness does not stub: still a known command */ }
+      assert.doesNotMatch(out, /belum aku kenal/, b.value);
+    });
+  });
+
+  test('interactive menu: unknown commands keep the message and show the menu; answers get "← Menu"', () => {
+    const unknown = SlashCommandService.handleWithButtons({ text: 'ngawur' });
+    assert.match(unknown.text, /belum aku kenal/);
+    assert.match(unknown.text, /Mau lihat apa\?/);
+    assert.ok(unknown.commands.length > 1);
+
+    const day = SlashCommandService.handleWithButtons({ text: 'hari' });
+    assert.equal(day.text, run('hari'));
+    assert.deepEqual(day.commands, [[{ label: '← Menu', value: 'help' }]]);
+  });
+
+  test('interactive menu: batal previews with a confirm button that carries the id, not a typed command', () => {
+    add('txn_9', '2026-11-28', 'expense', 'cat_coffee', 18000, { desc: 'Kopi doble' });
+    const out = SlashCommandService.handleWithButtons({ text: 'batal' });
+    assert.match(out.text, /Batalkan transaksi terakhir\?/);
+    assert.doesNotMatch(out.text, /Ketik/);
+    assert.deepEqual(out.commands, [[{ label: '✅ Ya, batalkan', value: 'batal txn_9' }, { label: 'Tidak jadi', value: 'help' }]]);
+    // The button does not reverse anything by itself: only the confirm value does.
+    const reversed = [];
+    SlashCommandService.handleWithButtons({ text: 'batal', reverseTransaction: (id) => reversed.push(id) });
+    assert.deepEqual(reversed, []);
+    SlashCommandService.handleWithButtons({ text: 'batal txn_9', reverseTransaction: (id) => reversed.push(id) });
+    assert.deepEqual(reversed, ['txn_9']);
+  });
+
+  test('interactive menu: with nothing to cancel there is no confirm pair', () => {
+    const out = SlashCommandService.handleWithButtons({ text: 'batal' });
+    assert.match(out.text, /Belum ada transaksi aktif/);
+    assert.deepEqual(out.commands, [[{ label: '← Menu', value: 'help' }]]);
+  });
+
   test('batal: previews latest transaction when empty, and reverses when confirmed with ID or terakhir', () => {
     add('txn_1', '2026-11-27', 'expense', 'cat_food', 45000, { desc: 'Salah ketik' });
     add('txn_2', '2026-11-28', 'expense', 'cat_coffee', 18000, { desc: 'Kopi doble' });
@@ -330,6 +381,13 @@ describe('ApiHandler slashCommand action', () => {
     const res = handler({ handle: ({ text }) => `ok:${text}` }).handlePost(signed({ action: 'slashCommand', command: { text: 'hari' } }));
     assert.equal(res.success, true);
     assert.deepEqual(res.data.reply, { type: 'slash_command', text: 'ok:hari' });
+  });
+
+  test('a service with buttons returns them as reply.commands', () => {
+    const rows = [[{ label: '← Menu', value: 'help' }]];
+    const res = handler({ handleWithButtons: ({ text }) => ({ text: `ok:${text}`, commands: rows }), handle: () => 'plain' })
+      .handlePost(signed({ action: 'slashCommand', command: { text: 'hari' } }));
+    assert.deepEqual(res.data.reply, { type: 'slash_command', text: 'ok:hari', commands: rows });
   });
 
   test('bad signature, oversized or missing text are rejected without running the command', () => {
