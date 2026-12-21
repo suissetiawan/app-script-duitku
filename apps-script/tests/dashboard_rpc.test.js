@@ -42,6 +42,22 @@ describe('ApiHandler dashboardCall action', () => {
     assert.deepEqual(calls, [{ token: 'tok_123', filters: { month: '2026-12' } }]);
   });
 
+  test('getCoffeeStats is allowlisted and receives the token and filters', () => {
+    const calls = [];
+    const h = makeHandler({ getCoffeeStats: (token, filters) => { calls.push({ token, filters }); return { total: 0 }; } });
+    const res = h.handlePost(signed({ action: 'dashboardCall', fn: 'getCoffeeStats', args: ['tok_1', { month: '2026-11' }] }));
+    assert.equal(res.success, true);
+    assert.deepEqual(calls, [{ token: 'tok_1', filters: { month: '2026-11' } }]);
+  });
+
+  test('getCoffeeStats resolves from CoffeeService.js and still demands a valid session', () => {
+    const h = makeHandler();
+    const res = h.handlePost(signed({ action: 'dashboardCall', fn: 'getCoffeeStats', args: ['bad-token', {}] }));
+    assert.equal(res.success, false);
+    // Found (not FUNCTION_UNAVAILABLE) and refused: no login is configured here, so it fails closed.
+    assert.match(res.error.code, /^(UNAUTHORIZED|LOGIN_NOT_CONFIGURED)$/);
+  });
+
   test('rejects bad signature, non-allowlisted function, and invalid args', () => {
     let ran = false;
     const h = makeHandler({

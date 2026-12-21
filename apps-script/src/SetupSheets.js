@@ -95,7 +95,8 @@ function setupDatabaseSchema() {
         ['monthly_time', "'08:00", 'Jam laporan bulanan (HH:00, WIB)', new Date().toISOString()],
         ['monthly_ai', 'TRUE', 'Sertakan review dan saran AI di laporan bulanan', new Date().toISOString()],
         ['period_mode', 'monthly', 'Mode periode monitoring: monthly atau payday', new Date().toISOString()],
-        ['payday_day', "'25", 'Tanggal gajian (1-31) untuk mode payday', new Date().toISOString()]
+        ['payday_day', "'25", 'Tanggal gajian (1-31) untuk mode payday', new Date().toISOString()],
+        ['coffee_daily_budget', "'0", 'Budget kopi harian (rupiah, 0 = tanpa budget)', new Date().toISOString()]
       ]
     },
     {

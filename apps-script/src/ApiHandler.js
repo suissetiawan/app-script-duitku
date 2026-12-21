@@ -47,6 +47,7 @@ const DASHBOARD_ALLOWED_FNS = [
   'listTransactions', 'createTransaction', 'updateTransaction', 'reverseTransaction',
   'listAccounts', 'listCategories', 'listBudgets', 'saveBudget',
   'listDebts', 'createDebt', 'recordDebtPayment', 'cancelDebt',
+  'getCoffeeStats', 'saveCoffeeSettings',
   'getSettings', 'saveAccount', 'saveCategory', 'listBudgetSettings',
   'saveBudgetSetting', 'savePeriodSettings',
   'saveNotificationSettings', 'sendTestReport', 'sendTestMonthlyReport'
@@ -496,7 +497,7 @@ class ApiHandler {
       target = globalThis[fn];
     }
     if (!target && typeof require !== 'undefined') {
-      const mods = ['./DashboardService.js', './DebtService.js', './DashboardAuth.js', './SettingsService.js', './NotificationService.js'];
+      const mods = ['./DashboardService.js', './DebtService.js', './CoffeeService.js', './DashboardAuth.js', './SettingsService.js', './NotificationService.js'];
       for (let i = 0; i < mods.length && !target; i++) {
         const mod = require(mods[i]);
         if (mod && typeof mod[fn] === 'function') target = mod[fn];

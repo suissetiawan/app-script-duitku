@@ -217,17 +217,16 @@ const ReportService = {
   // ── Month ──────────────────────────────────────────────────────────────
 
   /**
-   * Deterministic facts for a month. For the current month the period runs up
-   * to today (month-to-date) and the previous-month comparison uses the same
-   * number of days, so "naik/turun" compares like with like.
+   * Date window of a period and the comparable window of the previous one.
+   * For the running period the window ends today (month-to-date) and the previous
+   * window covers the same number of days, so comparisons are like with like.
    */
-  monthlyFacts(month) {
-    const { repos, calc, utils } = ReportService._d();
+  periodWindow(month) {
+    const { utils } = ReportService._d();
     const today = ReportService.today();
     const cfg = ReportService.periodConfig();
-    const curPeriod = utils.Periods.periodForDate(today, cfg);
     const range = utils.Periods.getRange(month, cfg);
-    const isCurrent = curPeriod === month;
+    const isCurrent = utils.Periods.periodForDate(today, cfg) === month;
     const totalDays = range.days;
     const daysCounted = isCurrent ? Math.max(1, utils.Periods.diffDaysInclusive(range.from, today)) : totalDays;
     const to = isCurrent ? today : range.to;
@@ -235,6 +234,17 @@ const ReportService = {
     const prevRange = utils.Periods.getRange(prevMonth, cfg);
     const prevDays = Math.min(daysCounted, prevRange.days);
     const prevTo = isCurrent ? utils.Periods.shiftDate(prevRange.from, prevDays - 1) : prevRange.to;
+    return { month, cfg, range, isCurrent, totalDays, daysCounted, to, prevMonth, prevRange, prevTo };
+  },
+
+  /**
+   * Deterministic facts for a month. For the current month the period runs up
+   * to today (month-to-date) and the previous-month comparison uses the same
+   * number of days, so "naik/turun" compares like with like.
+   */
+  monthlyFacts(month) {
+    const { repos, calc, utils } = ReportService._d();
+    const { cfg, range, isCurrent, totalDays, daysCounted, to, prevMonth, prevRange, prevTo } = ReportService.periodWindow(month);
 
     const catById = ReportService._categoryMap();
     const txns = repos.Transactions.list({ from_date: range.from, to_date: to });
