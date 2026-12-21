@@ -103,6 +103,13 @@ Only the owner's allowlisted platform identities and authenticated dashboard ses
 ### FR-16 Coffee tracker
 The system shall report coffee spending for a period (total, transaction count, average, today's coffee, previous-period comparison, favorite menu or place seen at least twice) in a **Coffee Corner** card on the dashboard home page (no separate menu) and as `/numi kopi`. It is a read-only view over confirmed expense transactions that mention coffee in the description, merchant, or category name. It stores no new data and never changes income, expense, budget, or account totals; transfers and reversed transactions are excluded. It also tracks today's coffee (amount and number of purchases) against an optional owner-set **daily coffee budget** (`Settings.coffee_daily_budget`, integer rupiah, 0 = off) and counts the days above it. The coffee budget is a tracker only: it is not a category budget and never changes any total. Cup counts are out of scope until the transaction schema carries them.
 
+### FR-17 Credit-card bills
+The system shall show, per active `credit_card` account, what is still due on the last printed statement, when it is due, and what has been charged since (the running amount that goes into the next bill), in a **Tagihan kartu** card on the dashboard home and as `/numi tagihan`. The owner sets a **statement day** (1–31), an optional **due day**, and an optional **opening balance** (debt from before Numi) on the account.
+
+- Read-only over confirmed transactions: a card purchase is an expense (counted once, when spent); a repayment is a **transfer** into the card account and only lowers the bill; a refund (income on the card) and a cash advance (transfer out of the card) also move it. Nothing adds to or double-counts income/expense totals.
+- Purchases up to and including the statement day belong to that statement. The due date is the first `due_day` after the statement date (next month when `due_day` ≤ `statement_day`); days clamp to the month length.
+- Unpaid older bills carry forward; overpayment first covers the statement, then the running purchases, and is never shown as a negative amount.
+- A card without a statement day only reports its total debt and asks the owner to set the day.
 ## 7. Data and business rules
 
 - `income`: increases income totals.

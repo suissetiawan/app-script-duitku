@@ -45,6 +45,10 @@ Verify transaction correctness, safe AI extraction, secure channel ingestion, id
 | TC024 | Coffee tracker, running period | Compared with the same number of days of the previous period |
 | TC025 | `getCoffeeStats` without a valid session | Rejected; future/malformed month falls back to the running period |
 | TC026 | Coffee daily budget saved via `saveCoffeeSettings` | Today and over-budget days use it; totals and category budgets unchanged; invalid values (negative, decimal, `30.000`, > 10.000.000) and missing session rejected |
+| TC027 | Credit-card bill, statement day, repayment (transfer into the card), refund, cash advance, opening balance | Statement, paid, remaining and running amounts reconcile; purchases on the statement day belong to it; repayment never counts as expense; unpaid bills carry over; overpayment never goes negative |
+| TC028 | Credit-card due date and status | Due date is the first `due_day` after the statement (next month when not later); day 31 clamps to short months; `due_soon` at 0–3 days, `overdue` after; reversed, pending, future and invalid-amount rows ignored |
+| TC029 | `saveAccount` credit-card fields | Strict 1–31 days and integer rupiah; due day needs statement day; unsent fields unchanged; non-card types cleared; missing columns added on an older sheet; unauthorized caller rejected; audit entry written |
+| TC030 | `getCreditCardBills` / `/numi tagihan` | Requires a valid session; only active credit cards; most urgent first; friendly text with no card or no statement day |
 
 ## 4. Channel tests
 

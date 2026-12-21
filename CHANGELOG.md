@@ -8,6 +8,17 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
+## [Unreleased]
+
+### Ditambahkan
+- **Tagihan kartu kredit**: kartu **Tagihan kartu** di carousel beranda dan perintah Slack `/numi tagihan` (alias `kartu`, `cc`) menjawab "berapa yang harus kubayar dan kapan".
+  - Di Pengaturan › Rekening, akun berjenis **Kartu kredit** punya tiga isian baru: **Tanggal cetak** (1–31), **Jatuh tempo** (1–31, opsional), dan **Utang awal** (utang sebelum mulai dicatat di Numi, opsional). Kolom `statement_day`, `due_day`, `opening_balance` di tab `Accounts` ditambahkan otomatis saat pertama kali disimpan, jadi tidak perlu menjalankan `setupDatabaseSchema`.
+  - `CreditCardService.js` (read-only, tanpa tab baru): pembelian dengan kartu tetap pengeluaran biasa (dihitung sekali saat belanja), **pelunasan = transfer ke akun kartu** sehingga hanya menurunkan tagihan dan tidak pernah jadi pengeluaran kedua. Refund (pemasukan di kartu) dan tarik tunai (transfer keluar dari kartu) ikut dihitung.
+  - Pembelian sampai dan termasuk tanggal cetak masuk tagihan itu. Hasilnya: **tagihan tercetak**, **sudah dibayar**, **sisa tagihan**, **berjalan** (masuk tagihan berikutnya), dan **total utang kartu**. Tagihan lama yang belum lunas terbawa, kelebihan bayar tidak pernah tampil negatif, dan jatuh tempo bergeser ke bulan berikutnya bila tanggalnya tidak lebih besar dari tanggal cetak.
+  - Status kartu: *Lunas*, *N hari lagi*, *Besok*, *Hari ini*, *Lewat N hari* (kuning di 0–3 hari, merah bila lewat). Kartu yang belum diatur hanya menampilkan total utangnya dan tombol **Atur tanggal tagihan**. Kartu hanya muncul bila ada akun kartu kredit aktif.
+  - RPC baru `getCreditCardBills` (butuh sesi dashboard), ditambahkan ke allowlist Apps Script dan Pages.
+- Carousel beranda dengan 5 kartu atau lebih di layar besar dibungkus 3 + sisanya, dan baris terakhir mengisi lebar penuh.
+
 ## [v1.6.0] - 2026-12-21
 
 ### Ditambahkan

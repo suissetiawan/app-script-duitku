@@ -62,6 +62,9 @@ Constraints:
 | updated_at | datetime | yes | Timestamp |
 | aliases | string | no | Comma-separated names the owner uses in chat (e.g. `bca, m-bca, qris bca`). Sent to AI for matching |
 | ai_notes | string | no | Free-text hint for AI (max 300 chars sent), e.g. "Kantong khusus belanja bulanan" |
+| statement_day | integer | no | `credit_card` only: day of month (1–31) the statement is printed. Purchases up to and including it belong to that statement. Blank = bills not tracked |
+| due_day | integer | no | `credit_card` only: day of month (1–31) the bill is due; not after `statement_day` means next month. Needs `statement_day` |
+| opening_balance | integer | no | `credit_card` only: debt in integer rupiah from before Numi started recording. Repayments recorded in Numi reduce it |
 
 Do not store full account numbers, card numbers, PINs, CVVs, passwords, or OTPs.
 
