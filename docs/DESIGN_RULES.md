@@ -28,20 +28,25 @@ Applies to every screen in `dashboard/`. The brand is **Numi** ([BRAND.md](BRAND
    - No decorative colors.
 4. **Typography.** Use Plus Jakarta Sans (`font-heading`) for the logo and titles, and Inter for body text and numbers. Avoid extra weights and sizes.
 5. **Numbers use `tabular-nums` and compact display (`RupiahText`).** The main number in a card is the largest element.
-   - Display amounts `>= Rp1.000.000` use Indonesian compact notation via `RupiahText` / `formatCompactRupiah` (`jt`, `M`, `T`, and `rb` for smaller compact thresholds), while amounts below `Rp1.000.000` stay exact.
+   - Type scale on the home page (phone → `sm` and up): hero number `text-2xl` (24px, semibold) on every card; card title 16 → 14px; row text 15 → 14px; secondary/meta text 13 → 12px; KPI values 14 → 16 → 18px (`lg`). No card uses a bigger hero than the others (Coffee Corner included).
+   - Exception: the split **Hari ini | Pace periode** card is compact on phones (two narrow columns): title 14px, hero `text-xl` (20px), meta 12px, tighter padding, and Pace hides the budget % (the bar shows it). Both columns keep the same shape (title → 12px caption → hero → one line) so captions and heroes line up.
+   - Display amounts `>= Rp100.000` use Indonesian compact notation via `RupiahText` / `formatCompactRupiah`: ratusan ribu read whole `rb` (`Rp216 rb`), larger amounts use `jt`, `M`, `T` with up to 2 decimals (`Rp1,25 jt`). Amounts below `Rp100.000` stay exact (`Rp66.000`). Inputs, confirmations, and aria labels always use the exact amount.
    - Never add underlines or extra visual marks under numbers; hovering (desktop) or tapping (mobile) a compacted amount opens a popover with the exact Rupiah (`formatRupiah`), similar to YouTube counters.
    - Form inputs and destructive confirmation dialogs (such as reversal confirmation) keep exact digits/Rupiah.
 6. **Spacing does the separating:** prefer `space-y-*` and `gap-*` over borders. Use at most one `Separator` between groups in a form.
-7. **Icons are minimal.** Use them only for actions (↻, ⋯, send) and for ⓘ. Card titles get no icon, except the AI feature (✦) so it stands apart from the computed numbers.
+7. **Icons are minimal.** Use them only for actions (↻, ⋯, send) and for ⓘ. Card titles get no icon, except the AI feature (✦) so it stands apart from the computed numbers. Exceptions chosen by the product owner: the four KPI tiles and the three Coffee Corner stats carry a small muted icon so they scan at a glance.
 8. **Mobile first.** Everything works at a 390 px width without horizontal scrolling. Tables become lists of cards.
 9. **Light and dark themes are both checked** before release.
 10. **Mascot sparingly** (`NumiMascot` in `components/brand.tsx`).
-    - Use it only on the login screen, the error screen, and empty states.
-    - Never put it in cards with numbers, reports, or every response.
-    - Available moods: `happy`, `thinking`, `sad`.
+    - Use it only on the login screen, the error screen, empty states, and the one **Coffee Corner** card on the home page (mood `coffee`, a deliberate exception chosen by the product owner).
+    - Never put it in any other card with numbers, in reports, or in every response.
+    - Available moods: `happy`, `thinking`, `sad`, `coffee`.
 11. **Logo** is the lowercase wordmark `numi.` with a peach dot (`NumiLogo`). Do not recolor it or add symbols.
+12. **Coffee Corner palette** (exception chosen by the product owner): the Coffee Corner card alone uses the warm `coffee-*` tokens (`coffee-cream` surface, `coffee-foam` chip/track/dividers, `coffee-latte` progress and icons, `coffee-mocha` chip text) and carries one short mood line under its title ("Sedikit kopi, mood lebih baik ☕"). No other card uses these tokens or a subtitle.
 
 ## 2a. Copy (UI and bot)
+
+Three principles: **Simple** (card titles of 2–4 words), **Friendly** (everyday language, not technical finance terms), **Informative** (extra text only when it helps). Do not shorten terms until they lose context. Identity: *Calm finance, little joys.* (see BRAND.md §2.2).
 
 Follow the tone of voice in [BRAND.md §2](BRAND.md#2-brand-personality):
 
@@ -56,5 +61,6 @@ Follow the tone of voice in [BRAND.md §2](BRAND.md#2-brand-personality):
 - [ ] No new subtitle sentence or text under a field.
 - [ ] Explanations sit in ⓘ, or are deleted if they only restate the label.
 - [ ] Labels have at most 3 words; empty states fit on one line.
+- [ ] Compact cards show only the key number; percentages and breakdowns live in the **Lihat semua** dialog (Anggaran, Per rekening).
 - [ ] Only Numi color tokens; copy uses "kamu" and the brand tone.
 - [ ] Checked at 390 px and on desktop, in light and dark themes, with no console errors.

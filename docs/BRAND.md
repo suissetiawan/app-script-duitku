@@ -25,6 +25,8 @@ The name is intentionally short, approachable, and easy to pronounce in both Ind
 
 **Supporting message:** Make money feel simple.
 
+**Language identity:** Calm finance, little joys. Finance stays easy to understand, while personal touches such as Coffee Corner stay playful.
+
 ### 1.3 Brand Positioning
 
 Numi is a conversational personal finance companion that makes everyday money management easier, more understandable, and less intimidating.
@@ -66,6 +68,12 @@ Numi should:
 5. Explain financial problems without blaming the user.
 6. Give recommendations based on actual financial data.
 7. Admit uncertainty when information is incomplete.
+
+#### Copywriting principles (UI)
+- **Simple:** card titles are 2–4 words.
+- **Friendly:** everyday language over technical finance terms (for example *Selisih* and *Tabungan* instead of *Arus kas bersih* and *Rasio tabungan*).
+- **Informative:** extra text only when it helps the reader understand the number.
+- Do not shorten a term until it loses its meaning: *Masuk* and *Keluar* keep a clear visual or textual context (icon, filter, or sign).
 
 ### 2.3 Tone of Voice
 
@@ -145,6 +153,9 @@ Semantic colors:
 
 In the dark theme, the original semantic colors are used as-is on Slate.
 
+#### Coffee Corner accent
+The Coffee Corner card alone uses warm latte tones: cream `#FBF1E6`, foam `#F0DFCD`, latte `#B8957A`, mocha `#7A5540` (dark theme: `#3A2E27`, `#4D3D33`, `#C9A385`, `#E8CDB4`). The mascot's mug there is cream with brown coffee.
+
 #### Color Guidelines
 
 - Cream should dominate the visual experience.
@@ -212,6 +223,7 @@ Use the mascot selectively:
 - Onboarding.
 - Savings milestones.
 - Friendly reminders.
+- The **Coffee Corner** card on the dashboard home (mascot sipping coffee).
 
 Do not include the mascot in every transaction response or financial report.
 
@@ -273,6 +285,7 @@ Examples:
 - `/numi minggu`
 - `/numi bulan`
 - `/numi review`
+- `/numi kopi`
 - `/numi tambah` (explains that recording is done by chatting normally)
 - `/numi insight` (same as `review`)
 

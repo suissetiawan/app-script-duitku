@@ -39,6 +39,12 @@ Verify transaction correctness, safe AI extraction, secure channel ingestion, id
 | TC018 | Budget calculation | Planned minus eligible actual expense |
 | TC019 | Reversed expense | Excluded from actual budget |
 | TC020 | Dashboard monthly total | Matches report service |
+| TC021 | Coffee tracker, confirmed expense mentioning coffee | Counted once; total expense unchanged |
+| TC022 | Coffee tracker, reversed / transfer / income mentioning coffee, or "matcha latte" | Not counted |
+| TC023 | Coffee tracker, category keyword `kopi` on Food & Beverage | Does not make unrelated Food rows count |
+| TC024 | Coffee tracker, running period | Compared with the same number of days of the previous period |
+| TC025 | `getCoffeeStats` without a valid session | Rejected; future/malformed month falls back to the running period |
+| TC026 | Coffee daily budget saved via `saveCoffeeSettings` | Today and over-budget days use it; totals and category budgets unchanged; invalid values (negative, decimal, `30.000`, > 10.000.000) and missing session rejected |
 
 ## 4. Channel tests
 

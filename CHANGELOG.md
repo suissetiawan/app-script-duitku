@@ -8,6 +8,28 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
+## [Unreleased]
+
+### Ditambahkan
+- **Coffee Corner**: kartu di beranda dashboard untuk memantau pengeluaran kopi, tanpa menu baru, tanpa mengubah schema Sheets, dan tanpa menambah total apa pun.
+  - `CoffeeService.js` membaca `Transactions`: transaksi kopi adalah *expense* berstatus `confirmed` yang menyebut kopi di keterangan, merchant, atau nama kategori (kopi, ngopi, coffee, latte, americano, dan sejenisnya; *matcha latte* tidak dihitung). Transfer (termasuk bayar kartu kredit), pemasukan, dan transaksi `reversed` tidak pernah dihitung. Kata kunci kategori sengaja diabaikan karena "Food & Beverage" memuat "kopi".
+  - Kartu bernuansa latte (token warna khusus `coffee-*`, light dan dark) dengan kalimat "Sedikit kopi, mood lebih baik ☕" dan chip **Hari ini**. Hero-nya kopi hari ini terhadap budget harian (bar dan persentase), lalu dua info: total **Bulan ini** dan **Favorit** (atau **Lewat budget**). Mug maskot Numi diganti warna krim dengan kopi cokelat. Untuk periode yang sudah lewat, kartu menampilkan total periode. Pop-up menampilkan total, jumlah transaksi, perbandingan dengan jumlah hari yang sama di periode lalu, pelacak **kopi hari ini** (nominal dan berapa kali, dengan bar terhadap budget harian), lalu info singkat **Rata-rata**, **Favorit**, dan **Lewat budget** (jumlah hari di atas budget). Maskotnya Numi yang lagi ngopi (mood `coffee`). Favorit = menu atau tempat yang muncul minimal 2 kali. RPC baru `getCoffeeStats` (butuh sesi dashboard).
+  - **Budget kopi harian** bisa diatur di pop-up Coffee Corner (kosong atau 0 = tanpa budget). Disimpan di sheet `Settings` sebagai `coffee_daily_budget` lewat RPC baru `saveCoffeeSettings` (butuh sesi dashboard, tercatat di audit log). Budget ini hanya untuk pelacak kopi: bukan anggaran kategori dan tidak mengubah total apa pun. Di pop-up, grafik kopi harian menandai hari yang lewat budget dan menampilkan garis budget.
+  - Slack `/numi kopi` (alias `coffee`, `ngopi`; `kopi lalu` untuk periode lalu) memberi ringkasan yang sama.
+
+### Diubah
+- **Beranda dashboard ditata ulang mengikuti mockup**: urutannya sekarang *Hari ini | Pace periode (satu kartu, berdampingan juga di HP) → 4 KPI berikon → carousel sorotan → Tren harian & Per kategori → Transaksi*.
+  - **Carousel sorotan** berisi Coffee Corner, Per rekening, Per kategori, dan Anggaran (Tren harian kini tampil selebar penuh di bawahnya). Di HP bisa digeser satu kartu penuh per layar (tablet dua kartu), dengan titik penunjuk; di layar besar semua kartu tampil berdampingan. Tiap kartu menampilkan 3 baris teratas dan tombol **Lihat semua** (dialog detail) bila ada lebih banyak. Di kartu dan dialog Per rekening / Per kategori, mengetuk baris memfilter daftar transaksi.
+  - Ukuran font beranda diseragamkan: angka utama 24px di semua kartu, judul 16px (HP) / 14px, isi baris 15px / 14px, keterangan 13px / 12px (lihat `docs/DESIGN_RULES.md`).
+  - **Angka lebih ringkas**: nominal mulai Rp100.000 kini disingkat jadi `rb` tanpa desimal (mis. `Rp216 rb`, `Rp472 rb`), di atas sejuta tetap `jt`/`M`/`T`. Di bawah Rp100.000 tetap utuh. Hover (desktop) atau tap (HP) tetap menampilkan angka lengkapnya.
+  - **Filter Kategori dan Rekening langsung di kartu Transaksi** (dropdown di samping pencarian), jadi tidak perlu klik kartu Per kategori / Per rekening dulu. Klik di kartu tetap bekerja dan dropdown ikut berubah. Pilihan diambil dari transaksi periode ini; bila hasilnya kosong ada tombol **Hapus filter**. Chip filter lama diganti dropdown ini. Kedua dropdown selalu tampil (meski baru ada satu kategori/rekening) dan tombolnya cukup bertuliskan **Kategori** / **Rekening** supaya tidak terpotong di HP.
+  - Sudut kartu dibuat lebih kecil (radius 14px, sebelumnya 20px) di semua kartu.
+  - KPI tampil sebagai 4 kotak berikon dengan label sehari-hari: Pemasukan, Pengeluaran, Selisih, Tabungan.
+  - **Anggaran dibuat minimalis**: kartu hanya menampilkan nama, sisa/lebih, dan bar tipis; persentase dan rincian ada di dialog **Lihat semua**. Persentase di atas 999% ditampilkan "999%+".
+  - Pedoman bahasa: judul kartu 2–4 kata, bahasa sehari-hari, keterangan tambahan hanya bila membantu (lihat `docs/BRAND.md`).
+  - Kartu **Hari ini** hanya menampilkan kategori yang ada pengeluarannya; baris batas harian dengan Rp0 tidak lagi tampil.
+  - Kalimat tambahan di bawah sapaan disembunyikan di HP.
+
 ## [v1.5.0] - 2026-12-06
 
 ### Ditambahkan

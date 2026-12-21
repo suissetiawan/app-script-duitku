@@ -100,6 +100,9 @@ The same source event shall not create transactions more than once, including du
 ### FR-15 Access control
 Only the owner's allowlisted platform identities and authenticated dashboard session may access financial data.
 
+### FR-16 Coffee tracker
+The system shall report coffee spending for a period (total, transaction count, average, today's coffee, previous-period comparison, favorite menu or place seen at least twice) in a **Coffee Corner** card on the dashboard home page (no separate menu) and as `/numi kopi`. It is a read-only view over confirmed expense transactions that mention coffee in the description, merchant, or category name. It stores no new data and never changes income, expense, budget, or account totals; transfers and reversed transactions are excluded. It also tracks today's coffee (amount and number of purchases) against an optional owner-set **daily coffee budget** (`Settings.coffee_daily_budget`, integer rupiah, 0 = off) and counts the days above it. The coffee budget is a tracker only: it is not a category budget and never changes any total. Cup counts are out of scope until the transaction schema carries them.
+
 ## 7. Data and business rules
 
 - `income`: increases income totals.

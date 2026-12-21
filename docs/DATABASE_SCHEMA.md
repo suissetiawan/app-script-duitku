@@ -169,6 +169,7 @@ Suggested settings:
 - `monthly_ai = TRUE`: include the AI review and suggestions
 - `period_mode = monthly`: `monthly` (calendar month) or `payday` (cycle starting on `payday_day` of the previous month through the day before `payday_day` of the ending month, named after the ending month)
 - `payday_day = 25`: day of month, 1–31 (clamped to month length), used when `period_mode = payday`
+- `coffee_daily_budget = 0`: Coffee Corner daily coffee budget in integer rupiah; `0` or invalid = no budget. Tracker only, never a category budget
 
 Values are written with a leading apostrophe, so Sheets keeps them as text instead of turning `21:30` into a time or `TRUE` into a boolean.
 
