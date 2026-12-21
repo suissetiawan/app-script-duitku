@@ -256,6 +256,15 @@ describe('/numi', () => {
     assert.deepEqual(SlashCommandService.handleWithButtons({ text: 'bantuan' }), out);
   });
 
+  test('versi: shows the release tag only, never junk, and the menu footer carries it', () => {
+    assert.equal(SlashCommandService.handle({ text: 'versi', app_version: 'v1.7.0 (99a2af8)' }), '🏷️ *Numi v1.7.0*');
+    assert.equal(SlashCommandService.handle({ text: 'version', app_version: 'staging main@99a2af8-dirty' }), '🏷️ *Numi staging main@99a2af8-dirty*');
+    assert.match(SlashCommandService.handle({ text: 'versi' }), /Versi belum diketahui/);
+    assert.match(SlashCommandService.handle({ text: 'versi', app_version: '<script>*bad*' }), /Versi belum diketahui/);
+    assert.match(SlashCommandService.handleWithButtons({ text: '', app_version: 'v1.7.0 (99a2af8)' }).text, /_Numi v1\.7\.0_$/);
+    assert.doesNotMatch(SlashCommandService.handleWithButtons({ text: '' }).text, /_Numi v/);
+  });
+
   test('interactive menu: every button runs a real command and none of them is "unknown"', () => {
     const { SLASH_MENU_ROWS } = require('../src/SlashCommandService.js');
     SLASH_MENU_ROWS.flat().forEach(b => {

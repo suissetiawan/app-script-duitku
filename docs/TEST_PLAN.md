@@ -57,6 +57,7 @@ Verify transaction correctness, safe AI extraction, secure channel ingestion, id
 | TC036 | `/numi` button menu (Apps Script) | `/numi`, `help` and unknown commands return the menu rows; each button value is a known command; other answers get "← Menu"; `batal` previews with a confirm button carrying the id and reverses nothing until the confirm value is run; nothing to cancel gives no confirm pair |
 | TC037 | `/numi` button clicks (Worker) | Only the owner's signed clicks run; menu replaced by "⏳" first, then the answer and "← Menu"; unsafe values, foreign `response_url`, wrong action ids ignored; staging uses `/numi-staging`; typed `/numi` renders the menu buttons |
 | TC038 | Yearly log archive | Only `ProcessedEvents`, `AuditLogs` and closed `PendingClarifications` older than `ARCHIVE_KEEP_DAYS` move, into `<Tab>_<year>`; recent rows, open questions, rows without id or valid timestamp stay; financial tabs are never touched; interleaved rows and the header row survive; a rerun after a crash does not duplicate; nothing is removed unless every row is verified in the archive; header drift is handled; preview changes nothing; measure reports size and marks financial tabs; the trigger replaces rather than stacks |
+| TC039 | App version label | `versionLabel` shows only the tag for `v1.7.0 (sha)` and keeps staging labels; the Worker passes `APP_VERSION` to Apps Script; `/numi versi` answers with the tag, rejects junk values and says so when unknown; the menu footer carries it |
 
 ## 4. Channel tests
 

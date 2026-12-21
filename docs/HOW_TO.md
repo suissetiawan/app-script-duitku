@@ -672,6 +672,7 @@ Cek keuangan tanpa membuka dashboard atau spreadsheet. Jawaban hanya terlihat ol
 
 | Perintah | Isi |
 | --- | --- |
+| `/numi versi` | Versi Numi yang sedang jalan (label rilis Worker, mis. `v1.7.1`; di staging `staging main@sha`). Versi juga tampil di kaki menu `/numi` |
 | `/numi` atau `/numi bantuan` | Menu tombol: klik **Hari ini**, **Bulan ini**, **Anggaran**, **Kopi**, **Tagihan kartu**, dan lainnya, perintahnya langsung jalan. Hasilnya punya tombol **← Menu**. Butuh Interactivity ([bagian 8](#8-setup-slack)); perintah yang diketik tetap berfungsi |
 | `/numi hari` | Pengeluaran hari ini per kategori, dengan sisa batas harian |
 | `/numi kemarin` | Laporan harian untuk kemarin |

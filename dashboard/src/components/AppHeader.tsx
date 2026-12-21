@@ -9,6 +9,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NumiLogo } from '@/components/brand'
 import { formatHeaderStatus } from '@/lib/format'
+import { APP_VERSION } from '@/lib/version'
 import type { ThemePref } from '@/lib/theme'
 
 export type View = 'overview' | 'debts' | 'reports' | 'settings'
@@ -88,6 +89,10 @@ export function AppHeader(p: Props) {
                 <LogOut />
                 Keluar
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <div className="px-2 py-1.5 text-xs text-muted-foreground" aria-label={`Versi ${APP_VERSION}`}>
+                Numi {APP_VERSION}
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

@@ -8,6 +8,11 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
+## [v1.7.1] - 2026-12-21
+
+### Ditambahkan
+- **Versi aplikasi tampil**: dashboard menampilkan versi (mis. `v1.7.1`) di bawah menu akun dan di layar login, dan Slack menampilkannya lewat `/numi versi` serta di kaki menu `/numi`. Di staging yang tampil `staging <branch>@<sha>`. Versi diambil dari label rilis yang sama dengan `/health` di Worker, jadi tidak ada langkah manual.
+
 ## [v1.7.0] - 2026-12-21
 
 ### Ditambahkan

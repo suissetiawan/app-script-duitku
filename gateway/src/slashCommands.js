@@ -67,7 +67,8 @@ export async function runSlashCommand(env, command) {
         user_id: command.user_id || '',
         channel_id: command.channel_id || '',
         trigger_id: command.trigger_id || '',
-        dashboard_url: (env.DASHBOARD_URL || '').trim()
+        dashboard_url: (env.DASHBOARD_URL || '').trim(),
+        app_version: (env.APP_VERSION || '').trim().slice(0, 60)
       }
     }, secret, `slash_${command.trigger_id || Date.now()}`);
     const startedAt = Date.now();

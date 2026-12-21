@@ -586,7 +586,8 @@ describe('Slack slash command /numi', async () => {
           user_id: 'U0OWNER',
           channel_id: 'C0CHAN',
           trigger_id: '1.2.3',
-          dashboard_url: 'https://numi.pages.dev'
+          dashboard_url: 'https://numi.pages.dev',
+          app_version: ''
         }
       });
       // Verified by the real Apps Script verifier (cross-component check).
@@ -994,6 +995,7 @@ describe('Slack /numi menu buttons', async () => {
       assert.equal(cmd.command.text, 'bulan lalu');
       assert.equal(cmd.command.name, '/numi-staging');
       assert.equal(cmd.command.dashboard_url, 'https://numi.pages.dev');
+      assert.equal(cmd.command.app_version, '');
       const last = m.calls.responseUrl[1];
       assert.match(last.text, /Hari ini/);
       assert.equal(last.blocks[1].elements[0].value, 'help');
@@ -1016,5 +1018,22 @@ describe('Slack /numi menu buttons', async () => {
       assert.equal(m.calls.appsScript.length, before);
       assert.equal((await gateway.fetch(await req(menuClick('hari'), 'wrong-secret'), env, ctxCollect())).status, 401);
     } finally { m.restore(); }
+  });
+});
+
+describe('Release label reaches Apps Script for /numi', async () => {
+  test('APP_VERSION is passed along with the slash command', async () => {
+    const { runSlashCommand } = await import('../src/slashCommands.js');
+    const original = globalThis.fetch;
+    const seen = [];
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('https://script.example.com/')) { seen.push(JSON.parse(init.body)); return new Response(JSON.stringify({ success: true, data: { reply: { text: 'ok' } } })); }
+      return new Response('ok');
+    };
+    try {
+      await runSlashCommand({ APPS_SCRIPT_WEBAPP_URL: 'https://script.example.com/exec', GATEWAY_SHARED_SECRET: 's', APP_VERSION: ' v1.7.0 (99a2af8) ' },
+        { text: 'versi', name: '/numi', response_url: 'https://hooks.slack.com/commands/T/1/a', trigger_id: '1' });
+      assert.equal(seen[0].payload.command.app_version, 'v1.7.0 (99a2af8)');
+    } finally { globalThis.fetch = original; }
   });
 });

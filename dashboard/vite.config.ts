@@ -35,6 +35,8 @@ export default defineConfig(({ mode }) => {
   const isStaging = process.env.NUMI_APP_ENV === 'staging' || mode === 'staging'
   return {
     plugins: [react(), tailwindcss(), appBrandingPlugin(isStaging)],
+    // Release label from scripts/deploy-pages.sh ("v1.7.0 (99a2af8)" or "staging main@sha").
+    define: { __APP_VERSION__: JSON.stringify(process.env.NUMI_APP_VERSION || 'dev') },
     resolve: {
       alias: { '@': path.resolve(import.meta.dirname, './src') }
     },

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { NumiLogo, NumiMascot, type MascotMood } from '@/components/brand'
 import { api, humanMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { APP_VERSION } from '@/lib/version'
 
 interface Props {
   env: 'production' | 'staging'
@@ -224,6 +225,7 @@ export function LoginScreen({ env, notice, onLoggedIn }: Props) {
               )
             })}
           </div>
+          <p className="mt-6 text-[11px] text-muted-foreground/70">Numi {APP_VERSION}</p>
         </section>
       </div>
     </main>

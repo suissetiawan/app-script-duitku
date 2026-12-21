@@ -32,6 +32,7 @@ function slashHelp(cmd) {
     `• \`${c} review\` atau \`${c} insight\` — review & saran AI 🌱`,
     `• \`${c} review lalu\` · \`${c} review baru\``,
     `• \`${c} link\` — buka Dashboard Numi`,
+    `• \`${c} versi\` — versi Numi yang sedang jalan`,
     '',
     '_Mau catat transaksi, utang, atau pembayaran? Cukup chat biasa ke Numi (mis. "makan siang 45rb pakai BCA" atau "Budi pinjam 150rb")._'
   ].join('\n');
@@ -74,14 +75,23 @@ const SLASH_MENU_ROWS = [
 
 const SLASH_BACK_ROW = [{ label: '← Menu', value: 'help' }];
 
-function slashMenuText(cmd) {
+/** "v1.7.0 (99a2af8)" -> "v1.7.0"; staging labels stay as they are; junk becomes ''. */
+function slashVersionLabel(raw) {
+  const label = String(raw || '').trim().slice(0, 60);
+  if (!/^[\w .@()/+-]+$/.test(label)) return '';
+  const tag = /^(v\d+\.\d+\.\d+)\b/.exec(label);
+  return tag ? tag[1] : label;
+}
+
+function slashMenuText(cmd, version) {
   const c = cmd || DEFAULT_SLASH_COMMAND;
+  const v = slashVersionLabel(version);
   return [
     '👋 *Hai! Mau lihat apa?* Pilih salah satu ya.',
     `_Yang butuh kata kunci tetap diketik:_ \`${c} cari <kata>\` · \`${c} kategori <nama>\` · \`${c} rekening <nama>\` · \`${c} utang batal <id>\``,
     '',
     '_Mau catat transaksi, utang, atau pembayaran? Cukup chat biasa ke Numi (mis. "makan siang 45rb pakai BCA" atau "Budi pinjam 150rb")._'
-  ].join('\n');
+  ].concat(v ? ['', `_Numi ${v}_`] : []).join('\n');
 }
 
 function _slashDeps() {
@@ -183,7 +193,7 @@ const SlashCommandService = {
     const name = (input && /^\/[a-z0-9_-]{1,32}$/i.test(input.name || '')) ? input.name : DEFAULT_SLASH_COMMAND;
     const help = slashHelp(name);
     if (text.includes(help)) {
-      return { text: text.replace(help, slashMenuText(name)), commands: SLASH_MENU_ROWS };
+      return { text: text.replace(help, slashMenuText(name, input && input.app_version)), commands: SLASH_MENU_ROWS };
     }
     const confirm = /^👀 \*Batalkan transaksi terakhir\?\*[\s\S]*\nID: `([^`]{1,60})`/.exec(text);
     if (confirm) {
@@ -243,6 +253,8 @@ const SlashCommandService = {
         return SlashCommandService.debtText('receivable', rawRest, name);
       case 'lunas': case 'lunasi':
         return 'Buat catat atau bayar utang/piutang, cukup chat biasa ke Numi ya ✨\nContoh: _Budi pinjam 150rb_, _aku pinjam ke Andi 500rb_, atau _Budi bayar 50rb_.';
+      case 'versi': case 'version': case 'ver':
+        return SlashCommandService.versionText(input);
       case 'link': case 'dashboard': case 'web': case 'pwa':
         return SlashCommandService.linkText(input);
       case 'review': case 'analisis': case 'saran': case 'insight':
@@ -549,6 +561,11 @@ const SlashCommandService = {
     ].join('\n');
   },
 
+  versionText(input) {
+    const v = slashVersionLabel(input && input.app_version);
+    return v ? `🏷️ *Numi ${v}*` : '🏷️ Versi belum diketahui. Coba deploy ulang Worker ya.';
+  },
+
   linkText(input) {
     const url = input && typeof input.dashboard_url === 'string' ? input.dashboard_url.trim() : '';
     if (!url) {
@@ -614,5 +631,5 @@ const SlashCommandService = {
 };
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { SlashCommandService, SLASH_HELP, slashHelp, slashMenuText, SLASH_MENU_ROWS, DEFAULT_SLASH_COMMAND };
+  module.exports = { SlashCommandService, SLASH_HELP, slashHelp, slashMenuText, slashVersionLabel, SLASH_MENU_ROWS, DEFAULT_SLASH_COMMAND };
 }
