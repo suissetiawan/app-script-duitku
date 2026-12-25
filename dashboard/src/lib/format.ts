@@ -166,34 +166,6 @@ export function formatFriendlyGreeting(now: Date = new Date()): { title: string;
   return greetingForHour(jakartaHour(now))
 }
 
-/**
- * Short Indonesian date and 24h time in explicit `Asia/Jakarta` timezone
- * (matching Numi backend timezone). Example: `date: "Sab, 5 Des"`, `clock: "21:08"`, `time: "21:08 WIB"`.
- */
-export function formatHeaderStatus(now: Date = new Date()): {
-  date: string
-  clock: string
-  time: string
-} {
-  const date = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short'
-  }).format(now)
-  const clock = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23'
-  }).format(now).replace('.', ':')
-  return {
-    date,
-    clock,
-    time: `${clock} WIB`
-  }
-}
-
 /** "120%" for a budget share; absurd values (a Rp1.000 budget) read "999%+". */
 export function cappedPercent(pct: number): string {
   return pct > 999 ? '999%+' : `${pct}%`

@@ -43,13 +43,13 @@ export function MonthPicker({ value, onChange, period, compactOnMobile, classNam
           onChange(shiftMonth(value, dx > 0 ? -1 : 1))
         }
       }}
-      className={cn('flex items-center touch-pan-y', compactOnMobile ? 'gap-0.5 sm:gap-1' : 'gap-1', className)}
+      className={cn('flex items-center touch-pan-y', compactOnMobile ? 'sm:gap-1' : 'gap-1', className)}
     >
       <Button
         variant="ghost"
         size="icon"
         aria-label="Bulan sebelumnya"
-        className={compactOnMobile ? 'size-8 sm:size-9' : undefined}
+        className="size-10 sm:size-10"
         onClick={() => onChange(shiftMonth(value, -1))}
       >
         <ChevronLeft />
@@ -67,7 +67,7 @@ export function MonthPicker({ value, onChange, period, compactOnMobile, classNam
               variant="outline"
               className={cn(
                 'justify-center font-medium tabular-nums capitalize',
-                compactOnMobile ? 'h-8 min-w-22 px-2.5 text-xs sm:h-9 sm:min-w-36 sm:px-3 sm:text-sm' : 'min-w-36'
+                'bg-card sm:h-10', compactOnMobile ? 'min-w-22 px-3 text-sm sm:min-w-36' : 'min-w-36'
               )}
             />
           }
@@ -117,7 +117,7 @@ export function MonthPicker({ value, onChange, period, compactOnMobile, classNam
         variant="ghost"
         size="icon"
         aria-label="Bulan berikutnya"
-        className={compactOnMobile ? 'size-8 sm:size-9' : undefined}
+        className="size-10 sm:size-10"
         onClick={() => onChange(shiftMonth(value, 1))}
       >
         <ChevronRight />

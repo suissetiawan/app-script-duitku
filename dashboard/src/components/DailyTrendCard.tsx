@@ -19,7 +19,7 @@ export function DailyTrendCard({ data, loading }: Props) {
   if (loading && !data) {
     return (
       <Card>
-        <CardHeader><CardTitle className="text-base sm:text-sm">Tren harian</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">Tren harian</CardTitle></CardHeader>
         <CardContent><Skeleton className="h-28 w-full" /></CardContent>
       </Card>
     )
@@ -34,16 +34,16 @@ export function DailyTrendCard({ data, loading }: Props) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="text-base sm:text-sm">Tren harian</CardTitle>
+        <CardTitle className="text-base">Tren harian</CardTitle>
         {shown && max > 0 && (
-          <span className="text-[13px] text-muted-foreground tabular-nums sm:text-xs">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {shortDate(shown.date)} · <RupiahText amount={shown.amount} />
           </span>
         )}
       </CardHeader>
       <CardContent>
         {max === 0 ? (
-          <p className="py-6 text-center text-[15px] text-muted-foreground sm:text-sm">Belum ada pengeluaran.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">Belum ada pengeluaran.</p>
         ) : (
           <div className="space-y-2">
             <div className="flex h-28 items-end gap-[2px] sm:gap-1" role="list" aria-label="Pengeluaran harian">

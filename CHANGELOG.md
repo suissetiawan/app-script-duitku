@@ -15,6 +15,10 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 - Skill **antislop** untuk agent (`.agents/skills`), mode *during*, diatur di `AGENTS.md`.
 
 ### Diubah
+- **Tampilan dashboard lebih lega**: tiap kartu menampilkan satu angka utama, dan rinciannya dibuka lewat panah di judul. Kartu Per kategori dan Anggaran digabung jadi **Kategori**. Di HP, Coffee Corner, Tagihan kartu, dan Per rekening bisa digeser.
+- **Halaman Transaksi sendiri**: Ringkasan hanya menampilkan 5 transaksi terbaru, sedangkan pencarian dan filter pindah ke menu **Transaksi**. Ketuk kategori untuk melihat transaksinya.
+- Di HP, **Pengaturan** dibuka dari ikon akun. Persentase tabungan sekarang hanya ada di **Laporan**.
+- Kartu **Tagihan kartu** menampilkan bagian yang sudah dibayar dan belanja siklus berjalan.
 - Ketuk rekening di kartu **Per rekening** sekarang membuka rinciannya; filter transaksi ada di tombol **Lihat transaksi**.
 - **Dashboard lebih jarang memuat ulang**: membuka aplikasi sekarang cukup 2 panggilan ke server (sebelumnya 6), karena ringkasan, Coffee Corner, dan tagihan kartu datang sekaligus. Halaman yang baru dibuka (kurang dari 1 menit) langsung tampil tanpa memuat lagi.
 - **Dialog langsung tertutup setelah tersimpan**: angka lama diredupkan sebentar sampai angka terbaru datang.

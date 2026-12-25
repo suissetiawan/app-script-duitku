@@ -73,7 +73,7 @@
     --coffee-latte: #B8957A; /* progress fill, icons */
     --coffee-mocha: #7A5540; /* chip text, accents */
 
-    --background: #F1F4F5;           /* Cream dominates */
+    --background: #FAFBFB;           /* Neutral page: cards separate by a hairline, not by contrast */
     --foreground: #263746;           /* Slate text */
     --card: #FFFFFF;
     --card-foreground: #263746;
@@ -83,7 +83,7 @@
     --primary-foreground: #FFFFFF;
     --secondary: #E4EBEE;
     --secondary-foreground: #263746;
-    --muted: #E4EBEE;
+    --muted: #EDF1F3;
     --muted-foreground: #5C6E7C;
     --accent: #E4EBEE;
     --accent-foreground: #263746;
@@ -91,7 +91,7 @@
     --success: #3F7F55;              /* Success #A8CFA7, darkened for readable text */
     --warning: #A8621C;              /* Warning #F6B26B, darkened for readable text */
     --info: #3D7DB8;                 /* Info #7DB4E6, darkened for readable text */
-    --border: #DCE4E8;
+    --border: #E3E9EC;
     --input: #CFD9DE;
     --ring: #58798C;
     --chart-1: #58798C;

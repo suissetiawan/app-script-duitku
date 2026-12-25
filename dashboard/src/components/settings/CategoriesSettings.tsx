@@ -82,7 +82,7 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
         ) : (
           <ul className="divide-y">
             {shown.map(c => (
-              <li key={c.category_id} className="flex items-start gap-3 px-4 py-3">
+              <li key={c.category_id} className="flex items-start gap-3 px-(--card-spacing) py-3">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{c.category_name}</span>

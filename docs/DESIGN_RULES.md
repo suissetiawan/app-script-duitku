@@ -18,34 +18,37 @@ Applies to every screen in `dashboard/`. The brand is **Numi** ([BRAND.md](BRAND
 
 1. **Use the shadcn/ui components** that already exist in `components/ui`. Never use native browser `select`, `dialog`, `alert`, or `confirm`.
 2. **Use Numi color tokens only**, never raw Tailwind palette classes like `emerald-700` or `amber-500`. The tokens are defined in `src/index.css` from the brand board:
-   - `background` Cream, `foreground` Slate, `primary` Blue Gray;
+   - `background` neutral off-white `#FAFBFB` (cards separate by a hairline border), `foreground` Slate, `primary` Blue Gray;
    - `success`, `warning`, `destructive`, and `info` are darkened from the semantic colors so text stays readable in light mode;
    - `brand-sage` and `brand-peach` are for small highlights.
 3. **Color has meaning.** Neutral by default.
-   - `destructive` only for over the limit, over budget, or errors.
+   - `destructive` only for over the limit, over budget, overdue, or errors. A negative **Selisih** stays neutral.
    - `success` only for a positive cash flow or income.
    - `warning` only for something the user has to act on.
    - No decorative colors.
 4. **Typography.** Use Plus Jakarta Sans (`font-heading`) for the logo and titles, and Inter for body text and numbers. Avoid extra weights and sizes.
 5. **Numbers use `tabular-nums` and compact display (`RupiahText`).** The main number in a card is the largest element.
-   - Type scale on the home page (phone → `sm` and up): hero number `text-2xl` (24px, semibold) on every card; card title 16 → 14px; row text 15 → 14px; secondary/meta text 13 → 12px; KPI values 14 → 16 → 18px (`lg`). No card uses a bigger hero than the others (Coffee Corner included).
-   - Exception: the split **Hari ini | Pace periode** card is compact on phones (two narrow columns): title 14px, hero `text-xl` (20px), meta 12px, tighter padding, and Pace hides the budget % (the bar shows it). Both columns keep the same shape (title → 12px caption → hero → one line) so captions and heroes line up.
+   - Type scale, the same on every screen size: **24px** hero number and page title, **16px** card title, **14px** row text, **12px** secondary text. No other sizes. Exceptions: on phones the page title is 16px, and KPI values are 16px where three columns are narrow.
+   - Every card has one hero number at most, and no card uses a bigger hero than the others.
    - Display amounts `>= Rp100.000` use Indonesian compact notation via `RupiahText` / `formatCompactRupiah`: ratusan ribu read whole `rb` (`Rp216 rb`), larger amounts use `jt`, `M`, `T` with up to 2 decimals (`Rp1,25 jt`). Amounts below `Rp100.000` stay exact (`Rp66.000`). Inputs, confirmations, and aria labels always use the exact amount.
    - Never add underlines or extra visual marks under numbers; hovering (desktop) or tapping (mobile) a compacted amount opens a popover with the exact Rupiah (`formatRupiah`), similar to YouTube counters.
    - Form inputs and destructive confirmation dialogs (such as reversal confirmation) keep exact digits/Rupiah.
 6. **Spacing does the separating:** prefer `space-y-*` and `gap-*` over borders. Use at most one `Separator` between groups in a form.
-7. **Icons are minimal.** Use them only for actions (↻, ⋯, send) and for ⓘ. Card titles get no icon, except the AI feature (✦) so it stands apart from the computed numbers. Exceptions chosen by the product owner: the four KPI tiles and the three Coffee Corner stats carry a small muted icon so they scan at a glance.
-8. **Mobile first.** Everything works at a 390 px width without horizontal scrolling. Tables become lists of cards.
+7. **Icons are minimal.** Use them only for actions (↻, ⋯, send) and for ⓘ. Card titles get no icon, except the AI feature (✦) so it stands apart from the computed numbers. Exceptions chosen by the product owner: the three KPI values and the Coffee Corner stats in its dialog carry a small muted icon so they scan at a glance.
+8. **Mobile first.** Everything works at a 390 px width without horizontal scrolling. Tables become lists below `lg`. On phones, **Coffee Corner**, **Tagihan kartu** and **Per rekening** form a swipeable carousel (`HomeCarousel`): one full-width card per view with pager dots. Never squeeze two cards side by side to save height. From `sm` up they are a normal grid.
 9. **Light and dark themes are both checked** before release.
 10. **Mascot sparingly** (`NumiMascot` in `components/brand.tsx`).
     - Use it only on the login screen, the error screen, empty states, and the one **Coffee Corner** card on the home page (mood `coffee`, a deliberate exception chosen by the product owner).
     - Never put it in any other card with numbers, in reports, or in every response.
     - Available moods: `happy`, `thinking`, `sad`, `coffee`.
 11. **Logo** is the lowercase wordmark `numi.` with a peach dot (`NumiLogo`). Do not recolor it or add symbols.
-12. **Coffee Corner palette** (exception chosen by the product owner): the Coffee Corner card alone uses the warm `coffee-*` tokens (`coffee-cream` surface, `coffee-foam` chip/track/dividers, `coffee-latte` progress and icons, `coffee-mocha` chip text) and carries one short mood line under its title ("Sedikit kopi, mood lebih baik ☕"). No other card uses these tokens or a subtitle.
-13. **Tagihan kartu** status chip: muted while the bill is far off, `warning` when due in 0–3 days (the owner has to act), `destructive` once overdue, and primary when paid (`success` stays reserved for positive cash flow). Amounts and dates always show; the due countdown reads "Besok", "3 hari lagi", "Lewat 2 hari".
+12. **Coffee Corner palette** (exception chosen by the product owner): the Coffee Corner card alone uses the warm `coffee-*` tokens (`coffee-cream` surface, `coffee-foam` chip/track/dividers, `coffee-latte` progress and icons, `coffee-mocha` chip text). The card shows today's coffee, its daily budget bar and the mascot; the stats and ⓘ live in its dialog. No other card uses these tokens.
+13. **Tagihan kartu** status chip: muted while the bill is far off, `warning` when due in 0–3 days (the owner has to act), `destructive` once overdue, and primary when paid (`success` stays reserved for positive cash flow). The card shows the remaining bill, its due date, a bar for the part already paid, and the spending of the running cycle; the rest is in its dialog. The due countdown reads "Besok", "3 hari lagi", "Lewat 2 hari".
 14. **Version label**: the release tag (`v1.7.1`, or `staging main@sha` on staging) is shown as small muted text at the bottom of the account menu and under the PIN keypad. It is baked in at build time from the deploy script; a local build shows `dev`.
-15. **Per rekening**: the bar is always the account's share of spending. Budget status is a text line under it: "On track" muted, "Perlu dijaga" `warning`, "Lewat" `destructive`. Tapping a row opens the account detail, which holds the transaction filter.
+15. **Per rekening**: one stacked bar with the three largest accounts and "Lainnya" as shares of spending. A red icon marks an account over its budget. The dialog lists every account with its budget status: "On track" muted, "Perlu dijaga" `warning`, "Lewat" `destructive`. Tapping a row opens the account detail, which links to its transactions.
+16. **Kategori**: spending and budget share one card. The bar is always budget used, so a category without a budget has no bar. Tapping a row opens **Transaksi** filtered to it.
+17. **Details behind one arrow.** A card answers one question; everything secondary opens from the arrow in its title row (`OpenableHeader` and `DetailDialog`).
+18. **Navigation**: Ringkasan, Transaksi, Utang, Laporan. **Pengaturan** is in the desktop header and, on phones, in the account menu. Ringkasan shows the 5 latest transactions; search and filters live on the Transaksi page. The savings rate lives in Laporan.
 
 ## 2a. Copy (UI and bot)
 
@@ -64,6 +67,6 @@ Follow the tone of voice in [BRAND.md §2](BRAND.md#2-brand-personality):
 - [ ] No new subtitle sentence or text under a field.
 - [ ] Explanations sit in ⓘ, or are deleted if they only restate the label.
 - [ ] Labels have at most 3 words; empty states fit on one line.
-- [ ] Compact cards show only the key number; percentages and breakdowns live in the **Lihat semua** dialog (Anggaran, Per rekening).
+- [ ] Compact cards show only the key number; percentages and breakdowns live in the card's detail dialog.
 - [ ] Only Numi color tokens; copy uses "kamu" and the brand tone.
 - [ ] Checked at 390 px and on desktop, in light and dark themes, with no console errors.

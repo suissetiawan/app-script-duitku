@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { CircleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
-import { COMPACT_ROWS, Empty, Rows, SelectableRow } from '@/components/BreakdownCards'
-import { DetailDialog, ViewAllButton } from '@/components/DetailDialog'
+import { Empty, Rows, SelectableRow } from '@/components/BreakdownCards'
+import { DetailDialog, OpenableHeader } from '@/components/DetailDialog'
 import { RupiahText } from '@/components/RupiahText'
 import { InfoTip } from '@/components/settings/shared'
 import { cappedPercent } from '@/lib/format'
@@ -40,17 +41,16 @@ function StatusLine({ status, remaining }: { status: BudgetStatus; remaining: nu
   )
 }
 
-function AccountRows({ rows, selectedId, onOpen }: {
+function AccountRows({ rows, onOpen }: {
   rows: AccountBudget[]
-  selectedId?: string | null
   onOpen: (accountId: string) => void
 }) {
   return (
     <ul className="space-y-3">
       {rows.map(a => (
         <li key={a.account_id}>
-          <SelectableRow active={selectedId === a.account_id} onSelect={() => onOpen(a.account_id)}>
-            <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
+          <SelectableRow onSelect={() => onOpen(a.account_id)}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="truncate">{a.account_name}</span>
               <span className="shrink-0 tabular-nums">
                 <RupiahText amount={a.amount} /> <span className="text-muted-foreground">· {a.share_pct}%</span>
@@ -58,7 +58,7 @@ function AccountRows({ rows, selectedId, onOpen }: {
             </div>
             <Progress value={a.share_pct} aria-label={`${a.account_name} ${a.share_pct}%`} />
             {a.planned > 0 && (
-              <p className="text-[13px] sm:text-xs"><StatusLine status={a.status} remaining={a.remaining} /></p>
+              <p className="text-xs"><StatusLine status={a.status} remaining={a.remaining} /></p>
             )}
           </SelectableRow>
         </li>
@@ -70,14 +70,14 @@ function AccountRows({ rows, selectedId, onOpen }: {
 function AllocatedRow({ c }: { c: AccountBudgetCategory }) {
   return (
     <li className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="truncate">{c.category_name}</span>
-        <span className="shrink-0 text-[13px] sm:text-xs"><StatusLine status={c.status} remaining={c.remaining} /></span>
+        <span className="shrink-0 text-xs"><StatusLine status={c.status} remaining={c.remaining} /></span>
       </div>
       {c.planned > 0 && (
         <Progress value={Math.min(100, c.used_pct)} aria-label={`${c.category_name} ${c.used_pct}%`} className={BAR_COLOR[c.status]} />
       )}
-      <p className="text-[13px] text-muted-foreground tabular-nums sm:text-xs">
+      <p className="text-xs text-muted-foreground tabular-nums">
         <RupiahText amount={c.spent_total} />
         {c.planned > 0 && <> dari <RupiahText amount={c.planned} /> · {cappedPercent(c.used_pct)}</>}
         {c.spent_elsewhere > 0 && <> · <RupiahText amount={c.spent_elsewhere} /> dari rekening lain</>}
@@ -89,11 +89,11 @@ function AllocatedRow({ c }: { c: AccountBudgetCategory }) {
 function OutsideRow({ c }: { c: AccountBudgetCategory }) {
   return (
     <li className="space-y-0.5">
-      <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="truncate">{c.category_name}</span>
         <RupiahText amount={c.spent_here} className="shrink-0" />
       </div>
-      <p className="text-[13px] sm:text-xs">
+      <p className="text-xs">
         <StatusLine status={c.status} remaining={c.remaining} />
         {c.budget_account_name && <span className="text-muted-foreground"> · alokasi {c.budget_account_name}</span>}
       </p>
@@ -101,16 +101,15 @@ function OutsideRow({ c }: { c: AccountBudgetCategory }) {
   )
 }
 
-function AccountDetail({ account: a, filtered, onFilter, onAllocate }: {
+function AccountDetail({ account: a, onTransactions, onAllocate }: {
   account: AccountBudget
-  filtered: boolean
-  onFilter: () => void
+  onTransactions: () => void
   onAllocate: () => void
 }) {
   return (
     <div className="min-w-0 space-y-6">
       <div>
-        <p className="text-[13px] text-muted-foreground sm:text-xs">Pengeluaran</p>
+        <p className="text-xs text-muted-foreground">Pengeluaran</p>
         <p className="text-2xl font-semibold tabular-nums"><RupiahText amount={a.amount} /></p>
       </div>
       {a.allocated.length > 0 && (
@@ -121,7 +120,7 @@ function AccountDetail({ account: a, filtered, onFilter, onAllocate }: {
               <InfoTip label="Alokasi anggaran">Terpakai dihitung dari semua rekening, jadi angkanya sama dengan kartu Anggaran.</InfoTip>
             </div>
             {a.planned > 0 && (
-              <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums sm:text-xs">
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 <RupiahText amount={a.used} /> dari <RupiahText amount={a.planned} />
               </span>
             )}
@@ -137,7 +136,7 @@ function AccountDetail({ account: a, filtered, onFilter, onAllocate }: {
       )}
       <div className="flex flex-wrap gap-2">
         {a.amount > 0 && (
-          <Button type="button" className="h-11 sm:h-8" onClick={onFilter}>{filtered ? 'Hapus filter' : 'Lihat transaksi'}</Button>
+          <Button type="button" className="h-11 sm:h-8" onClick={onTransactions}>Lihat transaksi</Button>
         )}
         <Button type="button" variant="outline" className="h-11 sm:h-8" onClick={onAllocate}>Atur alokasi</Button>
       </div>
@@ -150,16 +149,30 @@ function fromAmounts(rows: AccountAmount[] = []): AccountBudget[] {
   return rows.map(r => ({ ...r, planned: 0, used: 0, remaining: 0, used_pct: 0, status: 'no_budget', allocated: [], outside: [] }))
 }
 
+const SHOWN = 3
+/** One hue, strongest for the largest account, so the bar stays calm. */
+const SEGMENTS = ['bg-primary', 'bg-primary/60', 'bg-primary/35', 'bg-foreground/15']
+
+interface Segment { id: string; name: string; pct: number; over: boolean }
+
+/** The three largest accounts; the rest become "Lainnya". */
+function segments(rows: AccountBudget[]): Segment[] {
+  const used = rows.filter(a => a.amount > 0 || a.status === 'over')
+  const top = used.slice(0, SHOWN).map(a => ({ id: a.account_id, name: a.account_name, pct: a.share_pct, over: a.status === 'over' }))
+  const rest = used.slice(SHOWN)
+  if (!rest.length) return top
+  return [...top, { id: 'rest', name: 'Lainnya', pct: Math.max(0, 100 - top.reduce((s, a) => s + a.pct, 0)), over: rest.some(a => a.status === 'over') }]
+}
+
 /**
- * Spending per paying account and the budgets allocated to it (transfers and reversals excluded).
- * The bar is the account's share of spending; the line below it is the budget status.
+ * Spending per paying account (transfers and reversals excluded) as one bar. Amounts,
+ * budgets and the transactions of one account open from the arrow.
  */
-export function AccountCard({ budgets, amounts, loading, selectedId, onSelect, onAllocate }: {
+export function AccountCard({ budgets, amounts, loading, onTransactions, onAllocate }: {
   budgets?: AccountBudget[]
   amounts?: AccountAmount[]
   loading: boolean
-  selectedId?: string | null
-  onSelect: (accountId: string, accountName: string) => void
+  onTransactions: (accountId: string, accountName: string) => void
   onAllocate: () => void
 }) {
   const [listOpen, setListOpen] = useState(false)
@@ -167,6 +180,7 @@ export function AccountCard({ budgets, amounts, loading, selectedId, onSelect, o
   const [detailId, setDetailId] = useState<string | null>(null)
   const rows = budgets ?? fromAmounts(amounts)
   const detail = rows.find(a => a.account_id === detailId)
+  const parts = segments(rows)
 
   function openDetail(id: string) {
     setListOpen(false)
@@ -176,24 +190,34 @@ export function AccountCard({ budgets, amounts, loading, selectedId, onSelect, o
 
   return (
     <Card className="h-full">
-      <CardHeader>
-        <CardTitle className="text-base sm:text-sm">Per rekening</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-3">
-        {loading ? <Rows /> : !rows.length ? <Empty>Belum ada pengeluaran.</Empty> : (
-          <AccountRows rows={rows.slice(0, COMPACT_ROWS)} selectedId={selectedId} onOpen={openDetail} />
+      <OpenableHeader title="Per rekening" onOpen={rows.length ? () => setListOpen(true) : undefined} />
+      <CardContent>
+        {loading ? <Rows count={2} /> : !parts.length ? <Empty>Belum ada pengeluaran.</Empty> : (
+          <div className="space-y-4">
+            <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+              {parts.map((p, i) => p.pct > 0 && <span key={p.id} style={{ flexGrow: p.pct }} className={cn('basis-0', SEGMENTS[i])} />)}
+            </div>
+            <ul className="space-y-2">
+              {parts.map((p, i) => (
+                <li key={p.id} className="flex items-center gap-2 text-sm">
+                  <span aria-hidden className={cn('size-2 shrink-0 rounded-full', SEGMENTS[i])} />
+                  <span className="truncate">{p.name}</span>
+                  {p.over && <CircleAlert role="img" aria-label="Lewat anggaran" className="size-3.5 shrink-0 text-destructive" />}
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{p.pct}%</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
-        {rows.length > COMPACT_ROWS && <div className="mt-auto"><ViewAllButton onClick={() => setListOpen(true)} /></div>}
       </CardContent>
       <DetailDialog open={listOpen} onOpenChange={setListOpen} title="Per rekening">
-        <AccountRows rows={rows} selectedId={selectedId} onOpen={openDetail} />
+        <AccountRows rows={rows} onOpen={openDetail} />
       </DetailDialog>
       <DetailDialog open={detailOpen && !!detail} onOpenChange={setDetailOpen} title={detail?.account_name ?? ''}>
         {detail && (
           <AccountDetail
             account={detail}
-            filtered={selectedId === detail.account_id}
-            onFilter={() => { setDetailOpen(false); onSelect(detail.account_id, detail.account_name) }}
+            onTransactions={() => { setDetailOpen(false); onTransactions(detail.account_id, detail.account_name) }}
             onAllocate={() => { setDetailOpen(false); onAllocate() }}
           />
         )}

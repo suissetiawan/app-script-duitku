@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { LogOut, Monitor, Moon, Settings, Sun, User } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -6,13 +5,12 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NumiLogo } from '@/components/brand'
-import { formatHeaderStatus } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { APP_VERSION } from '@/lib/version'
 import type { ThemePref } from '@/lib/theme'
 
-export type View = 'overview' | 'debts' | 'reports' | 'settings'
+export type View = 'overview' | 'transactions' | 'debts' | 'reports' | 'settings'
 
 interface Props {
   env: 'production' | 'staging'
@@ -23,52 +21,42 @@ interface Props {
   onLogout: () => void
 }
 
-function HeaderClockPill() {
-  const [status, setStatus] = useState(() => formatHeaderStatus())
-
-  useEffect(() => {
-    const id = setInterval(() => setStatus(formatHeaderStatus()), 15_000)
-    return () => clearInterval(id)
-  }, [])
-
-  return (
-    <div
-      aria-label={`${status.date}, ${status.time}`}
-      className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium whitespace-nowrap tabular-nums shadow-2xs sm:px-3 sm:text-xs"
-    >
-      <span className="text-muted-foreground">{status.date}</span>
-      <span aria-hidden className="size-1 rounded-full bg-brand-peach" />
-      <span className="text-foreground">{status.clock}</span>
-      <span className="hidden text-muted-foreground sm:inline">WIB</span>
-    </div>
-  )
-}
+const NAV: { value: View; label: string }[] = [
+  { value: 'overview', label: 'Ringkasan' },
+  { value: 'transactions', label: 'Transaksi' },
+  { value: 'debts', label: 'Utang' },
+  { value: 'reports', label: 'Laporan' },
+  { value: 'settings', label: 'Pengaturan' }
+]
 
 export function AppHeader(p: Props) {
   return (
-    <header className="shrink-0 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:sticky sm:top-0 sm:z-30">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-4">
-          <div className="flex items-center gap-2">
-            <NumiLogo className="text-xl" />
-            {p.env === 'staging' && (
-              <Badge variant="outline" className="border-warning/60 text-warning">Staging</Badge>
-            )}
-          </div>
-          <Tabs value={p.view} onValueChange={v => p.onViewChange(v as View)} className="hidden sm:flex">
-            <TabsList>
-              <TabsTrigger value="overview">Ringkasan</TabsTrigger>
-              <TabsTrigger value="debts">Utang</TabsTrigger>
-              <TabsTrigger value="reports">Laporan</TabsTrigger>
-              <TabsTrigger value="settings">Pengaturan</TabsTrigger>
-            </TabsList>
-          </Tabs>
+    <header className="shrink-0 border-b bg-background sm:sticky sm:top-0 sm:z-30">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:h-16 sm:gap-8 sm:px-6">
+        <div className="flex items-center gap-2">
+          <NumiLogo className="text-2xl" />
+          {p.env === 'staging' && <Badge variant="outline" className="text-muted-foreground">Staging</Badge>}
         </div>
+        <nav aria-label="Navigasi utama" className="hidden items-center gap-1 sm:flex">
+          {NAV.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => p.onViewChange(value)}
+              aria-current={p.view === value ? 'page' : undefined}
+              className={cn(
+                'h-9 rounded-lg px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-muted',
+                p.view === value ? 'bg-muted font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <HeaderClockPill />
+        <div className="ml-auto">
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Menu akun" />}>
+            <DropdownMenuTrigger render={<Button variant="ghost" aria-label="Menu akun" className={cn('size-11 rounded-full p-0 sm:size-10', p.view === 'settings' && 'bg-muted sm:bg-transparent')} />}>
               <User />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">

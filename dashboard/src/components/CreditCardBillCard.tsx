@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, ChevronRight, Receipt, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { DetailDialog, OpenableHeader } from '@/components/DetailDialog'
 import { Progress } from '@/components/ui/progress'
-import { DetailDialog } from '@/components/DetailDialog'
 import { RupiahText } from '@/components/RupiahText'
 import { InfoTip } from '@/components/settings/shared'
 import { api } from '@/lib/api'
@@ -62,7 +61,7 @@ function chipText(c: CreditCardBill): string {
 
 function StatusChip({ bill, className }: { bill: CreditCardBill; className?: string }) {
   return (
-    <span className={cn('rounded-full px-2.5 py-0.5 text-[13px] font-medium whitespace-nowrap sm:text-xs', STATUS_TONE[bill.status], className)}>
+    <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap', STATUS_TONE[bill.status], className)}>
       {chipText(bill)}
     </span>
   )
@@ -142,9 +141,9 @@ interface Props {
 }
 
 /**
- * Tagihan kartu: what is still due on the printed statement, when, and what has been
- * charged since. A read-only view over transactions: repayments are transfers, so
- * nothing here adds to Pengeluaran.
+ * Tagihan kartu: what is due, when, and how much of it is paid. The cycle and total debt open
+ * from the arrow. A read-only view over transactions: repayments are transfers, so nothing here
+ * adds to Pengeluaran.
  */
 export function CreditCardBillCard({ bills, onSetup }: Props) {
   const [open, setOpen] = useState(false)
@@ -152,98 +151,41 @@ export function CreditCardBillCard({ bills, onSetup }: Props) {
   if (!bill) return null
 
   const owing = bill.remaining_statement > 0
-  const paidPct = bill.statement_amount > 0 ? Math.round((bill.paid_since_statement / bill.statement_amount) * 100) : 0
+  const paid = bill.paid_since_statement
+  const paidPct = bill.statement_amount > 0 ? Math.min(100, Math.floor((paid * 100) / bill.statement_amount)) : 0
   const hero = bill.configured ? (owing ? bill.remaining_statement : bill.running_amount) : bill.total_outstanding
-  const caption = !bill.configured
-    ? `Utang kartu · ${bill.account_name}`
+  const when = !bill.configured
+    ? 'Utang kartu'
     : owing
-      ? `Sisa tagihan · ${bill.account_name}`
-      : `Est. tagihan${bill.next_statement_date ? ` ${shortDate(bill.next_statement_date)}` : ''} · ${bill.account_name}`
-  const hasCycleBreakdown = bill.configured && !owing && ((bill.cycle_charges ?? 0) > 0 || (bill.paid_early ?? 0) > 0 || (bill.prior_credit ?? 0) > 0)
-  const heroTone = bill.status === 'overdue' ? 'text-destructive' : bill.status === 'due_soon' ? 'text-warning' : ''
-
-  const facts: { Icon: LucideIcon; value: ReactNode; label: string }[] = []
-  if (bill.configured) {
-    if (owing) facts.push({ Icon: Receipt, value: <RupiahText amount={bill.running_amount} />, label: 'Berjalan' })
-    else facts.push({ Icon: Receipt, value: <RupiahText amount={bill.total_outstanding} />, label: 'Total utang' })
-    if (bill.due_date && owing) facts.push({ Icon: CalendarDays, value: shortDate(bill.due_date), label: 'Jatuh tempo' })
-    else if (bill.next_statement_date) facts.push({ Icon: CalendarDays, value: shortDate(bill.next_statement_date), label: 'Cetak berikutnya' })
-  }
+      ? (bill.due_date ? `Jatuh tempo ${shortDate(bill.due_date)}` : 'Sisa tagihan')
+      : `Berjalan${bill.next_statement_date ? `, cetak ${shortDate(bill.next_statement_date)}` : ''}`
 
   return (
     <Card className="h-full">
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <CardTitle className="text-base sm:text-sm">Tagihan kartu</CardTitle>
-          <InfoTip label="Tagihan kartu">
-            Dihitung dari pembelian dengan kartu. Pelunasan dicatat sebagai transfer ke akun kartu, jadi tidak dihitung sebagai pengeluaran dua kali.
-          </InfoTip>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
+      <OpenableHeader title="Tagihan kartu" onOpen={() => setOpen(true)} />
+      <CardContent className="flex flex-1 flex-col">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-2xl font-semibold tracking-tight tabular-nums"><RupiahText amount={hero} /></p>
           <StatusChip bill={bill} />
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Lihat semua" onClick={() => setOpen(true)} className="-mr-1 text-muted-foreground">
-            <ChevronRight />
-          </Button>
         </div>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-4">
-        <div className="space-y-2">
-          <div className="space-y-0.5">
-            <p className={cn('text-2xl font-semibold tabular-nums tracking-tight', heroTone)}>
-              <RupiahText amount={hero} />
-            </p>
-            <p className="truncate text-[13px] text-muted-foreground sm:text-xs">{caption}</p>
-          </div>
-          {bill.configured && owing && bill.paid_since_statement > 0 && (
-            <div className="flex items-center gap-2">
-              <Progress value={Math.min(100, paidPct)} aria-label={`Sudah dibayar ${paidPct}% dari tagihan`} className="flex-1" />
-              <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground sm:text-xs">{paidPct}%</span>
+        <p className="mt-1 text-xs text-muted-foreground">{bills.cards.length > 1 && `${bill.account_name} · `}{when}</p>
+        {bill.configured && bill.statement_amount > 0 && (
+          <div className="mt-auto pt-4">
+            <Progress value={paidPct} aria-label={`Tagihan terbayar ${paidPct}%`} />
+            <div className="mt-2 flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+              <span>Dibayar <RupiahText amount={paid} /></span>
+              {owing && <span>Siklus ini <RupiahText amount={bill.cycle_charges ?? bill.running_amount} /></span>}
             </div>
-          )}
-          {hasCycleBreakdown && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground sm:text-xs">
-              <span className="tabular-nums">
-                Belanja <RupiahText amount={bill.cycle_charges ?? 0} />
-              </span>
-              {(bill.paid_early ?? 0) > 0 && (
-                <span className="tabular-nums">
-                  · Dibayar <RupiahText amount={bill.paid_early ?? 0} />
-                </span>
-              )}
-              {(bill.prior_credit ?? 0) > 0 && (
-                <span className="tabular-nums">
-                  · Saldo lebih <RupiahText amount={bill.prior_credit ?? 0} />
-                </span>
-              )}
-              {(bill.overpaid_amount ?? 0) > 0 && (
-                <span className="tabular-nums text-primary">
-                  · Lebih <RupiahText amount={bill.overpaid_amount ?? 0} />
-                </span>
-              )}
-            </div>
-          )}
-          {!bill.configured && onSetup && (
-            <button type="button" onClick={onSetup} className="text-[13px] font-medium text-primary underline-offset-4 hover:underline sm:text-xs">
-              Atur tanggal tagihan
-            </button>
-          )}
-        </div>
-        {facts.length > 0 && (
-          <div className="mt-auto grid divide-x border-t pt-3" style={{ gridTemplateColumns: `repeat(${facts.length}, minmax(0, 1fr))` }}>
-            {facts.map(({ Icon, value, label }) => (
-              <div key={label} className="flex min-w-0 items-center gap-2.5 px-3 first:pl-0 last:pr-0">
-                <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold tabular-nums sm:text-sm">{value}</p>
-                  <p className="truncate text-[13px] text-muted-foreground sm:text-xs">{label}</p>
-                </div>
-              </div>
-            ))}
           </div>
         )}
       </CardContent>
 
-      <DetailDialog open={open} onOpenChange={setOpen} title="Tagihan kartu">
+      <DetailDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Tagihan kartu"
+        info="Dihitung dari pembelian dengan kartu. Pelunasan dicatat sebagai transfer ke akun kartu, jadi tidak dihitung sebagai pengeluaran dua kali."
+      >
         <div className="space-y-3">
           {bills.cards.length > 1 && (
             <div className="space-y-0.5">

@@ -487,13 +487,13 @@ Bot chat tidak terpengaruh oleh login dashboard.
 
 ### Isi dashboard
 
-Dashboard punya tiga tab: **Ringkasan**, **Laporan**, dan **Pengaturan**.
+Menu dashboard: **Ringkasan**, **Transaksi**, **Utang**, **Laporan**, dan **Pengaturan**. Di HP, Pengaturan dibuka dari ikon akun di kanan atas.
 
 **Ringkasan**, dari atas ke bawah:
 
 - **Hari ini:** pengeluaran hari ini per kategori, dengan bar batas harian. Kartu ini selalu menampilkan hari ini, apa pun bulan yang dipilih.
-- Ringkasan bulan, pengeluaran **per kategori**, **per rekening**, dan anggaran untuk bulan yang dipilih. Per rekening menghitung rekening yang dipakai membayar: belanja kartu kredit masuk ke kartu itu, sedangkan transfer (termasuk bayar tagihan kartu) tidak dihitung.
-- Daftar transaksi.
+- Total bulan yang dipilih, lalu Coffee Corner, Tagihan kartu, dan **Per rekening** (di HP bisa digeser), serta **Kategori** beserta anggarannya. Rincian tiap kartu dibuka lewat panah di judulnya. Per rekening menghitung rekening yang dipakai membayar: belanja kartu kredit masuk ke kartu itu, sedangkan transfer (termasuk bayar tagihan kartu) tidak dihitung.
+- Lima transaksi terbaru. Pencarian, filter, dan daftar lengkapnya ada di menu **Transaksi**.
 
 **Laporan** berisi laporan yang sama dengan perintah `/numi` di Slack, dengan angka yang sama:
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  cappedPercent, digitsOnly, formatCompactRupiah, formatFriendlyGreeting, formatHeaderStatus, formatRupiah,
+  cappedPercent, digitsOnly, formatCompactRupiah, formatFriendlyGreeting, formatRupiah,
   greetingForHour, groupDigits, halfHourTimes, isCustomPayday, monthLabel, percent, periodForDate,
   periodRange, shiftMonth, shortDate, shortRange, toMonthKey
 } from './format'
@@ -138,14 +138,10 @@ describe('header status & greeting helpers (Asia/Jakarta)', () => {
     expect(greetingForHour(21).title).toContain('Selamat malam')
     expect(greetingForHour(2).title).toContain('Selamat malam')
   })
-  test('formatHeaderStatus and formatFriendlyGreeting use Asia/Jakarta', () => {
+  test('formatFriendlyGreeting uses Asia/Jakarta', () => {
     // 2026-12-05T14:08:00Z = 21:08 WIB on Sab, 5 Des 2026
     const sample = new Date('2026-12-05T14:08:00Z')
-    const status = formatHeaderStatus(sample)
     const greeting = formatFriendlyGreeting(sample)
-    expect(status.clock).toBe('21:08')
-    expect(status.time).toBe('21:08 WIB')
-    expect(status.date).toMatch(/5/)
     expect(greeting.title).toContain('Selamat malam')
   })
 })

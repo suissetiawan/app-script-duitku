@@ -7,7 +7,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
 import { BottomNav } from '@/components/BottomNav'
 import { AccountCard } from '@/components/AccountCard'
-import { BudgetCard, CategoryCard } from '@/components/BreakdownCards'
+import { CategoryCard } from '@/components/BreakdownCards'
 import { CoffeeCornerCard } from '@/components/CoffeeCornerCard'
 import { CreditCardBillCard, useCreditCardBills } from '@/components/CreditCardBillCard'
 import { DailyTrendCard } from '@/components/DailyTrendCard'
@@ -23,7 +23,7 @@ import { TodayCard } from '@/components/TodayCard'
 import { LoginScreen } from '@/components/LoginScreen'
 import { SettingsPage, type SettingsSection } from '@/components/SettingsPage'
 import { TransactionDialog } from '@/components/TransactionDialog'
-import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
+import { RecentTransactionsCard, TransactionsCard, type FilterOption, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isMockMode, session } from '@/lib/api'
 import { formatFriendlyGreeting, periodForDate } from '@/lib/format'
 import { pageCache } from '@/lib/pageCache'
@@ -82,10 +82,11 @@ export default function App() {
 
   // No month chosen = the running period, which the server knows. Never copied into `month`,
   // because that would load the same page twice.
+  const showsOverview = view === 'overview' || view === 'transactions'
   const overviewPage = usePageData<Overview>({
     key: `overview:${month ?? 'current'}`,
     fetch: force => api.overview(token!, month ?? undefined, force),
-    enabled: !!token && view === 'overview',
+    enabled: !!token && showsOverview,
     onError: err => handleError(err, 'Gagal memuat data')
   })
   const { data: overview, loading, reload: reloadOverview } = overviewPage
@@ -150,7 +151,34 @@ export default function App() {
     refreshAfterSave()
   }
 
-  const showPace = loading || !!overview?.period_progress
+  const canRecord = (overview?.accounts?.length ?? 0) > 0
+  const editTransaction = canRecord ? (t: Transaction) => setTxnDialog({ open: true, editing: t }) : undefined
+
+  /** Opens the Transaksi page showing only what was tapped. */
+  function openTransactions(only: { category?: FilterOption; account?: FilterOption } = {}) {
+    setFilter('all')
+    setSearch('')
+    setCatFilter(only.category ?? null)
+    setAccFilter(only.account ?? null)
+    openView('transactions')
+  }
+
+  const periodActions = (
+    <div className="flex items-center gap-3">
+      <MonthPicker
+        value={month ?? overview?.month ?? periodForDate(new Date(), periodConfig)}
+        onChange={m => { setMonth(m === periodForDate(new Date(), periodConfig) ? null : m); setCatFilter(null); setAccFilter(null) }}
+        period={periodConfig}
+        compactOnMobile
+      />
+      {canRecord && (
+        <Button size="lg" onClick={() => setTxnDialog({ open: true, editing: null })} className="hidden px-4 sm:inline-flex sm:h-10 sm:px-4">
+          <Plus />
+          Catat transaksi
+        </Button>
+      )}
+    </div>
+  )
 
   async function saveDebt(input: DebtInput) {
     if (!token) return
@@ -185,7 +213,7 @@ export default function App() {
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-muted/40 sm:static sm:block sm:min-h-svh sm:overflow-x-clip sm:overflow-y-visible">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background sm:static sm:block sm:min-h-svh sm:overflow-x-clip sm:overflow-y-visible">
       <AppHeader
         env={env}
         view={view}
@@ -197,9 +225,9 @@ export default function App() {
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain sm:overflow-visible">
         <PullToRefresh
           scrollRef={scrollRef}
-          onRefresh={() => (view === 'overview' ? reloadOverview() : (viewRefreshRef.current?.() ?? Promise.resolve()))}
+          onRefresh={() => (showsOverview ? reloadOverview() : (viewRefreshRef.current?.() ?? Promise.resolve()))}
         />
-        <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
+        <main className="mx-auto max-w-7xl space-y-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:py-8 sm:pb-12">
         {view === 'debts' ? (
           <DebtsPage
             token={token}
@@ -225,100 +253,88 @@ export default function App() {
             onError={handleError}
           />
         ) : (
-          <div aria-busy={overviewPage.updating} className={cn('space-y-4 transition-opacity sm:space-y-6', overviewPage.updating && 'opacity-60')}>
-            <HomeGreeting
-              action={(
-                <MonthPicker
-                  value={month ?? overview?.month ?? periodForDate(new Date(), periodConfig)}
-                  onChange={m => { setMonth(m === periodForDate(new Date(), periodConfig) ? null : m); setCatFilter(null); setAccFilter(null) }}
-                  period={periodConfig}
-                  compactOnMobile
+          <div aria-busy={overviewPage.updating} className={cn('space-y-4 transition-opacity sm:space-y-5', overviewPage.updating && 'opacity-60')}>
+            {view === 'transactions' ? (
+              <>
+                <PageHeading title="Transaksi" action={periodActions} />
+                <TransactionsCard
+                  items={items}
+                  loading={loading && !items}
+                  periodKey={month ?? 'current'}
+                  filter={filter}
+                  onFilterChange={setFilter}
+                  search={search}
+                  onSearchChange={setSearch}
+                  categories={filterOptions.categories}
+                  accounts={filterOptions.accounts}
+                  categoryId={catFilter?.id}
+                  accountId={accFilter?.id}
+                  onCategoryChange={setCatFilter}
+                  onAccountChange={setAccFilter}
+                  onEdit={editTransaction}
+                  onReverse={reverse}
                 />
-              )}
-            />
-            {showPace ? (
-              <Card className="grid grid-cols-2 divide-x [--card-spacing:--spacing(3.5)] sm:[--card-spacing:--spacing(4)]">
-                <div className="min-w-0 md:pr-6">
-                  <TodayCard data={today} loading={loading} bare />
-                </div>
-                <div className="min-w-0 md:pl-6">
-                  <PaceCard
-                    period={overview?.period}
-                    progress={overview?.period_progress}
-                    budgets={summary?.budget_progress}
-                    totalExpense={summary?.summary.total_expense ?? 0}
-                    loading={loading && !overview}
-                    bare
-                  />
-                </div>
-              </Card>
+              </>
             ) : (
-              <TodayCard data={today} loading={loading} />
+              <>
+                <HomeGreeting action={periodActions} />
+                <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+                  <Card className="grid grid-cols-2 gap-0 divide-x">
+                    <TodayCard data={today} loading={loading} />
+                    <PaceCard
+                      period={overview?.period}
+                      progress={overview?.period_progress}
+                      budgets={summary?.budget_progress}
+                      totalExpense={summary?.summary.total_expense ?? 0}
+                      loading={loading}
+                    />
+                  </Card>
+                  <KpiCards summary={summary?.summary} loading={loading && !summary} />
+                </div>
+                <HomeCarousel label="Sorotan">
+                  <CoffeeCornerCard
+                    token={token}
+                    month={overview?.month ?? null}
+                    data={overview?.coffee}
+                    refreshKey={overview?.generated_at}
+                    onBudgetSaved={refreshAfterSave}
+                    periodConfig={periodConfig}
+                    onError={handleError}
+                  />
+                  {cardBills?.has_cards && <CreditCardBillCard bills={cardBills} onSetup={() => openView('settings')} />}
+                  <AccountCard
+                    budgets={summary?.account_budgets?.accounts}
+                    amounts={summary?.expense_by_account}
+                    loading={loading && !summary}
+                    onAllocate={() => openView('settings', 'budgets')}
+                    onTransactions={(id, name) => openTransactions({ account: { id, name } })}
+                  />
+                </HomeCarousel>
+                <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+                  <CategoryCard
+                    data={summary?.expense_by_category}
+                    budgets={summary?.budget_progress}
+                    total={summary?.summary.total_expense ?? 0}
+                    loading={loading && !summary}
+                    onSelect={(id, name) => openTransactions({ category: { id, name } })}
+                    onBudget={() => openView('settings', 'budgets')}
+                  />
+                  <DailyTrendCard data={overview?.daily_trend} loading={loading && !overview} />
+                </div>
+                <RecentTransactionsCard
+                  items={overview?.transactions.items}
+                  loading={loading && !overview}
+                  onViewAll={() => openTransactions()}
+                  onEdit={editTransaction}
+                  onReverse={reverse}
+                />
+              </>
             )}
-            <KpiCards summary={summary?.summary} loading={loading && !summary} />
-            <HomeCarousel label="Sorotan">
-              <CoffeeCornerCard
-                token={token}
-                month={overview?.month ?? null}
-                data={overview?.coffee}
-                refreshKey={overview?.generated_at}
-                onBudgetSaved={refreshAfterSave}
-                periodConfig={periodConfig}
-                onError={handleError}
-              />
-              {cardBills?.has_cards && <CreditCardBillCard bills={cardBills} onSetup={() => openView('settings')} />}
-              <AccountCard
-                budgets={summary?.account_budgets?.accounts}
-                amounts={summary?.expense_by_account}
-                loading={loading && !summary}
-                onAllocate={() => openView('settings', 'budgets')}
-                selectedId={accFilter?.id}
-                onSelect={(id, name) => {
-                  const next = accFilter?.id === id ? null : { id, name }
-                  setAccFilter(next)
-                  // Picked inside the account dialog: bring the filtered list into view.
-                  if (next) setTimeout(() => document.getElementById('transactions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
-                }}
-              />
-              <CategoryCard
-                data={summary?.expense_by_category}
-                total={summary?.summary.total_expense ?? 0}
-                loading={loading && !summary}
-                selectedId={catFilter?.id}
-                onSelect={(id, name) => {
-                  const next = catFilter?.id === id ? null : { id, name }
-                  setCatFilter(next)
-                  if (next) setTimeout(() => document.getElementById('transactions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
-                }}
-              />
-              <BudgetCard data={summary?.budget_progress} loading={loading && !summary} />
-            </HomeCarousel>
-            <DailyTrendCard data={overview?.daily_trend} loading={loading && !overview} />
-            <div id="transactions" className="scroll-mt-20">
-            <TransactionsCard
-              items={items}
-              loading={loading && !items}
-              periodKey={month ?? 'current'}
-              filter={filter}
-              onFilterChange={setFilter}
-              search={search}
-              onSearchChange={setSearch}
-              categories={filterOptions.categories}
-              accounts={filterOptions.accounts}
-              categoryId={catFilter?.id}
-              accountId={accFilter?.id}
-              onCategoryChange={setCatFilter}
-              onAccountChange={setAccFilter}
-              onAdd={overview?.accounts?.length ? () => setTxnDialog({ open: true, editing: null }) : undefined}
-              onEdit={overview?.accounts?.length ? (t => setTxnDialog({ open: true, editing: t })) : undefined}
-              onReverse={reverse}
-            />
-            </div>
           </div>
         )}
         </main>
       </div>
-      {((view === 'overview' && (overview?.accounts?.length ?? 0) > 0) || view === 'debts') && (
+      {((showsOverview && canRecord) || view === 'debts') && (
         <Button
           onClick={() => (view === 'debts' ? setDebtDialogOpen(true) : setTxnDialog({ open: true, editing: null }))}
           className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 h-12 rounded-full px-5 shadow-lg sm:hidden"
@@ -354,17 +370,17 @@ function HomeGreeting({ action }: { action?: ReactNode }) {
     return () => clearInterval(id)
   }, [])
 
+  return <PageHeading title={greeting.title} subtitle={greeting.message} action={action} />
+}
+
+function PageHeading({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="space-y-1 px-0.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="truncate font-heading text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-            {greeting.title}
-          </h1>
-          <p className="hidden text-sm text-muted-foreground sm:block">{greeting.message}</p>
-        </div>
-        {action && <div className="shrink-0">{action}</div>}
+    <div className="flex items-center justify-between gap-2 sm:pb-2">
+      <div className="min-w-0">
+        <h1 className="truncate text-base font-semibold tracking-tight sm:text-2xl">{title}</h1>
+        {subtitle && <p className="mt-1 hidden text-sm text-muted-foreground lg:block">{subtitle}</p>}
       </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   )
 }

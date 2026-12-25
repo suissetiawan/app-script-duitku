@@ -73,7 +73,7 @@ export function AccountsSettings({ token, accounts, onSaved, onError }: Props) {
       <Card className="py-0">
         <ul className="divide-y">
           {accounts.map(a => (
-            <li key={a.account_id} className="flex items-start gap-3 px-4 py-3">
+            <li key={a.account_id} className="flex items-start gap-3 px-(--card-spacing) py-3">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium">{a.account_name}</span>

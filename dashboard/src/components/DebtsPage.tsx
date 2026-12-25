@@ -126,11 +126,11 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
       <section aria-label="Ringkasan utang piutang" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Card size="sm">
           <CardContent className="space-y-1">
-            <p className="text-[13px] text-muted-foreground sm:text-xs">Piutang aktif</p>
+            <p className="text-xs text-muted-foreground">Piutang aktif</p>
             {loading && !data ? (
               <Skeleton className="h-6 w-24" />
             ) : (
-              <p className={cn('text-xl font-semibold tabular-nums tracking-tight', (sum?.total_receivable_open ?? 0) > 0 && 'text-success')}>
+              <p className={cn('text-2xl font-semibold tabular-nums tracking-tight', (sum?.total_receivable_open ?? 0) > 0 && 'text-success')}>
                 <RupiahText amount={sum?.total_receivable_open ?? 0} />
               </p>
             )}
@@ -139,11 +139,11 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
 
         <Card size="sm">
           <CardContent className="space-y-1">
-            <p className="text-[13px] text-muted-foreground sm:text-xs">Utang aktif</p>
+            <p className="text-xs text-muted-foreground">Utang aktif</p>
             {loading && !data ? (
               <Skeleton className="h-6 w-24" />
             ) : (
-              <p className={cn('text-xl font-semibold tabular-nums tracking-tight', (sum?.total_payable_open ?? 0) > 0 && 'text-destructive')}>
+              <p className={cn('text-2xl font-semibold tabular-nums tracking-tight', (sum?.total_payable_open ?? 0) > 0 && 'text-destructive')}>
                 <RupiahText amount={sum?.total_payable_open ?? 0} />
               </p>
             )}
@@ -152,12 +152,12 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
 
         <Card size="sm" className="col-span-2 lg:col-span-1">
           <CardContent className="space-y-1">
-            <p className="text-[13px] text-muted-foreground sm:text-xs">Posisi bersih</p>
+            <p className="text-xs text-muted-foreground">Posisi bersih</p>
             {loading && !data ? (
               <Skeleton className="h-6 w-24" />
             ) : (
               <p className={cn(
-                'text-xl font-semibold tabular-nums tracking-tight',
+                'text-2xl font-semibold tabular-nums tracking-tight',
                 net > 0 ? 'text-success' : net < 0 ? 'text-destructive' : ''
               )}>
                 <RupiahText amount={net} />
@@ -169,7 +169,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
 
       <Card>
         <CardHeader className="gap-3">
-          <CardTitle className="text-base sm:text-sm">Daftar catatan</CardTitle>
+          <CardTitle className="text-base">Daftar catatan</CardTitle>
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-64">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -204,7 +204,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
 
         <CardContent className="px-0">
           {loading && !data ? (
-            <div className="space-y-3 px-4">
+            <div className="space-y-3 px-(--card-spacing)">
               {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14 w-full" />)}
             </div>
           ) : paged.total === 0 ? (
@@ -222,11 +222,11 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
                   const showPayments = Boolean(expanded[d.debt_id])
 
                   return (
-                    <li key={d.debt_id} className={cn('space-y-2.5 px-4 py-3.5', d.status === 'cancelled' && 'opacity-60')}>
+                    <li key={d.debt_id} className={cn('space-y-2.5 px-(--card-spacing) py-3.5', d.status === 'cancelled' && 'opacity-60')}>
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-[15px] font-medium sm:text-sm">{d.counterparty}</span>
+                            <span className="truncate text-sm font-medium">{d.counterparty}</span>
                             <Badge variant="outline" className={d.debt_type === 'receivable' ? 'border-success/40 text-success' : 'border-border text-muted-foreground'}>
                               {d.debt_type === 'receivable' ? 'Piutang' : 'Utang'}
                             </Badge>
@@ -234,7 +234,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
                             {d.status === 'settled' && <Badge variant="outline" className="border-success/40 text-success">Lunas</Badge>}
                             {d.status === 'cancelled' && <Badge variant="outline">Dibatalkan</Badge>}
                           </div>
-                          <p className="truncate text-[13px] text-muted-foreground sm:text-xs">
+                          <p className="truncate text-xs text-muted-foreground">
                             {d.description}
                             {d.due_date ? ` · tempo ${shortDate(d.due_date)}` : ''}
                           </p>
@@ -242,7 +242,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
 
                         <div className="shrink-0 text-right">
                           <p className={cn(
-                            'text-[15px] font-semibold tabular-nums sm:text-sm',
+                            'text-sm font-semibold tabular-nums ',
                             isOpen && (d.debt_type === 'receivable' ? 'text-success' : 'text-destructive')
                           )}>
                             <RupiahText amount={isOpen ? d.remaining_amount : d.principal_amount} />
@@ -319,7 +319,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
               </ul>
 
               {paged.totalPages > 1 && (
-                <div className="flex items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground tabular-nums">
+                <div className="flex items-center justify-between gap-2 border-t px-(--card-spacing) py-3 text-xs text-muted-foreground tabular-nums">
                   <span>{paged.from}–{paged.to} dari {paged.total}</span>
                   <div className="flex items-center gap-1">
                     <Button

@@ -139,7 +139,7 @@ The palette follows the **brand board**. The first draft of this guideline used 
 | Primary Blue Gray | #58798C | Primary brand color: buttons, progress, focus |
 | Sage Green | #B8D6C8 | Positive states and accents |
 | Peach | #F2C6A6 | Warm highlights, logo dot, mascot cheeks |
-| Cream | #F1F4F5 | Primary background |
+| Cream | #F1F4F5 | Brand background; the dashboard page uses the lighter neutral #FAFBFB |
 | Slate | #263746 | Primary text, mascot outline, dark theme |
 
 Semantic colors:

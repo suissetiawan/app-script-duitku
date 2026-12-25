@@ -125,7 +125,7 @@ export function BudgetsSettings({ token, categories, accounts, period, onSaved, 
         ) : (
           <ul className="divide-y">
             {expense.map(c => (
-              <li key={c.category_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap">
+              <li key={c.category_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-(--card-spacing) py-2.5 sm:flex-nowrap">
                 <label htmlFor={`bgt-${c.category_id}`} className="w-full min-w-0 truncate text-sm sm:w-auto sm:flex-1">{c.category_name}</label>
                 <Select
                   items={accountItems(c)}

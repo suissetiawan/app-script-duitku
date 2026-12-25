@@ -17,13 +17,13 @@ export function SystemSettings({ env, config }: { env: string; config: ConfigIte
         description="Status Script Properties. Nilai rahasia tidak pernah ditampilkan; ubah di Apps Script → Project Settings."
       />
       <Card className="py-0">
-        <div className="flex items-center justify-between px-4 py-3 text-sm">
+        <div className="flex items-center justify-between px-(--card-spacing) py-3 text-sm">
           <span className="text-muted-foreground">Environment</span>
           <span className="font-medium capitalize">{env}</span>
         </div>
         <ul className="divide-y border-t">
           {config.map(c => (
-            <li key={c.name} className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <li key={c.name} className="flex items-center justify-between gap-3 px-(--card-spacing) py-2.5">
               <div className="flex min-w-0 items-center gap-1">
                 <p className="truncate font-mono text-xs">{c.name}{!c.required && <span className="ml-1 font-sans text-muted-foreground">(opsional)</span>}</p>
                 {c.description && <InfoTip label={c.name}>{c.description}</InfoTip>}
