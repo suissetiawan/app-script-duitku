@@ -24,9 +24,9 @@ const accounts: Account[] = [
   { account_id: 'acc_old', account_name: 'Rekening Lama', account_type: 'bank', is_active: false }
 ]
 const categories: Category[] = [
-  { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', keywords: 'makan, minum, kopi', daily_limit: 100000, is_active: true },
-  { category_id: 'cat_transport', category_name: 'Transportation', category_type: 'expense', keywords: 'bensin, parkir, tol', is_active: true },
-  { category_id: 'cat_subs', category_name: 'Langganan', category_type: 'expense', ai_notes: 'Netflix, Spotify, iCloud', is_active: true },
+  { category_id: 'cat_food', category_name: 'Food & Beverage', category_type: 'expense', keywords: 'makan, minum, kopi', daily_limit: 100000, budget_account_id: 'acc_bca_debit', is_active: true },
+  { category_id: 'cat_transport', category_name: 'Transportation', category_type: 'expense', keywords: 'bensin, parkir, tol', budget_account_id: 'acc_cash', is_active: true },
+  { category_id: 'cat_subs', category_name: 'Langganan', category_type: 'expense', budget_account_id: 'acc_cc_bca', ai_notes: 'Netflix, Spotify, iCloud', is_active: true },
   { category_id: 'cat_salary', category_name: 'Salary', category_type: 'income', keywords: 'gaji', is_active: true }
 ]
 let notifications: NotificationSettings = {
@@ -83,15 +83,42 @@ export const mockApi = {
     expense_by_account: [
       { account_id: 'acc_cash', account_name: 'Cash', amount: 120000, share_pct: 66 },
       { account_id: 'acc_bca_debit', account_name: 'BCA Debit', amount: 45000, share_pct: 25 },
-      { account_id: 'acc_gopay', account_name: 'GoPay', amount: 18000, share_pct: 9 }
+      { account_id: 'acc_gopay', account_name: 'GoPay', amount: 18000, share_pct: 10 }
     ],
+    account_budgets: {
+      elapsed_pct: 93,
+      unallocated: [],
+      accounts: [
+        {
+          account_id: 'acc_cash', account_name: 'Cash', amount: 120000, share_pct: 66, planned: 100000, used: 120000, remaining: -20000, used_pct: 120, status: 'over',
+          allocated: [{ category_id: 'cat_transport', category_name: 'Transportation', planned: 100000, spent_here: 120000, spent_elsewhere: 0, spent_total: 120000, remaining: -20000, used_pct: 120, status: 'over', budget_account_id: 'acc_cash', budget_account_name: 'Cash' }],
+          outside: []
+        },
+        {
+          account_id: 'acc_bca_debit', account_name: 'BCA Debit', amount: 45000, share_pct: 25, planned: 1500000, used: 63000, remaining: 1437000, used_pct: 4, status: 'on_track',
+          allocated: [{ category_id: 'cat_food', category_name: 'Food & Beverage', planned: 1500000, spent_here: 45000, spent_elsewhere: 18000, spent_total: 63000, remaining: 1437000, used_pct: 4, status: 'on_track', budget_account_id: 'acc_bca_debit', budget_account_name: 'BCA Debit' }],
+          outside: []
+        },
+        {
+          account_id: 'acc_gopay', account_name: 'GoPay', amount: 18000, share_pct: 10, planned: 0, used: 0, remaining: 0, used_pct: 0, status: 'no_budget',
+          allocated: [],
+          outside: [{ category_id: 'cat_food', category_name: 'Food & Beverage', planned: 1500000, spent_here: 18000, spent_elsewhere: 45000, spent_total: 63000, remaining: 1437000, used_pct: 4, status: 'on_track', budget_account_id: 'acc_bca_debit', budget_account_name: 'BCA Debit' }]
+        },
+        {
+          account_id: 'acc_cc_bca', account_name: 'Kartu BCA', amount: 0, share_pct: 0, planned: 200000, used: 0, remaining: 200000, used_pct: 0, status: 'on_track',
+          allocated: [{ category_id: 'cat_subs', category_name: 'Langganan', planned: 200000, spent_here: 0, spent_elsewhere: 0, spent_total: 0, remaining: 200000, used_pct: 0, status: 'on_track', budget_account_id: 'acc_cc_bca', budget_account_name: 'Kartu BCA' }],
+          outside: []
+        }
+      ]
+    },
     expense_by_category: [
       { category_id: 'cat_transport', category_name: 'Transportation', amount: 120000 },
       { category_id: 'cat_food', category_name: 'Food & Beverage', amount: 63000 }
     ],
     budget_progress: [
       { budget_id: 'b1', category_id: 'cat_food', category_name: 'Food & Beverage', planned_amount: 1500000, actual_spending: 63000, remaining_amount: 1437000, percentage_used: 4, is_over_budget: false },
-      { budget_id: 'b2', category_id: 'cat_transport', category_name: 'Transportation', planned_amount: 100000, actual_spending: 120000, remaining_amount: -20000, percentage_used: 120, is_over_budget: true }
+      { budget_id: 'b2', category_id: 'cat_transport', category_name: 'Transportation', planned_amount: 100000, actual_spending: 120000, remaining_amount: -20000, percentage_used: 120, is_over_budget: true },
+      { budget_id: 'b3', category_id: 'cat_subs', category_name: 'Langganan', planned_amount: 200000, actual_spending: 0, remaining_amount: 200000, percentage_used: 0, is_over_budget: false }
     ]
   }),
   getOverview: async (_t: string, filters: { month?: string }): Promise<Overview> => {

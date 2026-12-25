@@ -6,7 +6,8 @@ import { Card } from '@/components/ui/card'
 import { Toaster } from '@/components/ui/sonner'
 import { AppHeader, type View } from '@/components/AppHeader'
 import { BottomNav } from '@/components/BottomNav'
-import { AccountCard, BudgetCard, CategoryCard } from '@/components/BreakdownCards'
+import { AccountCard } from '@/components/AccountCard'
+import { BudgetCard, CategoryCard } from '@/components/BreakdownCards'
 import { CoffeeCornerCard } from '@/components/CoffeeCornerCard'
 import { CreditCardBillCard, useCreditCardBills } from '@/components/CreditCardBillCard'
 import { DailyTrendCard } from '@/components/DailyTrendCard'
@@ -20,7 +21,7 @@ import { PullToRefresh } from '@/components/PullToRefresh'
 import { ReportsPage } from '@/components/ReportsPage'
 import { TodayCard } from '@/components/TodayCard'
 import { LoginScreen } from '@/components/LoginScreen'
-import { SettingsPage } from '@/components/SettingsPage'
+import { SettingsPage, type SettingsSection } from '@/components/SettingsPage'
 import { TransactionDialog } from '@/components/TransactionDialog'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isMockMode, session } from '@/lib/api'
@@ -35,6 +36,11 @@ export default function App() {
     session.get() ?? (isMockMode() && new URLSearchParams(location.search).has('demo') ? 'mock.token' : null))
   const [loginNotice, setLoginNotice] = useState<string | null>(null)
   const [view, setView] = useState<View>('overview')
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('accounts')
+  const openView = (next: View, section: SettingsSection = 'accounts') => {
+    setSettingsSection(section)
+    setView(next)
+  }
   const { theme, setTheme } = useTheme()
   const [periodConfig, setPeriodConfig] = useState<PeriodConfig>({ mode: 'monthly', payday_day: 25 })
   const [month, setMonth] = useState<string | null>(null)
@@ -192,7 +198,7 @@ export default function App() {
       <AppHeader
         env={env}
         view={view}
-        onViewChange={setView}
+        onViewChange={v => openView(v)}
         theme={theme}
         onThemeChange={setTheme}
         onLogout={() => logout('Sampai jumpa! Kamu sudah keluar 👋')}
@@ -215,6 +221,7 @@ export default function App() {
           <ReportsPage token={token} periodConfig={periodConfig} refreshRef={viewRefreshRef} onError={handleError} />
         ) : view === 'settings' ? (
           <SettingsPage
+            initialSection={settingsSection}
             token={token}
             onTokenChange={t => { session.set(t); setToken(t) }}
             theme={theme}
@@ -267,15 +274,17 @@ export default function App() {
                 periodConfig={periodConfig}
                 onError={handleError}
               />
-              {cardBills?.has_cards && <CreditCardBillCard bills={cardBills} onSetup={() => setView('settings')} />}
+              {cardBills?.has_cards && <CreditCardBillCard bills={cardBills} onSetup={() => openView('settings')} />}
               <AccountCard
-                data={summary?.expense_by_account}
+                budgets={summary?.account_budgets?.accounts}
+                amounts={summary?.expense_by_account}
                 loading={loading && !summary}
+                onAllocate={() => openView('settings', 'budgets')}
                 selectedId={accFilter?.id}
                 onSelect={(id, name) => {
                   const next = accFilter?.id === id ? null : { id, name }
                   setAccFilter(next)
-                  // Picked from the "Lihat semua" dialog: bring the filtered list into view.
+                  // Picked inside the account dialog: bring the filtered list into view.
                   if (next) setTimeout(() => document.getElementById('transactions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
                 }}
               />
@@ -339,7 +348,7 @@ export default function App() {
         onOpenChange={setDebtDialogOpen}
         onSubmit={saveDebt}
       />
-      <BottomNav view={view} onViewChange={setView} />
+      <BottomNav view={view} onViewChange={v => openView(v)} />
       <Toaster position="top-center" theme={theme} />
     </div>
   )

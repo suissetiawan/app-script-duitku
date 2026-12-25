@@ -13,8 +13,8 @@ import { PeriodSettings } from './settings/PeriodSettings'
 import { SecuritySettings } from './settings/SecuritySettings'
 import { SystemSettings } from './settings/SystemSettings'
 
-type Section = 'accounts' | 'categories' | 'period' | 'budgets' | 'notifications' | 'security' | 'appearance' | 'system'
-const SECTIONS: { value: Section; label: string }[] = [
+export type SettingsSection = 'accounts' | 'categories' | 'period' | 'budgets' | 'notifications' | 'security' | 'appearance' | 'system'
+const SECTIONS: { value: SettingsSection; label: string }[] = [
   { value: 'accounts', label: 'Rekening' },
   { value: 'categories', label: 'Kategori' },
   { value: 'period', label: 'Periode' },
@@ -26,6 +26,7 @@ const SECTIONS: { value: Section; label: string }[] = [
 ]
 
 interface Props {
+  initialSection?: SettingsSection
   token: string
   onTokenChange: (t: string) => void
   theme: ThemePref
@@ -35,8 +36,8 @@ interface Props {
   onError: (err: unknown, title: string) => void
 }
 
-export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPeriodSaved, refreshRef, onError }: Props) {
-  const [section, setSection] = useState<Section>('accounts')
+export function SettingsPage({ initialSection = 'accounts', token, onTokenChange, theme, onThemeChange, onPeriodSaved, refreshRef, onError }: Props) {
+  const [section, setSection] = useState<SettingsSection>(initialSection)
   const [data, setData] = useState<Settings | null>(null)
 
   const load = useCallback(async () => {
@@ -52,7 +53,7 @@ export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPer
 
   return (
     <div className="min-w-0 space-y-6">
-      <Tabs value={section} onValueChange={v => setSection(v as Section)} className="w-full min-w-0">
+      <Tabs value={section} onValueChange={v => setSection(v as SettingsSection)} className="w-full min-w-0">
         {/* Horizontal-only scroll on narrow phones; never pan or bounce vertically */}
         <div className="-mx-4 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none touch-pan-x px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
           <TabsList>
@@ -79,7 +80,7 @@ export function SettingsPage({ token, onTokenChange, theme, onThemeChange, onPer
           onError={onError}
         />
       ) : section === 'budgets' ? (
-        <BudgetsSettings token={token} categories={data.categories} period={data.period} onError={onError} />
+        <BudgetsSettings token={token} categories={data.categories} accounts={data.accounts} period={data.period} onSaved={load} onError={onError} />
       ) : section === 'notifications' ? (
         <NotificationsSettings token={token} value={data.notifications} status={data.notification_status} onSaved={load} onError={onError} />
       ) : (

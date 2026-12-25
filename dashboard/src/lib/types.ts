@@ -26,6 +26,41 @@ export interface AccountAmount {
   share_pct: number
 }
 
+export type BudgetStatus = 'over' | 'watch' | 'on_track' | 'no_budget'
+
+/** One category seen from one account. Budget numbers use spending from every account. */
+export interface AccountBudgetCategory {
+  category_id: string
+  category_name: string
+  planned: number
+  spent_here: number
+  spent_elsewhere: number
+  spent_total: number
+  remaining: number
+  used_pct: number
+  status: BudgetStatus
+  budget_account_id: string
+  budget_account_name: string
+}
+
+export interface AccountBudget extends AccountAmount {
+  planned: number
+  used: number
+  remaining: number
+  used_pct: number
+  status: BudgetStatus
+  /** Categories whose budget is allocated to this account. */
+  allocated: AccountBudgetCategory[]
+  /** Categories paid from this account but not allocated to it. */
+  outside: AccountBudgetCategory[]
+}
+
+export interface AccountBudgets {
+  elapsed_pct: number
+  accounts: AccountBudget[]
+  unallocated: { category_id: string; category_name: string; planned: number }[]
+}
+
 export interface CategoryAmount {
   category_id: string
   category_name: string
@@ -65,6 +100,7 @@ export interface DashboardSummary {
   summary: Summary
   expense_by_category: CategoryAmount[]
   expense_by_account?: AccountAmount[]
+  account_budgets?: AccountBudgets
   budget_progress: BudgetProgress[]
 }
 
@@ -290,6 +326,8 @@ export interface Category {
   keywords?: string
   ai_notes?: string
   daily_limit?: number | string
+  /** Expense only: account that carries this category's budget, in every period. Empty = not allocated. */
+  budget_account_id?: string
   is_active: boolean | string
 }
 

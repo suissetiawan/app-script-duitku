@@ -265,7 +265,9 @@ const ReportService = {
       };
     }).sort((a, b) => b.amount - a.amount);
 
-    const budgets = (repos.Budgets ? repos.Budgets.listByMonth(month) : [])
+    const accounts = repos.Accounts ? repos.Accounts.listAll() : [];
+    const budgetRows = repos.Budgets ? repos.Budgets.listByMonth(month) : [];
+    const budgets = budgetRows
       .map(b => {
         const planned = _rptInt(b.planned_amount);
         const actual = (cur.expense_by_category || {})[b.category_id] || 0;
@@ -326,8 +328,16 @@ const ReportService = {
         expense_change_pct: prev.total_expense > 0 ? Math.round(((cur.total_expense - prev.total_expense) / prev.total_expense) * 100) : null
       },
       categories,
-      accounts: ReportService._accountRows(cur),
+      accounts: ReportService._accountRows(cur, accounts),
       budgets,
+      // Names accounts, so it must never reach _aiFacts.
+      account_budgets: calc.accountBudgets({
+        transactions: txns,
+        categories: Object.keys(catById).map(id => catById[id]),
+        accounts,
+        budgets: budgetRows,
+        elapsed_pct: isCurrent ? Math.round((daysCounted / totalDays) * 100) : 100
+      }),
       over_limit_days: Object.keys(overLimitDays).map(id => ({ category_name: ReportService._catName(catById, id), days: overLimitDays[id] })),
       top_expenses: topExpenses
     };

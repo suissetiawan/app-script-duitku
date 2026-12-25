@@ -8,6 +8,15 @@ Format versi: `vMAYOR.MINOR.PATCH`
 
 Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioning-dan-rollback).
 
+## [Unreleased]
+
+### Ditambahkan
+- **Alokasi anggaran per rekening**: pilih rekening untuk tiap kategori di Pengaturan > Anggaran. Kartu **Per rekening** dan `/numi rekening [nama]` lalu menampilkan anggaran yang dialokasikan ke rekening itu, kategori yang benar-benar dibayar dari sana, dan statusnya (on track, perlu dijaga, lewat). Kolom `budget_account_id` di sheet Categories dibuat otomatis saat pertama kali dipakai.
+- Skill **antislop** untuk agent (`.agents/skills`), mode *during*, diatur di `AGENTS.md`.
+
+### Diubah
+- Ketuk rekening di kartu **Per rekening** sekarang membuka rinciannya; filter transaksi ada di tombol **Lihat transaksi**.
+
 ## [v1.7.2] - 2026-12-21
 
 ### Diubah

@@ -145,6 +145,15 @@ function _buildSummary(repos, filters = {}, pre = {}) {
     };
   });
 
+  // Budget ↔ category ↔ account. A finished period counts as 100% elapsed.
+  const isCurrentRange = today >= range.from && today <= range.to;
+  const elapsedPct = isCurrentRange && utils && utils.Periods
+    ? Math.round((utils.Periods.diffDaysInclusive(range.from, today) / range.days) * 100)
+    : 100;
+  const accountBudgets = calcMod
+    ? calcMod.accountBudgets({ transactions: allTxns, categories, accounts, budgets, elapsed_pct: elapsedPct })
+    : { elapsed_pct: elapsedPct, accounts: [], unallocated: [] };
+
   // Recent transactions (last 10)
   const recent = [...allTxns]
     .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : (b.created_at || '').localeCompare(a.created_at || '')))
@@ -170,6 +179,7 @@ function _buildSummary(repos, filters = {}, pre = {}) {
     expense_by_category: expenseByCategoryNamed,
     expense_by_account: expenseByAccountNamed,
     budget_progress: budgetProgress,
+    account_budgets: accountBudgets,
     recent_transactions: recent
   };
 }
@@ -282,7 +292,7 @@ function getOverview(token, filters = {}) {
     ? filters.month
     : (utils && utils.Periods ? utils.Periods.periodForDate(today, periodCfg) : today.slice(0, 7));
   // Today's date & period config are part of the key so midnight rollover and cycle changes never serve stale data.
-  const key = `overview:v3:${month}:${periodCfg.mode}:${periodCfg.payday_day}:${today}:${_dataVersion()}`;
+  const key = `overview:v4:${month}:${periodCfg.mode}:${periodCfg.payday_day}:${today}:${_dataVersion()}`;
 
   if (!filters.fresh) {
     const hit = OverviewCache.get(key);

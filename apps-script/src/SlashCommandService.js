@@ -416,19 +416,60 @@ const SlashCommandService = {
     return lines.join('\n');
   },
 
+  /** "on track · sisa Rp…" for a category or account that has a budget. */
+  _budgetTail(b, money) {
+    if (b.status === 'over') return `👀 lewat ${money(-b.remaining)}`;
+    return `${b.status === 'watch' ? '👀 perlu dijaga' : 'on track'} · sisa ${money(b.remaining)}`;
+  },
+
+  /** Allocated categories with their budget pace, then what else the account paid for. */
+  _accountBudgetLines(rows, money, showName) {
+    const lines = [];
+    const tail = (c) => (c.planned > 0 ? `${c.used_pct}% · ${SlashCommandService._budgetTail(c, money)}` : 'tanpa anggaran');
+    const more = (list) => { if (list.length > 8) lines.push(`_…dan ${list.length - 8} kategori lainnya._`); };
+    rows.forEach(a => {
+      const suffix = showName ? ` ${a.account_name}` : '';
+      if (a.allocated.length) {
+        lines.push('', `*Alokasi anggaran${suffix}*${a.planned > 0 ? `: ${money(a.used)} / ${money(a.planned)}` : ''}`);
+        a.allocated.slice(0, 8).forEach(c => {
+          const elsewhere = c.spent_elsewhere > 0 ? ` · ${money(c.spent_elsewhere)} dari rekening lain` : '';
+          lines.push(`• ${c.category_name}: ${money(c.spent_total)} · ${tail(c)}${elsewhere}`);
+        });
+        more(a.allocated);
+      }
+      if (a.outside.length) {
+        lines.push('', `*${a.allocated.length ? 'Di luar alokasi' : 'Dipakai untuk'}${suffix}*`);
+        a.outside.slice(0, 8).forEach(c => {
+          const pace = c.planned > 0 ? ` · anggaran ${tail(c)}` : '';
+          lines.push(`• ${c.category_name}: ${money(c.spent_here)}${pace}`);
+        });
+        more(a.outside);
+      }
+    });
+    return lines;
+  },
+
   accountText(query, month) {
     const d = SlashCommandService._d();
     const money = (n) => d.utils.Money.formatIdr(n);
     const f = d.reports.monthlyFacts(month);
     const q = String(query || '').trim().toLowerCase();
     if (!q) {
-      const rows = f.accounts || [];
+      const rows = f.account_budgets.accounts;
       const lines = [`🏦 *Per rekening — ${f.month_label}*`];
       if (!rows.length) {
         lines.push('Belum ada pengeluaran di periode ini.');
         return lines.join('\n');
       }
-      rows.forEach(a => lines.push(`• ${a.account_name} — *${money(a.amount)}* (${a.share_pct}%)`));
+      rows.forEach(a => {
+        lines.push(`• ${a.account_name} — *${money(a.amount)}* (${a.share_pct}%)`);
+        if (a.planned > 0) lines.push(`   Anggaran ${a.used_pct}% · ${SlashCommandService._budgetTail(a, money)}`);
+      });
+      const loose = f.account_budgets.unallocated;
+      if (loose.length) {
+        const names = loose.slice(0, 5).map(c => c.category_name).join(', ');
+        lines.push('', `Anggaran tanpa rekening: ${names}${loose.length > 5 ? `, +${loose.length - 5} lagi` : ''}`);
+      }
       return lines.join('\n');
     }
 
@@ -449,8 +490,11 @@ const SlashCommandService = {
     );
     const title = matchedAccs.map(a => a.account_name).slice(0, 2).join(', ');
     const lines = [`🏦 *${title}* — ${f.month_label}`];
+    const budgetLines = SlashCommandService._accountBudgetLines(
+      f.account_budgets.accounts.filter(a => matchedIds.has(a.account_id)), money, matchedAccs.length > 1
+    );
     if (!txns.length) {
-      lines.push('Belum ada transaksi di periode ini.');
+      lines.push('Belum ada transaksi di periode ini.', ...budgetLines);
       return lines.join('\n');
     }
     const outAmt = txns.filter(t => t.type === 'expense' && matchedIds.has(t.account_id)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
@@ -459,7 +503,8 @@ const SlashCommandService = {
     const summaryParts = [`Keluar: *${money(outAmt)}*`];
     if (inAmt > 0) summaryParts.push(`Masuk: ${money(inAmt)}`);
     if (xferAmt > 0) summaryParts.push(`Transfer: ${money(xferAmt)}`);
-    lines.push(`${summaryParts.join(' · ')} · ${txns.length} transaksi`, '');
+    lines.push(`${summaryParts.join(' · ')} · ${txns.length} transaksi`, ...budgetLines, '');
+    if (budgetLines.length) lines.push('*Transaksi terbaru*');
     txns.slice(0, 8).forEach(t => lines.push(SlashCommandService._formatTxnLine(t, catById, accById)));
     if (txns.length > 8) lines.push(`_…dan ${txns.length - 8} transaksi lainnya._`);
     return lines.join('\n');

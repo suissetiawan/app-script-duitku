@@ -6,9 +6,12 @@ import { DetailDialog, ViewAllButton } from '@/components/DetailDialog'
 import { RupiahText } from '@/components/RupiahText'
 import { cappedPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { AccountAmount, BudgetProgress, CategoryAmount } from '@/lib/types'
+import type { BudgetProgress, CategoryAmount } from '@/lib/types'
 
-function Rows({ count = 3 }: { count?: number }) {
+/** How many rows a carousel card shows before "Lihat semua". */
+export const COMPACT_ROWS = 3
+
+export function Rows({ count = 3 }: { count?: number }) {
   return (
     <div className="space-y-4">
       {Array.from({ length: count }, (_, i) => (
@@ -21,11 +24,11 @@ function Rows({ count = 3 }: { count?: number }) {
   )
 }
 
-function Empty({ children }: { children: string }) {
+export function Empty({ children }: { children: string }) {
   return <p className="py-6 text-center text-[15px] text-muted-foreground sm:text-sm">{children}</p>
 }
 
-function SelectableRow({
+export function SelectableRow({
   active,
   onSelect,
   children
@@ -48,7 +51,7 @@ function SelectableRow({
         }
       }}
       className={cn(
-        'w-full cursor-pointer space-y-1.5 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+        'w-[calc(100%+1rem)] cursor-pointer space-y-1.5 rounded-lg px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
         active && 'bg-primary/10 ring-1 ring-primary/30'
       )}
     >
@@ -115,69 +118,6 @@ export function CategoryCard({
         <CategoryRows
           rows={data ?? []}
           total={total}
-          selectedId={selectedId}
-          onSelect={onSelect ? (id, name) => { onSelect(id, name); setOpen(false) } : undefined}
-        />
-      </DetailDialog>
-    </Card>
-  )
-}
-
-/** How many rows a carousel card shows before "Lihat semua". */
-const COMPACT_ROWS = 3
-
-function AccountRows({ rows, selectedId, onSelect }: {
-  rows: AccountAmount[]
-  selectedId?: string | null
-  onSelect?: (accountId: string, accountName: string) => void
-}) {
-  return (
-    <ul className="space-y-3">
-      {rows.map(a => (
-        <li key={a.account_id}>
-          <SelectableRow
-            active={selectedId === a.account_id}
-            onSelect={onSelect ? () => onSelect(a.account_id, a.account_name) : undefined}
-          >
-            <div className="flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
-              <span className="truncate">{a.account_name}</span>
-              <span className="shrink-0 tabular-nums">
-                <RupiahText amount={a.amount} /> <span className="text-muted-foreground">· {a.share_pct}%</span>
-              </span>
-            </div>
-            <Progress value={a.share_pct} aria-label={`${a.account_name} ${a.share_pct}%`} />
-          </SelectableRow>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** Expense per paying account; transfers and reversals excluded. Tap a row to filter the transactions. */
-export function AccountCard({
-  data, loading, selectedId, onSelect
-}: {
-  data?: AccountAmount[]
-  loading: boolean
-  selectedId?: string | null
-  onSelect?: (accountId: string, accountName: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const more = (data?.length ?? 0) > COMPACT_ROWS
-  return (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle className="text-base sm:text-sm">Per rekening</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-3">
-        {loading ? <Rows /> : !data?.length ? <Empty>Belum ada pengeluaran.</Empty> : (
-          <AccountRows rows={data.slice(0, COMPACT_ROWS)} selectedId={selectedId} onSelect={onSelect} />
-        )}
-        {more && <div className="mt-auto"><ViewAllButton onClick={() => setOpen(true)} /></div>}
-      </CardContent>
-      <DetailDialog open={open} onOpenChange={setOpen} title="Per rekening">
-        <AccountRows
-          rows={data ?? []}
           selectedId={selectedId}
           onSelect={onSelect ? (id, name) => { onSelect(id, name); setOpen(false) } : undefined}
         />

@@ -176,3 +176,49 @@ describe('saveBudgetSetting', () => {
     assert.throws(() => saveBudgetSetting(token, { ...base, category_id: 'cat_x' }), /tidak ditemukan/);
   });
 });
+
+describe('budget account of a category', () => {
+  const food = (extra) => Object.assign({ category_id: 'cat_food', category_name: 'Food & Beverage', keywords: 'makan' }, extra);
+  const stored = () => repos.Categories.listAll().find(c => c.category_id === 'cat_food');
+
+  // Grow the header like a real sheet does, so ensureColumns can add the new column.
+  const growable = (name) => {
+    const s = sheets[name];
+    s.getLastColumn = () => s.data[0].length;
+    const base = s.getRange;
+    s.getRange = (row, col, nr, nc) => {
+      const range = base(row, col, nr, nc);
+      if (row === 1 && col > s.data[0].length) range.setValues = (vals) => { s.data[0] = s.data[0].concat(vals[0]); };
+      return range;
+    };
+  };
+
+  test('older sheet gets the column on first save; an untouched field stays; empty clears it', () => {
+    growable('Categories');
+    saveCategory(token, food());
+    assert.equal(sheets.Categories.data[0].includes('budget_account_id'), false, 'no column until it is needed');
+
+    saveCategory(token, food({ budget_account_id: 'acc_bca' }));
+    assert.equal(stored().budget_account_id, 'acc_bca');
+    saveCategory(token, food({ daily_limit: 5000 }));
+    assert.equal(stored().budget_account_id, 'acc_bca');
+    saveCategory(token, food({ budget_account_id: '' }));
+    assert.equal(stored().budget_account_id, '');
+  });
+
+  test('rejects unknown or inactive accounts, income categories and calls without a session', () => {
+    growable('Categories');
+    assert.throws(() => saveCategory(token, food({ budget_account_id: 'acc_nope' })), /Rekening tidak ditemukan/);
+    assert.throws(() => saveCategory(token, food({ budget_account_id: 'acc_old' })), /sudah nonaktif/);
+    assert.throws(() => saveCategory(token, { category_id: 'cat_salary', category_name: 'Salary', budget_account_id: 'acc_bca' }), /kategori pengeluaran/);
+    assert.throws(() => saveCategory('nope', food({ budget_account_id: 'acc_bca' })), /UNAUTHORIZED/);
+  });
+
+  test('an account deactivated later does not block other edits', () => {
+    growable('Categories');
+    saveCategory(token, food({ budget_account_id: 'acc_bca' }));
+    saveAccount(token, { account_id: 'acc_bca', account_name: 'BCA Debit', account_type: 'bank', is_active: false });
+    saveCategory(token, food({ budget_account_id: 'acc_bca', keywords: 'makan, minum' }));
+    assert.equal(stored().keywords, 'makan, minum');
+  });
+});

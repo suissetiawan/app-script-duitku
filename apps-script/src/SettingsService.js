@@ -206,6 +206,7 @@ const SettingsService = {
     return _withLock(() => {
       const all = repos.Categories.listAll();
       const existing = input.category_id ? all.find(c => c.category_id === input.category_id) : null;
+      let allocationChanged = false;
       if (input.category_id && !existing) throw new SettingsError('Kategori tidak ditemukan.');
 
       let type;
@@ -226,6 +227,22 @@ const SettingsService = {
       if (type !== 'expense' && limitRaw > 0) throw new SettingsError('Batas harian hanya untuk kategori pengeluaran.');
       fields.daily_limit = limitRaw;
 
+      // Account that carries this category's budget. Not sent = unchanged, '' = not allocated.
+      if (input.budget_account_id !== undefined && input.budget_account_id !== null) {
+        const accountId = _text(input.budget_account_id, 80);
+        const before = existing ? String(existing.budget_account_id || '') : '';
+        if (accountId !== before) {
+          if (accountId) {
+            if (type !== 'expense') throw new SettingsError('Alokasi rekening hanya untuk kategori pengeluaran.');
+            const account = repos.Accounts.listAll().find(a => a.account_id === accountId);
+            if (!account) throw new SettingsError('Rekening tidak ditemukan.');
+            if (!_bool(account.is_active)) throw new SettingsError(`${account.account_name} sudah nonaktif. Pilih rekening yang aktif ya.`);
+          }
+          allocationChanged = true;
+          fields.budget_account_id = accountId;
+        }
+      }
+
       const id = existing ? existing.category_id : utils.Ids.categoryId(name);
       if (all.some(c => c.category_id !== id && c.category_type === type && String(c.category_name).trim().toLowerCase() === name.toLowerCase())) {
         throw new SettingsError(`Kategori "${name}" sudah ada.`);
@@ -234,6 +251,9 @@ const SettingsService = {
       const now = new Date().toISOString();
       const entity = Object.assign({ category_id: id, category_type: type, updated_at: now }, fields);
       if (!existing) entity.created_at = now;
+      if (allocationChanged && typeof repos.Categories.ensureColumns === 'function') {
+        repos.Categories.ensureColumns(['budget_account_id']); // older sheets get the column on first save
+      }
       const res = repos.Categories.upsertById('category_id', entity);
       _audit(repos, 'category', id, res.created, res.before, res.entity);
       return _strip(res.entity);

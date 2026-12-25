@@ -136,6 +136,15 @@ When Numi asks a question, the owner's next message in the same conversation is 
 - The Slack `/numi` command opens a **button menu**: every command that needs no keyword (today, week, month, budget, pace, categories, accounts, coffee, card bills, recent, debts, review, undo-last, dashboard) is one click, and the answer replaces the menu with a "← Menu" button. Undo-last shows the transaction and asks for "Ya, batalkan" before reversing anything. Typed commands keep working, and keyword commands (`cari`, `kategori <nama>`, `rekening <nama>`) are still typed.
 - On Slack, when the question is about the account, Numi shows one **button per active account plus "Batal"**. A click is the same as typing that account name in the thread (same matching, validation and save path); the buttons are then replaced by "✅ Kamu pilih …". Only the owner's clicks are accepted, and buttons never carry amounts or transactions.
 
+### FR-19 Budget allocation per account
+The owner shall be able to allocate a category's budget to one account (e.g. "Makan" and "Hiburan" to one card) and see, per account, which budgets it carries, which categories it actually paid for, and whether they are on track.
+
+- One account per category, for every period, set in **Pengaturan > Anggaran**. Optional: a category without an account keeps working as before.
+- A category's budget is measured against its spending from **all** accounts, so the numbers equal the Anggaran card. The part paid from another account is shown as "dari rekening lain".
+- Categories paid from an account but not allocated to it are listed as "Di luar alokasi" with their own budget status.
+- Status: **Lewat** when spending exceeds the budget; **Perlu dijaga** when the used percentage is more than 10 points ahead of the elapsed period (same rule as `/numi jatah`); otherwise **On track**. A finished period counts as 100% elapsed. An account is "Perlu dijaga" when any of its categories needs attention.
+- The dashboard card **Per rekening** and `/numi rekening [nama]` use the same calculation. Transfers (including card repayments), income and reversals never count. Allocations and account names are never sent to the AI.
+
 ### Security
 - Verify Slack request signatures and timestamps.
 - Verify Telegram webhook secret token.

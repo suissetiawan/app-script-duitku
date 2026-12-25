@@ -83,6 +83,7 @@ Do not store full account numbers, card numbers, PINs, CVVs, passwords, or OTPs.
 | updated_at | datetime | yes | Timestamp |
 | ai_notes | string | no | Free-text hint for AI (max 300 chars sent), e.g. "Netflix, Spotify, langganan digital" |
 | daily_limit | integer | no | Daily spending limit in rupiah for expense categories; 0/empty = no alert |
+| budget_account_id | string | no | Expense only: FK to `Accounts.account_id` that carries this category's budget, in every period; empty = not allocated. Added automatically on the first allocation |
 
 New columns are appended at the end of existing sheets by re-running `setupDatabaseSchema` (non-destructive). Repositories address columns by header name, so column order is irrelevant.
 

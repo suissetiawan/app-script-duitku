@@ -45,6 +45,7 @@ Applies to every screen in `dashboard/`. The brand is **Numi** ([BRAND.md](BRAND
 12. **Coffee Corner palette** (exception chosen by the product owner): the Coffee Corner card alone uses the warm `coffee-*` tokens (`coffee-cream` surface, `coffee-foam` chip/track/dividers, `coffee-latte` progress and icons, `coffee-mocha` chip text) and carries one short mood line under its title ("Sedikit kopi, mood lebih baik ☕"). No other card uses these tokens or a subtitle.
 13. **Tagihan kartu** status chip: muted while the bill is far off, `warning` when due in 0–3 days (the owner has to act), `destructive` once overdue, and primary when paid (`success` stays reserved for positive cash flow). Amounts and dates always show; the due countdown reads "Besok", "3 hari lagi", "Lewat 2 hari".
 14. **Version label**: the release tag (`v1.7.1`, or `staging main@sha` on staging) is shown as small muted text at the bottom of the account menu and under the PIN keypad. It is baked in at build time from the deploy script; a local build shows `dev`.
+15. **Per rekening**: the bar is always the account's share of spending. Budget status is a text line under it: "On track" muted, "Perlu dijaga" `warning`, "Lewat" `destructive`. Tapping a row opens the account detail, which holds the transaction filter.
 
 ## 2a. Copy (UI and bot)
 

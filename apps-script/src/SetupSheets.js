@@ -37,7 +37,7 @@ function setupDatabaseSchema() {
       headers: [
         'category_id', 'category_name', 'category_type', 'parent_category_id',
         'monthly_budget_default', 'keywords', 'is_active', 'created_at', 'updated_at',
-        'ai_notes', 'daily_limit'
+        'ai_notes', 'daily_limit', 'budget_account_id'
       ],
       seeds: [
         // Expense categories
