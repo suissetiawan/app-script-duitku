@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, Send } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
@@ -22,10 +23,6 @@ const HOURS = Array.from({ length: 24 }, (_, h) => {
   const t = `${String(h).padStart(2, '0')}:00`
   return { value: t, label: `${t} WIB` }
 })
-const CHANNELS = [
-  { value: 'slack', label: 'Slack' },
-  { value: 'telegram', label: 'Telegram (segera)' }
-]
 
 interface Props {
   token: string
@@ -55,6 +52,8 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
   useEffect(() => { setDraft(value) }, [value])
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(value), [draft, value])
+  const unscheduled = (value.report_enabled && !status.trigger_installed) || (value.monthly_enabled && !status.monthly_trigger_installed)
+  const needsSave = dirty || unscheduled
   const set = (patch: Partial<NotificationSettings>) => { setError(null); setDraft(d => ({ ...d, ...patch })) }
 
   async function save() {
@@ -121,24 +120,27 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
             checked={draft.report_enabled}
             onChange={v => set({ report_enabled: v })}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="report-time" label="Jam kirim" tip="Dikirim dalam ±15 menit dari jam ini.">
-              <Select items={TIMES} value={draft.report_time} onValueChange={v => set({ report_time: String(v) })} disabled={!draft.report_enabled}>
-                <SelectTrigger id="report-time" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {TIMES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id="report-day" label="Isi laporan" tip="Pilih Kemarin kalau laporan dikirim pagi hari.">
-              <Select items={PERIODS} value={draft.report_day} onValueChange={v => set({ report_day: v as 'today' | 'yesterday' })} disabled={!draft.report_enabled}>
-                <SelectTrigger id="report-day" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {PERIODS.map(p => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
+          {draft.report_enabled && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="report-time" label="Jam kirim" tip="Dikirim dalam ±15 menit dari jam ini.">
+                <Select items={TIMES} value={draft.report_time} onValueChange={v => set({ report_time: String(v) })}>
+                  <SelectTrigger id="report-time" className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent className="max-h-72">
+                    {TIMES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field id="report-day" label="Isi laporan" tip="Pilih Kemarin kalau laporan dikirim pagi hari.">
+                <Select items={PERIODS} value={draft.report_day} onValueChange={v => set({ report_day: v as 'today' | 'yesterday' })}>
+                  <SelectTrigger id="report-day" className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PERIODS.map(p => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+          )}
+          {value.report_enabled && !status.trigger_installed && <p className="text-xs text-warning">Belum terjadwal. Simpan ulang, ya.</p>}
 
           <Separator />
 
@@ -148,31 +150,35 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
             checked={draft.monthly_enabled}
             onChange={v => set({ monthly_enabled: v })}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="monthly-day" label="Tanggal kirim" tip="Tanggal 1–28 supaya ada di setiap bulan.">
-              <Select items={MONTH_DAYS} value={String(draft.monthly_day)} onValueChange={v => set({ monthly_day: Number(v) })} disabled={!draft.monthly_enabled}>
-                <SelectTrigger id="monthly-day" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {MONTH_DAYS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id="monthly-time" label="Jam kirim" tip="Dikirim di dalam jam ini (bisa meleset sampai sekitar satu jam).">
-              <Select items={HOURS} value={draft.monthly_time} onValueChange={v => set({ monthly_time: String(v) })} disabled={!draft.monthly_enabled}>
-                <SelectTrigger id="monthly-time" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {HOURS.map(h => <SelectItem key={h.value} value={h.value}>{h.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-          <ToggleRow
-            title="Review & saran AI"
-            description="Gemini menulis ringkasan dan maksimal 3 saran dari angka laporan. Yang dikirim ke AI hanya total per kategori dan anggaran, tanpa deskripsi transaksi atau rekening."
-            checked={draft.monthly_ai}
-            onChange={v => set({ monthly_ai: v })}
-            disabled={!draft.monthly_enabled}
-          />
+          {draft.monthly_enabled && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="monthly-day" label="Tanggal kirim" tip="Tanggal 1–28 supaya ada di setiap bulan.">
+                  <Select items={MONTH_DAYS} value={String(draft.monthly_day)} onValueChange={v => set({ monthly_day: Number(v) })}>
+                    <SelectTrigger id="monthly-day" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {MONTH_DAYS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field id="monthly-time" label="Jam kirim" tip="Dikirim di dalam jam ini (bisa meleset sampai sekitar satu jam).">
+                  <Select items={HOURS} value={draft.monthly_time} onValueChange={v => set({ monthly_time: String(v) })}>
+                    <SelectTrigger id="monthly-time" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {HOURS.map(h => <SelectItem key={h.value} value={h.value}>{h.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              <ToggleRow
+                title="Review & saran AI"
+                description="Gemini menulis ringkasan dan maksimal 3 saran dari angka laporan. Yang dikirim ke AI hanya total per kategori dan anggaran, tanpa deskripsi transaksi atau rekening."
+                checked={draft.monthly_ai}
+                onChange={v => set({ monthly_ai: v })}
+              />
+            </>
+          )}
+          {value.monthly_enabled && !status.monthly_trigger_installed && <p className="text-xs text-warning">Belum terjadwal. Simpan ulang, ya.</p>}
 
           <Separator />
 
@@ -185,53 +191,39 @@ export function NotificationsSettings({ token, value, status, onSaved, onError }
 
           <Separator />
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="notify-channel" label="Kirim ke">
-              <Select items={CHANNELS} value={draft.notify_channel} onValueChange={v => set({ notify_channel: v as 'slack' })}>
-                <SelectTrigger id="notify-channel" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {CHANNELS.map(c => <SelectItem key={c.value} value={c.value} disabled={c.value !== 'slack'}>{c.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field
+          <Field
+            id="notify-target"
+            label="ID channel Slack"
+            tip="Klik nama channel di Slack → ID ada di paling bawah (C…). Bot harus sudah diundang ke channel itu."
+          >
+            <Input
               id="notify-target"
-              label="ID channel Slack"
-              tip="Klik nama channel di Slack → ID ada di paling bawah (C…). Bot harus sudah diundang ke channel itu."
-            >
-              <Input
-                id="notify-target"
-                value={draft.notify_target}
-                onChange={e => set({ notify_target: e.target.value.trim() })}
-                placeholder="C0123ABCD"
-                className="font-mono uppercase"
-                autoCapitalize="characters"
-                spellCheck={false}
-                maxLength={21}
-              />
-            </Field>
-          </div>
+              value={draft.notify_target}
+              onChange={e => set({ notify_target: e.target.value.trim() })}
+              placeholder="C0123ABCD"
+              className="font-mono uppercase"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={21}
+            />
+          </Field>
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-0.5 text-xs text-muted-foreground">
-              <p>{status.trigger_installed ? `Harian: setiap hari sekitar ${value.report_time} WIB.` : 'Laporan harian belum terjadwal.'}</p>
-              <p>{status.monthly_trigger_installed ? `Bulanan: tanggal ${value.monthly_day}, ${value.monthly_time} WIB.` : 'Laporan bulanan belum terjadwal.'}</p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
-              <Button variant="outline" onClick={sendMonthlyTest} disabled={busy !== null || dirty || !value.notify_target}>
-                <CalendarDays />
-                {busy === 'monthly' ? 'Menyusun…' : 'Kirim laporan bulanan'}
-              </Button>
-              <Button variant="outline" onClick={sendTest} disabled={busy !== null || dirty || !value.notify_target}>
+          <div className="flex items-center justify-between gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" disabled={busy !== null || dirty || !value.notify_target} />}>
                 <Send />
-                {busy === 'test' ? 'Mengirim…' : 'Kirim laporan harian'}
-              </Button>
-              <Button onClick={save} disabled={busy !== null || !dirty}>
-                {busy === 'save' ? 'Menyimpan…' : dirty ? 'Simpan' : 'Tersimpan'}
-              </Button>
-            </div>
+                {busy === 'test' || busy === 'monthly' ? 'Mengirim…' : 'Kirim sekarang'}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-44">
+                <DropdownMenuItem onClick={sendTest}>Laporan harian</DropdownMenuItem>
+                <DropdownMenuItem onClick={sendMonthlyTest}>Laporan bulanan</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button onClick={save} disabled={busy !== null || !needsSave}>
+              {busy === 'save' ? 'Menyimpan…' : needsSave ? 'Simpan' : 'Tersimpan'}
+            </Button>
           </div>
         </CardContent>
       </Card>

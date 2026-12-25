@@ -40,14 +40,14 @@ export function ReverseDialog({ transaction, onOpenChange, onConfirm }: Props) {
                 {transaction.description || 'Transaksi'} · {formatRupiah(transaction.amount)} · {shortDate(transaction.date)}.{' '}
               </>
             )}
-            Transaksi tetap tersimpan untuk audit, tetapi tidak dihitung lagi di ringkasan.
+            Tetap tersimpan di riwayat, tapi tidak dihitung lagi.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="grid gap-2">
-          <Label htmlFor="reverse-reason">Alasan (opsional)</Label>
+          <Label htmlFor="reverse-reason">Alasan</Label>
           <Input
             id="reverse-reason"
-            placeholder="Misalnya: salah input nominal"
+            placeholder="Opsional"
             value={reason}
             onChange={e => setReason(e.target.value)}
             maxLength={200}
@@ -56,7 +56,7 @@ export function ReverseDialog({ transaction, onOpenChange, onConfirm }: Props) {
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Kembali</AlertDialogCancel>
           <Button variant="destructive" onClick={confirm} disabled={busy}>
-            {busy ? 'Memproses…' : 'Batalkan transaksi'}
+            {busy ? 'Memproses…' : 'Ya, batalkan'}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

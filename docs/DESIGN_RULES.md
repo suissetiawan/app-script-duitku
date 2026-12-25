@@ -49,6 +49,13 @@ Applies to every screen in `dashboard/`. The brand is **Numi** ([BRAND.md](BRAND
 16. **Kategori**: spending and budget share one card. The bar is always budget used, so a category without a budget has no bar. Tapping a row opens **Transaksi** filtered to it.
 17. **Details behind one arrow.** A card answers one question; everything secondary opens from the arrow in its title row (`OpenableHeader` and `DetailDialog`).
 18. **Navigation**: Ringkasan, Transaksi, Utang, Laporan. **Pengaturan** is in the desktop header and, on phones, in the account menu. Ringkasan shows the 5 latest transactions; search and filters live on the Transaksi page. The savings rate lives in Laporan.
+19. **Page heading** (`PageHeading`): one title with the page's main control on the same row.
+20. **Utang**: three neutral totals in one card. A row shows the name, what is left, the kind and description, and one status ("Lewat tempo" is the only red one). Payments and actions open from the row.
+21. **Laporan**: categories follow the Kategori card (the bar is the daily limit or budget used); shares and changes are in its dialog. ▲▼ changes are neutral, because a rise is information and not a warning. The Review AI card shows the summary; highlights and suggestions open from the arrow.
+22. **Pengaturan**: tabs from `sm` up, one dropdown on phones. A list row (`EditRow`) shows the name and one line of facts, and the whole row opens the form; aliases, keywords and notes appear only there. Fields that depend on a switch are hidden while it is off.
+23. **Dialogs**: never taller than the screen; the dialog scrolls and its buttons stay in view. Phones show the buttons side by side at full width. In a form, the amount is the largest field (`RupiahInput`) and shows exact digits.
+24. **Loading, empty and failed are different.** Loading shows skeletons, empty shows one short line, and a page that could not load shows `LoadError` with "Coba lagi". A failed load never shows Rp0.
+25. **Pinch zoom is off on purpose** (`index.html`), chosen by the product owner so the PWA feels like an app. Do not report or change it.
 
 ## 2a. Copy (UI and bot)
 

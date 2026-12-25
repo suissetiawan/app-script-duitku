@@ -1,20 +1,18 @@
 import { useState } from 'react'
-import { Pencil, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { api, humanMessage } from '@/lib/api'
-import { digitsOnly, groupDigits } from '@/lib/format'
-import { RupiahText } from '@/components/RupiahText'
+import { digitsOnly, formatCompactRupiah, groupDigits } from '@/lib/format'
 import { isActive, type Category } from '@/lib/types'
-import { Chips, Field, SectionHeader, SwitchRow } from './shared'
+import { EditRow, Field, SectionHeader, SwitchRow } from './shared'
 
 const TYPES = [
   { value: 'expense', label: 'Pengeluaran' },
@@ -67,8 +65,8 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
     <div className="space-y-4">
       <SectionHeader
         title="Kategori"
-        description="AI memilih kategori dari nama, keyword, dan catatan — jenisnya harus sesuai jenis transaksi."
-        action={<Button onClick={() => open()}><Plus />Tambah kategori</Button>}
+        description="AI memilih kategori dari nama, keyword, dan catatan. Jenisnya harus sesuai jenis transaksi."
+        action={<Button onClick={() => open()}><Plus />Tambah</Button>}
       />
       <Tabs value={type} onValueChange={v => setType(v as 'expense' | 'income')}>
         <TabsList>
@@ -82,22 +80,13 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
         ) : (
           <ul className="divide-y">
             {shown.map(c => (
-              <li key={c.category_id} className="flex items-start gap-3 px-(--card-spacing) py-3">
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">{c.category_name}</span>
-                    {!isActive(c.is_active) && <Badge variant="outline">Nonaktif</Badge>}
-                  </div>
-                  <Chips value={c.keywords} />
-                  {Number(c.daily_limit) > 0 && (
-                    <p className="text-xs text-muted-foreground tabular-nums">Batas <RupiahText amount={Number(c.daily_limit)} />/hari</p>
-                  )}
-                  {c.ai_notes && <p className="text-xs text-muted-foreground">{c.ai_notes}</p>}
-                </div>
-                <Button variant="ghost" size="icon-sm" aria-label={`Ubah ${c.category_name}`} onClick={() => open(c)}>
-                  <Pencil />
-                </Button>
-              </li>
+              <EditRow
+                key={c.category_id}
+                name={c.category_name}
+                meta={Number(c.daily_limit) > 0 ? `Batas ${formatCompactRupiah(Number(c.daily_limit))}/hari` : undefined}
+                inactive={!isActive(c.is_active)}
+                onOpen={() => open(c)}
+              />
             ))}
           </ul>
         )}
@@ -107,9 +96,6 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? 'Ubah kategori' : 'Tambah kategori'}</DialogTitle>
-            <DialogDescription>
-              {editing ? 'Jenis kategori tidak bisa diubah supaya riwayat transaksi tetap benar.' : 'Pilih jenis dengan benar; tidak bisa diubah setelah disimpan.'}
-            </DialogDescription>
           </DialogHeader>
           {draft && (
             <form id="category-form" className="grid gap-4" onSubmit={e => { e.preventDefault(); save() }}>
@@ -117,7 +103,7 @@ export function CategoriesSettings({ token, categories, onSaved, onError }: Prop
                 <Field id="cat-name" label="Nama">
                   <Input id="cat-name" required maxLength={60} value={draft.category_name ?? ''} onChange={e => set({ category_name: e.target.value })} placeholder="Hewan Peliharaan" />
                 </Field>
-                <Field id="cat-type" label="Jenis">
+                <Field id="cat-type" label="Jenis" tip="Tidak bisa diubah setelah disimpan, supaya riwayat transaksi tetap benar.">
                   <Select items={TYPES} value={draft.category_type} onValueChange={v => set({ category_type: v as 'expense' | 'income' })} disabled={editing}>
                     <SelectTrigger id="cat-type" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>

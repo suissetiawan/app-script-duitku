@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MoreHorizontal, Plus, Search, Undo2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RupiahText } from '@/components/RupiahText'
 import { NumiMascot } from '@/components/brand'
-import { SectionHeader } from '@/components/settings/shared'
+import { SelectableRow } from '@/components/BreakdownCards'
+import { DetailDialog } from '@/components/DetailDialog'
+import { LoadError } from '@/components/LoadError'
+import { PageHeading } from '@/components/PageHeading'
+import { StatStrip } from '@/components/StatStrip'
 import { api } from '@/lib/api'
+import { debtStatus, isOpenDebt } from '@/lib/debts'
 import { shortDate } from '@/lib/format'
 import { paginate } from '@/lib/pagination'
 import { usePageData } from '@/lib/usePageData'
@@ -39,6 +42,66 @@ function localTodayYmd() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+const typeLabel = (d: DebtRecord) => (d.debt_type === 'receivable' ? 'Piutang' : 'Utang')
+
+function DebtDetail({ debt: d, today, onPay, onCancel }: { debt: DebtRecord; today: string; onPay: () => void; onCancel: () => void }) {
+  const open = isOpenDebt(d)
+  const pct = d.principal_amount > 0 ? Math.min(100, Math.floor((d.paid_amount * 100) / d.principal_amount)) : 0
+  const status = debtStatus(d, today)
+  const facts = [
+    { label: 'Keterangan', value: d.description },
+    { label: 'Jatuh tempo', value: d.due_date ? shortDate(d.due_date) : '' },
+    { label: 'Catatan', value: d.notes }
+  ].filter(f => f.value)
+
+  return (
+    <div className="min-w-0 space-y-5 text-sm">
+      <div>
+        <p className="text-xs text-muted-foreground">
+          {open ? `Sisa ${typeLabel(d).toLowerCase()}` : typeLabel(d)}
+          {(status.urgent || !open) && <> · <span className={cn(status.urgent && 'text-destructive')}>{status.text}</span></>}
+        </p>
+        <p className="text-2xl font-semibold tabular-nums"><RupiahText amount={open ? d.remaining_amount : d.principal_amount} /></p>
+        {open && d.paid_amount > 0 && (
+          <div className="mt-3 space-y-2">
+            <Progress value={pct} aria-label={`Terbayar ${pct}%`} />
+            <p className="text-xs text-muted-foreground tabular-nums">Dibayar <RupiahText amount={d.paid_amount} /> dari <RupiahText amount={d.principal_amount} /></p>
+          </div>
+        )}
+      </div>
+      {facts.length > 0 && (
+        <dl className="space-y-2">
+          {facts.map(f => (
+            <div key={f.label} className="flex justify-between gap-4">
+              <dt className="shrink-0 text-muted-foreground">{f.label}</dt>
+              <dd className="min-w-0 text-right break-words">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {d.payments.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="font-semibold">Pembayaran</h3>
+          <ul className="space-y-2">
+            {d.payments.map(p => (
+              <li key={p.payment_id} className="flex justify-between gap-4">
+                <span className="truncate text-muted-foreground">{shortDate(p.date)}{p.notes ? ` · ${p.notes}` : ''}</span>
+                <RupiahText amount={p.amount} className="shrink-0 tabular-nums" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {open && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={onPay}>Catat pembayaran</Button>
+          <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={onCancel}>Batalkan catatan</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
   const [filter, setFilter] = useState<DebtFilter>('open')
   const [search, setSearch] = useState('')
@@ -46,9 +109,10 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
   const [paying, setPaying] = useState<DebtRecord | null>(null)
   const [cancelling, setCancelling] = useState<DebtRecord | null>(null)
   const [cancelBusy, setCancelBusy] = useState(false)
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
 
-  const { data, loading, updating, reload } = usePageData<DebtsView>({
+  const { data, loading, failed, updating, reload } = usePageData<DebtsView>({
     key: 'debts:all',
     fetch: () => api.debts(token),
     onError: err => onError(err, 'Gagal memuat utang & piutang')
@@ -70,7 +134,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
     const all = data?.items ?? []
     const q = search.trim().toLowerCase()
     return all.filter(d => {
-      const isOpen = d.status === 'open' || d.status === 'partial'
+      const isOpen = isOpenDebt(d)
       if (filter === 'open' && !isOpen) return false
       if (filter === 'receivable' && (!isOpen || d.debt_type !== 'receivable')) return false
       if (filter === 'payable' && (!isOpen || d.debt_type !== 'payable')) return false
@@ -85,6 +149,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
 
   const paged = paginate(filtered, page, PAGE_SIZE)
   const sum = data?.summary
+  const detail = data?.items.find(d => d.debt_id === detailId)
 
   async function submitPayment(input: DebtPaymentInput) {
     const res = await api.recordDebtPayment(token, input)
@@ -107,69 +172,32 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
     }
   }
 
-  const net = sum?.net_position ?? 0
-
   return (
-    <div aria-busy={updating} className={cn('space-y-4 transition-opacity sm:space-y-6', updating && 'opacity-60')}>
-      <SectionHeader
+    <div aria-busy={updating} className={cn('space-y-4 transition-opacity sm:space-y-5', updating && 'opacity-60')}>
+      <PageHeading
         title="Utang & Piutang"
-        description="Buku terpisah dari Pemasukan dan Pengeluaran bulanan supaya arus kas dan anggaran tetap akurat."
+        info="Buku terpisah dari Pemasukan dan Pengeluaran bulanan supaya arus kas dan anggaran tetap akurat."
         action={(
-          <Button size="sm" onClick={onAdd} className="hidden sm:inline-flex">
+          <Button size="lg" onClick={onAdd} className="hidden sm:inline-flex sm:h-10 sm:px-4">
             <Plus />
             Catat
           </Button>
         )}
       />
 
-      {/* Summary KPIs */}
-      <section aria-label="Ringkasan utang piutang" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Card size="sm">
-          <CardContent className="space-y-1">
-            <p className="text-xs text-muted-foreground">Piutang aktif</p>
-            {loading && !data ? (
-              <Skeleton className="h-6 w-24" />
-            ) : (
-              <p className={cn('text-2xl font-semibold tabular-nums tracking-tight', (sum?.total_receivable_open ?? 0) > 0 && 'text-success')}>
-                <RupiahText amount={sum?.total_receivable_open ?? 0} />
-              </p>
-            )}
-          </CardContent>
-        </Card>
+      {failed ? <LoadError onRetry={() => void reload()} /> : <>
+      <StatStrip
+        label="Ringkasan utang piutang"
+        loading={loading && !data}
+        items={[
+          { label: 'Piutang', amount: sum?.total_receivable_open ?? 0 },
+          { label: 'Utang', amount: sum?.total_payable_open ?? 0 },
+          { label: 'Posisi bersih', amount: sum?.net_position ?? 0 }
+        ]}
+      />
 
-        <Card size="sm">
-          <CardContent className="space-y-1">
-            <p className="text-xs text-muted-foreground">Utang aktif</p>
-            {loading && !data ? (
-              <Skeleton className="h-6 w-24" />
-            ) : (
-              <p className={cn('text-2xl font-semibold tabular-nums tracking-tight', (sum?.total_payable_open ?? 0) > 0 && 'text-destructive')}>
-                <RupiahText amount={sum?.total_payable_open ?? 0} />
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card size="sm" className="col-span-2 lg:col-span-1">
-          <CardContent className="space-y-1">
-            <p className="text-xs text-muted-foreground">Posisi bersih</p>
-            {loading && !data ? (
-              <Skeleton className="h-6 w-24" />
-            ) : (
-              <p className={cn(
-                'text-2xl font-semibold tabular-nums tracking-tight',
-                net > 0 ? 'text-success' : net < 0 ? 'text-destructive' : ''
-              )}>
-                <RupiahText amount={net} />
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-
-      <Card>
-        <CardHeader className="gap-3">
-          <CardTitle className="text-base">Daftar catatan</CardTitle>
+      <Card className="pb-1">
+        <CardHeader>
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-64">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -204,7 +232,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
 
         <CardContent className="px-0">
           {loading && !data ? (
-            <div className="space-y-3 px-(--card-spacing)">
+            <div className="space-y-3 px-(--card-spacing) pb-4">
               {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14 w-full" />)}
             </div>
           ) : paged.total === 0 ? (
@@ -214,105 +242,21 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
             </div>
           ) : (
             <>
-              <ul className="divide-y">
+              <ul className="divide-y border-t">
                 {paged.items.map(d => {
-                  const isOpen = d.status === 'open' || d.status === 'partial'
-                  const overdue = isOpen && Boolean(d.due_date) && d.due_date! < today
-                  const pct = d.principal_amount > 0 ? Math.round((d.paid_amount / d.principal_amount) * 100) : 0
-                  const showPayments = Boolean(expanded[d.debt_id])
-
+                  const status = debtStatus(d, today)
                   return (
-                    <li key={d.debt_id} className={cn('space-y-2.5 px-(--card-spacing) py-3.5', d.status === 'cancelled' && 'opacity-60')}>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-sm font-medium">{d.counterparty}</span>
-                            <Badge variant="outline" className={d.debt_type === 'receivable' ? 'border-success/40 text-success' : 'border-border text-muted-foreground'}>
-                              {d.debt_type === 'receivable' ? 'Piutang' : 'Utang'}
-                            </Badge>
-                            {overdue && <Badge variant="outline" className="border-destructive/40 text-destructive">Lewat tempo</Badge>}
-                            {d.status === 'settled' && <Badge variant="outline" className="border-success/40 text-success">Lunas</Badge>}
-                            {d.status === 'cancelled' && <Badge variant="outline">Dibatalkan</Badge>}
-                          </div>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {d.description}
-                            {d.due_date ? ` · tempo ${shortDate(d.due_date)}` : ''}
-                          </p>
+                    <li key={d.debt_id} className={cn('px-(--card-spacing) py-1.5', d.status === 'cancelled' && 'opacity-60')}>
+                      <SelectableRow onSelect={() => { setDetailId(d.debt_id); setDetailOpen(true) }}>
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <span className="truncate font-medium">{d.counterparty}</span>
+                          <RupiahText amount={isOpenDebt(d) ? d.remaining_amount : d.principal_amount} className="shrink-0 font-medium tabular-nums" />
                         </div>
-
-                        <div className="shrink-0 text-right">
-                          <p className={cn(
-                            'text-sm font-semibold tabular-nums ',
-                            isOpen && (d.debt_type === 'receivable' ? 'text-success' : 'text-destructive')
-                          )}>
-                            <RupiahText amount={isOpen ? d.remaining_amount : d.principal_amount} />
-                          </p>
-                          {d.paid_amount > 0 && isOpen && (
-                            <p className="text-xs text-muted-foreground tabular-nums">
-                              dari <RupiahText amount={d.principal_amount} />
-                            </p>
-                          )}
+                        <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+                          <span className="truncate">{typeLabel(d)}{d.description && ` · ${d.description}`}</span>
+                          <span className={cn('shrink-0', status.urgent && 'text-destructive')}>{status.text}</span>
                         </div>
-                      </div>
-
-                      {d.paid_amount > 0 && (
-                        <Progress
-                          value={Math.min(100, pct)}
-                          aria-label={`Terbayar ${pct}%`}
-                          className={cn(d.status === 'settled' && '[&_[data-slot=progress-indicator]]:bg-success')}
-                        />
-                      )}
-
-                      {(isOpen || d.payments.length > 0) && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                          <div>
-                            {d.payments.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setExpanded(prev => ({ ...prev, [d.debt_id]: !prev[d.debt_id] }))}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                              >
-                                {showPayments ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-                                {d.payments.length} pembayaran
-                              </button>
-                            )}
-                          </div>
-
-                          {isOpen && (
-                            <div className="flex items-center gap-1.5">
-                              <Button type="button" size="sm" variant="outline" onClick={() => setPaying(d)}>
-                                {d.paid_amount > 0 ? 'Bayar' : 'Lunasi'}
-                              </Button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Aksi untuk ${d.counterparty}`} />}>
-                                  <MoreHorizontal />
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-40">
-                                  <DropdownMenuItem variant="destructive" onClick={() => setCancelling(d)}>
-                                    <Undo2 />
-                                    Batalkan
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {showPayments && d.payments.length > 0 && (
-                        <ul className="space-y-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs">
-                          {d.payments.map(p => (
-                            <li key={p.payment_id} className="flex items-center justify-between gap-2">
-                              <span className="truncate text-muted-foreground">
-                                {shortDate(p.date)}{p.notes ? ` · ${p.notes}` : ''}
-                              </span>
-                              <span className="shrink-0 font-medium tabular-nums">
-                                <RupiahText amount={p.amount} />
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      </SelectableRow>
                     </li>
                   )
                 })}
@@ -352,6 +296,18 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
           )}
         </CardContent>
       </Card>
+      </>}
+
+      <DetailDialog open={detailOpen && !!detail} onOpenChange={setDetailOpen} title={detail?.counterparty ?? ''}>
+        {detail && (
+          <DebtDetail
+            debt={detail}
+            today={today}
+            onPay={() => { setDetailOpen(false); setPaying(detail) }}
+            onCancel={() => { setDetailOpen(false); setCancelling(detail) }}
+          />
+        )}
+      </DetailDialog>
 
       <DebtPaymentDialog
         debt={paying}
@@ -366,7 +322,7 @@ export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
             <AlertDialogDescription>
               {cancelling && (
                 <>
-                  {cancelling.debt_type === 'receivable' ? 'Piutang' : 'Utang'} {cancelling.counterparty} (<RupiahText amount={cancelling.principal_amount} />) akan ditandai batal dan tetap tersimpan di riwayat audit.
+                  {cancelling.debt_type === 'receivable' ? 'Piutang' : 'Utang'} {cancelling.counterparty} (<RupiahText amount={cancelling.principal_amount} />) tetap tersimpan di riwayat, tapi tidak dihitung lagi.
                 </>
               )}
             </AlertDialogDescription>

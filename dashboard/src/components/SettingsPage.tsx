@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState, type MutableRefObject } from 'react'
+import { LoadError } from '@/components/LoadError'
+import { PageHeading } from '@/components/PageHeading'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/lib/api'
@@ -39,7 +42,7 @@ interface Props {
 
 export function SettingsPage({ initialSection = 'accounts', token, onTokenChange, theme, onThemeChange, onPeriodSaved, refreshRef, onError }: Props) {
   const [section, setSection] = useState<SettingsSection>(initialSection)
-  const { data, reload } = usePageData<Settings>({
+  const { data, failed, reload } = usePageData<Settings>({
     key: 'settings:all',
     fetch: () => api.settings(token),
     onError: err => onError(err, 'Gagal memuat pengaturan')
@@ -52,20 +55,31 @@ export function SettingsPage({ initialSection = 'accounts', token, onTokenChange
   }, [refreshRef, load])
 
   return (
-    <div className="min-w-0 space-y-6">
-      <Tabs value={section} onValueChange={v => setSection(v as SettingsSection)} className="w-full min-w-0">
-        {/* Horizontal-only scroll on narrow phones; never pan or bounce vertically */}
-        <div className="-mx-4 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none touch-pan-x px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
-          <TabsList>
-            {SECTIONS.map(s => <TabsTrigger key={s.value} value={s.value}>{s.label}</TabsTrigger>)}
-          </TabsList>
-        </div>
+    <div className="min-w-0 space-y-4 sm:space-y-5">
+      <PageHeading
+        title="Pengaturan"
+        action={(
+          // Phones: every section in one list, instead of tabs that run off the screen.
+          <Select items={SECTIONS} value={section} onValueChange={v => setSection(v as SettingsSection)}>
+            <SelectTrigger aria-label="Bagian pengaturan" className="w-40 bg-card sm:hidden"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {SECTIONS.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+      />
+      <Tabs value={section} onValueChange={v => setSection(v as SettingsSection)} className="hidden sm:flex">
+        <TabsList>
+          {SECTIONS.map(s => <TabsTrigger key={s.value} value={s.value}>{s.label}</TabsTrigger>)}
+        </TabsList>
       </Tabs>
 
       {section === 'appearance' ? (
         <AppearanceSettings theme={theme} onChange={onThemeChange} />
       ) : section === 'security' ? (
         <SecuritySettings token={token} onTokenChange={onTokenChange} onError={onError} />
+      ) : failed ? (
+        <LoadError onRetry={() => void load()} />
       ) : !data ? (
         <div className="space-y-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
       ) : section === 'accounts' ? (

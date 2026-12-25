@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { Pencil, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -12,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, humanMessage } from '@/lib/api'
 import { digitsOnly, groupDigits } from '@/lib/format'
 import { isActive, type Account, type AccountType } from '@/lib/types'
-import { Chips, Field, SectionHeader, SwitchRow } from './shared'
+import { EditRow, Field, SectionHeader, SwitchRow } from './shared'
 
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: 'bank', label: 'Bank' },
@@ -23,6 +22,17 @@ export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: 'other', label: 'Lainnya' }
 ]
 const typeLabel = (t: string) => ACCOUNT_TYPES.find(x => x.value === t)?.label ?? t
+
+function accountMeta(a: Account): string {
+  const day = (v: unknown) => Number(v) || 0
+  const card = a.account_type === 'credit_card'
+  return [
+    typeLabel(a.account_type),
+    a.institution,
+    card && day(a.statement_day) > 0 && `cetak tgl ${day(a.statement_day)}`,
+    card && day(a.statement_day) > 0 && day(a.due_day) > 0 && `tempo tgl ${day(a.due_day)}`
+  ].filter(Boolean).join(' · ')
+}
 
 const EMPTY: Partial<Account> = { account_name: '', account_type: 'bank', institution: '', aliases: '', ai_notes: '', is_active: true }
 
@@ -67,31 +77,19 @@ export function AccountsSettings({ token, accounts, onSaved, onError }: Props) {
     <div className="space-y-4">
       <SectionHeader
         title="Rekening"
-        description="AI hanya memilih rekening aktif yang disebut di pesan — lewat nama, institusi, atau alias."
-        action={<Button onClick={() => open()}><Plus />Tambah rekening</Button>}
+        description="AI hanya memilih rekening aktif yang disebut di pesan, lewat nama, institusi, atau alias."
+        action={<Button onClick={() => open()}><Plus />Tambah</Button>}
       />
       <Card className="py-0">
         <ul className="divide-y">
           {accounts.map(a => (
-            <li key={a.account_id} className="flex items-start gap-3 px-(--card-spacing) py-3">
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">{a.account_name}</span>
-                  <span className="text-xs text-muted-foreground">{typeLabel(a.account_type)}{a.institution ? ` · ${a.institution}` : ''}</span>
-                  {!isActive(a.is_active) && <Badge variant="outline">Nonaktif</Badge>}
-                </div>
-                {a.account_type === 'credit_card' && Number(a.statement_day) > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Cetak tgl {Number(a.statement_day)}{Number(a.due_day) > 0 ? ` · jatuh tempo tgl ${Number(a.due_day)}` : ''}
-                  </p>
-                )}
-                <Chips value={a.aliases} />
-                {a.ai_notes && <p className="text-xs text-muted-foreground">{a.ai_notes}</p>}
-              </div>
-              <Button variant="ghost" size="icon-sm" aria-label={`Ubah ${a.account_name}`} onClick={() => open(a)}>
-                <Pencil />
-              </Button>
-            </li>
+            <EditRow
+              key={a.account_id}
+              name={a.account_name}
+              meta={accountMeta(a)}
+              inactive={!isActive(a.is_active)}
+              onOpen={() => open(a)}
+            />
           ))}
         </ul>
       </Card>

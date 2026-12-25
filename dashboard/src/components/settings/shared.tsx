@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Info } from 'lucide-react'
+import { ChevronRight, Info } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -42,24 +42,32 @@ export function Field({ id, label, hint, tip, children, className }: {
   )
 }
 
-export function Chips({ value }: { value?: string }) {
-  const items = String(value || '').split(',').map(v => v.trim()).filter(Boolean)
-  if (!items.length) return null
+/** One settings item: name, one line of facts, and the whole row opens its form. */
+export function EditRow({ name, meta, inactive, onOpen }: { name: string; meta?: string; inactive?: boolean; onOpen: () => void }) {
+  const line = [inactive && 'Nonaktif', meta].filter(Boolean).join(' · ')
   return (
-    <div className="flex flex-wrap gap-1">
-      {items.map(v => (
-        <span key={v} className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{v}</span>
-      ))}
-    </div>
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-14 w-full items-center gap-3 px-(--card-spacing) py-2 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset active:bg-muted"
+      >
+        <span className="min-w-0 flex-1">
+          <span className={cn('block truncate text-sm font-medium', inactive && 'text-muted-foreground')}>{name}</span>
+          {line && <span className="block truncate text-xs text-muted-foreground">{line}</span>}
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+    </li>
   )
 }
 
 /** Section title only; an optional explanation goes behind ⓘ, never as a subtitle. */
 export function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-1">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="font-heading text-base font-semibold">{title}</h2>
         {description && <InfoTip label={title}>{description}</InfoTip>}
       </div>
       {action && <div className="max-w-full shrink-0">{action}</div>}

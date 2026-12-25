@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
-import { digitsOnly as digits, groupDigits as grouped, isCustomPayday, periodForDate, shiftMonth } from '@/lib/format'
+import { digitsOnly as digits, groupDigits as grouped, periodForDate, shiftMonth } from '@/lib/format'
 import { RupiahText } from '@/components/RupiahText'
 import { isActive, type Account, type Category, type PeriodConfig } from '@/lib/types'
 import { MonthPicker } from '../MonthPicker'
@@ -24,7 +24,6 @@ interface Props {
 
 export function BudgetsSettings({ token, categories, accounts, period, onSaved, onError }: Props) {
   const [month, setMonth] = useState(() => periodForDate(new Date(), period))
-  const payday = isCustomPayday(period)
   const [values, setValues] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -113,13 +112,13 @@ export function BudgetsSettings({ token, categories, accounts, period, onSaved, 
   return (
     <div className="space-y-4">
       <SectionHeader
-        title={payday ? 'Anggaran periode' : 'Anggaran bulanan'}
+        title="Anggaran"
         description="Rencana pengeluaran per kategori. Kosongkan atau isi 0 kalau tidak dianggarkan. Pilihan rekening berlaku untuk semua periode."
-        action={<MonthPicker value={month} onChange={setMonth} period={period} />}
+        action={<MonthPicker value={month} onChange={setMonth} period={period} compactOnMobile />}
       />
       <Card className="py-0">
         {loading ? (
-          <div className="space-y-3 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
+          <div className="space-y-3 p-(--card-spacing)">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
         ) : expense.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Belum ada kategori pengeluaran.</p>
         ) : (

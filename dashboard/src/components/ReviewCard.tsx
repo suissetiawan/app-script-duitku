@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Lightbulb, RefreshCw, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { DetailDialog, OpenableHeader } from '@/components/DetailDialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, humanMessage } from '@/lib/api'
 import { monthLabel, shortDate, shortRange } from '@/lib/format'
 import { pageCache, type PageKey } from '@/lib/pageCache'
 import { usePageData } from '@/lib/usePageData'
+import { cn } from '@/lib/utils'
 import type { MonthlyReview, PeriodConfig } from '@/lib/types'
 
 interface Props {
@@ -19,10 +21,11 @@ interface Props {
 /**
  * AI review of the selected month/period. Opening a month loads the saved review (no
  * Gemini call); "Buat review" generates one and the server saves it to the sheet;
- * ↻ regenerates. Kept in memory per month+period.
+ * "Buat ulang" regenerates. The card shows the summary; highlights and suggestions open from the arrow. Kept in memory per month+period.
  */
 export function ReviewCard({ token, month, period, onError }: Props) {
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const cacheKey: PageKey = `review:${month}:${period?.mode ?? 'monthly'}:${period?.payday_day ?? 25}`
   const { data: saved } = usePageData<MonthlyReview>({
@@ -55,21 +58,7 @@ export function ReviewCard({ token, month, period, onError }: Props) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-3">
-        <div className="space-y-1.5">
-          <CardTitle className="flex items-center gap-1.5 text-base"><Sparkles className="size-4" /> Review AI</CardTitle>
-          {review && (
-            <CardDescription>
-              {`${periodDesc} · dibuat ${shortDate(review.generated_at)}`}
-            </CardDescription>
-          )}
-        </div>
-        {review && (
-          <Button variant="ghost" size="icon-sm" onClick={() => generate(true)} disabled={busy} aria-label="Buat ulang review" title="Buat ulang">
-            <RefreshCw className={busy ? 'animate-spin' : ''} />
-          </Button>
-        )}
-      </CardHeader>
+      <OpenableHeader title="Review AI" icon={<Sparkles className="size-4 shrink-0" />} onOpen={review ? () => setOpen(true) : undefined} />
       <CardContent>
         {busy && !review ? (
           <div className="space-y-2" aria-busy="true">
@@ -78,34 +67,40 @@ export function ReviewCard({ token, month, period, onError }: Props) {
             <Skeleton className="h-4 w-2/3" />
           </div>
         ) : review ? (
-          <div className="space-y-4 text-sm">
-            <p className="leading-relaxed">{review.summary}</p>
-            {review.highlights.length > 0 && (
-              <ul className="space-y-1.5 text-muted-foreground">
-                {review.highlights.map((h, i) => <li key={i} className="flex gap-2"><span aria-hidden>•</span><span>{h}</span></li>)}
-              </ul>
-            )}
-            {review.suggestions.length > 0 && (
-              <div className="space-y-2 rounded-lg bg-muted/60 p-3">
-                <p className="flex items-center gap-1.5 text-xs font-medium"><Lightbulb className="size-3.5" /> Saran</p>
-                <ol className="space-y-1.5">
-                  {review.suggestions.map((s, i) => (
-                    <li key={i} className="flex gap-2"><span className="tabular-nums text-muted-foreground">{i + 1}.</span><span>{s}</span></li>
-                  ))}
-                </ol>
-              </div>
-            )}
+          <div className="space-y-3">
+            <p className="max-w-prose text-sm leading-relaxed">{review.summary}</p>
             <p className="text-xs text-muted-foreground">Dibuat AI · cek kembali</p>
           </div>
         ) : (
           <div className="flex flex-col items-start gap-3">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <Button variant="outline" onClick={() => generate(false)} disabled={busy}>
-              <Sparkles /> Buat review
-            </Button>
+            <Button variant="outline" onClick={() => generate(false)} disabled={busy}>Buat review</Button>
           </div>
         )}
       </CardContent>
+
+      {review && (
+        <DetailDialog open={open} onOpenChange={setOpen} title="Review AI">
+          <div aria-busy={busy} className={cn('space-y-5 text-sm', busy && 'opacity-60')}>
+            <p className="text-xs text-muted-foreground">{periodDesc} · dibuat {shortDate(review.generated_at)}</p>
+            {review.highlights.length > 0 && (
+              <ul className="list-disc space-y-1.5 pl-4 marker:text-muted-foreground">
+                {review.highlights.map((h, i) => <li key={i}>{h}</li>)}
+              </ul>
+            )}
+            {review.suggestions.length > 0 && (
+              <section className="space-y-2">
+                <h3 className="font-semibold">Saran</h3>
+                <ol className="list-decimal space-y-1.5 pl-4 marker:text-muted-foreground">
+                  {review.suggestions.map((s, i) => <li key={i}>{s}</li>)}
+                </ol>
+              </section>
+            )}
+            {error && <p role="alert" className="text-destructive">{error}</p>}
+            <Button variant="outline" onClick={() => generate(true)} disabled={busy}>{busy ? 'Menyusun…' : 'Buat ulang'}</Button>
+          </div>
+        </DetailDialog>
+      )}
     </Card>
   )
 }

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Field } from '@/components/settings/shared'
-import { digitsOnly, groupDigits } from '@/lib/format'
+import { RupiahInput } from '@/components/RupiahInput'
 import type { DebtInput, DebtType } from '@/lib/types'
 
 interface Props {
@@ -88,24 +88,14 @@ export function DebtDialog({ open, onOpenChange, onSubmit }: Props) {
               id="debt-counterparty"
               value={counterparty}
               onChange={e => setCounterparty(e.target.value)}
-              placeholder="Mis. Budi"
+              placeholder="Budi"
               maxLength={80}
             />
           </Field>
 
           <div className="grid gap-1.5">
             <Label htmlFor="debt-amount">Nominal</Label>
-            <div className="relative">
-              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">Rp</span>
-              <Input
-                id="debt-amount"
-                inputMode="numeric"
-                className="pl-10 text-right font-medium tabular-nums"
-                placeholder="0"
-                value={groupedAmount(amount)}
-                onChange={e => setAmount(digitsOnly(e.target.value))}
-              />
-            </div>
+            <RupiahInput id="debt-amount" value={amount} onChange={setAmount} />
           </div>
 
           <div className="grid gap-1.5">
@@ -114,12 +104,12 @@ export function DebtDialog({ open, onOpenChange, onSubmit }: Props) {
               id="debt-desc"
               value={description}
               onChange={e => setDescription(e.target.value)}
-              placeholder={debtType === 'receivable' ? 'Mis. Talangin makan siang' : 'Mis. Titip belanja'}
+              placeholder={debtType === 'receivable' ? 'Talangin makan siang' : 'Titip belanja'}
               maxLength={160}
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="debt-due">Jatuh tempo</Label>
               <Input
@@ -141,7 +131,7 @@ export function DebtDialog({ open, onOpenChange, onSubmit }: Props) {
             </div>
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
@@ -155,8 +145,4 @@ export function DebtDialog({ open, onOpenChange, onSubmit }: Props) {
       </DialogContent>
     </Dialog>
   )
-}
-
-function groupedAmount(val: string): string {
-  return groupDigits(val)
 }

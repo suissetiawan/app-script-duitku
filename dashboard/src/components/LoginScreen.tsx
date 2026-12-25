@@ -137,10 +137,9 @@ export function LoginScreen({ env, notice, onLoggedIn }: Props) {
                 Staging
               </Badge>
             )}
-            <h1 className="font-heading text-xl font-bold tracking-tight text-foreground">
-              Enter your PIN
+            <h1 className="font-heading text-base font-semibold tracking-tight text-foreground">
+              Masukkan PIN
             </h1>
-            <p className="mt-1 text-xs text-muted-foreground">to continue</p>
           </div>
 
           {/* 6 PIN dots */}
@@ -225,7 +224,7 @@ export function LoginScreen({ env, notice, onLoggedIn }: Props) {
               )
             })}
           </div>
-          <p className="mt-6 text-[11px] text-muted-foreground/70">Numi {APP_VERSION}</p>
+          <p className="mt-6 text-xs text-muted-foreground">Numi {APP_VERSION}</p>
         </section>
       </div>
     </main>

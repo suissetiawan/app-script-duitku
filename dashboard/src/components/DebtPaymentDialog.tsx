@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RupiahText } from '@/components/RupiahText'
-import { digitsOnly, groupDigits } from '@/lib/format'
+import { RupiahInput } from '@/components/RupiahInput'
+import { formatRupiah } from '@/lib/format'
 import type { DebtPaymentInput, DebtRecord } from '@/lib/types'
 
 interface Props {
@@ -66,40 +66,24 @@ export function DebtPaymentDialog({ debt, onOpenChange, onSubmit }: Props) {
     <Dialog open={Boolean(debt)} onOpenChange={o => { if (!busy) onOpenChange(o) }}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>{debt ? `Bayar · ${debt.counterparty}` : 'Catat pembayaran'}</DialogTitle>
+          <DialogTitle>{debt ? `Pembayaran ${debt.counterparty}` : 'Catat pembayaran'}</DialogTitle>
         </DialogHeader>
         {debt && (
           <form onSubmit={save} className="space-y-4">
-            <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
-              <span className="text-muted-foreground">Sisa tagihan</span>
-              <span className="font-semibold tabular-nums">
-                <RupiahText amount={debt.remaining_amount} />
-              </span>
-            </div>
-
             <div className="grid gap-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="pay-amount">Nominal bayar</Label>
+              <div className="flex min-h-6 items-center justify-between">
+                <Label htmlFor="pay-amount">Nominal</Label>
                 {Number(amount) !== debt.remaining_amount && (
                   <button
                     type="button"
                     onClick={() => setAmount(String(debt.remaining_amount))}
-                    className="text-xs font-medium text-primary hover:underline"
+                    className="-my-2 py-2 text-xs font-medium text-primary hover:underline"
                   >
-                    Lunasi penuh
+                    Sisa {formatRupiah(debt.remaining_amount)}
                   </button>
                 )}
               </div>
-              <div className="relative">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">Rp</span>
-                <Input
-                  id="pay-amount"
-                  inputMode="numeric"
-                  className="pl-10 text-right font-medium tabular-nums"
-                  value={groupDigits(amount)}
-                  onChange={e => setAmount(digitsOnly(e.target.value))}
-                />
-              </div>
+              <RupiahInput id="pay-amount" value={amount} onChange={setAmount} />
             </div>
 
             <div className="grid gap-1.5">
@@ -118,7 +102,7 @@ export function DebtPaymentDialog({ debt, onOpenChange, onSubmit }: Props) {
               />
             </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>

@@ -6,6 +6,7 @@ import { Progress } from '@/components/ui/progress'
 import { Empty, Rows, SelectableRow } from '@/components/BreakdownCards'
 import { DetailDialog, OpenableHeader } from '@/components/DetailDialog'
 import { RupiahText } from '@/components/RupiahText'
+import { ShareBar } from '@/components/ShareBar'
 import { InfoTip } from '@/components/settings/shared'
 import { cappedPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -117,7 +118,7 @@ function AccountDetail({ account: a, onTransactions, onAllocate }: {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-1">
               <h3 className="text-sm font-semibold">Alokasi anggaran</h3>
-              <InfoTip label="Alokasi anggaran">Terpakai dihitung dari semua rekening, jadi angkanya sama dengan kartu Anggaran.</InfoTip>
+              <InfoTip label="Alokasi anggaran">Terpakai dihitung dari semua rekening, jadi angkanya sama dengan kartu Kategori.</InfoTip>
             </div>
             {a.planned > 0 && (
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -150,9 +151,6 @@ function fromAmounts(rows: AccountAmount[] = []): AccountBudget[] {
 }
 
 const SHOWN = 3
-/** One hue, strongest for the largest account, so the bar stays calm. */
-const SEGMENTS = ['bg-primary', 'bg-primary/60', 'bg-primary/35', 'bg-foreground/15']
-
 interface Segment { id: string; name: string; pct: number; over: boolean }
 
 /** The three largest accounts; the rest become "Lainnya". */
@@ -193,21 +191,15 @@ export function AccountCard({ budgets, amounts, loading, onTransactions, onAlloc
       <OpenableHeader title="Per rekening" onOpen={rows.length ? () => setListOpen(true) : undefined} />
       <CardContent>
         {loading ? <Rows count={2} /> : !parts.length ? <Empty>Belum ada pengeluaran.</Empty> : (
-          <div className="space-y-4">
-            <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
-              {parts.map((p, i) => p.pct > 0 && <span key={p.id} style={{ flexGrow: p.pct }} className={cn('basis-0', SEGMENTS[i])} />)}
-            </div>
-            <ul className="space-y-2">
-              {parts.map((p, i) => (
-                <li key={p.id} className="flex items-center gap-2 text-sm">
-                  <span aria-hidden className={cn('size-2 shrink-0 rounded-full', SEGMENTS[i])} />
-                  <span className="truncate">{p.name}</span>
-                  {p.over && <CircleAlert role="img" aria-label="Lewat anggaran" className="size-3.5 shrink-0 text-destructive" />}
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{p.pct}%</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ShareBar
+            parts={parts.map(p => ({
+              id: p.id,
+              name: p.name,
+              pct: p.pct,
+              mark: p.over && <CircleAlert role="img" aria-label="Lewat anggaran" className="size-3.5 shrink-0 text-destructive" />,
+              value: <span className="text-xs text-muted-foreground">{p.pct}%</span>
+            }))}
+          />
         )}
       </CardContent>
       <DetailDialog open={listOpen} onOpenChange={setListOpen} title="Per rekening">

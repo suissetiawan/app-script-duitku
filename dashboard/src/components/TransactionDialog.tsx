@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { digitsOnly, groupDigits } from '@/lib/format'
+import { RupiahInput } from '@/components/RupiahInput'
 import type { OverviewAccount, OverviewCategory, Transaction, TransactionInput, TxnType } from '@/lib/types'
 
 interface Props {
@@ -154,18 +154,7 @@ export function TransactionDialog({ open, transaction, accounts, categories, onO
 
           <div className="grid gap-1.5">
             <Label htmlFor="txn-amount">Nominal</Label>
-            <div className="relative">
-              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">Rp</span>
-              <Input
-                id="txn-amount"
-                inputMode="numeric"
-                className="pl-9 text-right font-medium tabular-nums"
-                placeholder="0"
-                value={groupDigits(amount)}
-                onChange={e => { setError(null); setAmount(digitsOnly(e.target.value)) }}
-                autoFocus={!editing}
-              />
-            </div>
+            <RupiahInput id="txn-amount" value={amount} onChange={v => { setError(null); setAmount(v) }} autoFocus={!editing} />
           </div>
 
           <div className="grid gap-1.5">
@@ -180,16 +169,6 @@ export function TransactionDialog({ open, transaction, accounts, categories, onO
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="txn-date">Tanggal</Label>
-              <Input
-                id="txn-date"
-                type="date"
-                value={date}
-                onChange={e => { setError(null); setDate(e.target.value) }}
-              />
-            </div>
-
             {type !== 'transfer' ? (
               <div className="grid gap-1.5">
                 <Label htmlFor="txn-category">Kategori</Label>
@@ -211,29 +190,39 @@ export function TransactionDialog({ open, transaction, accounts, categories, onO
                 </Select>
               </div>
             )}
+
+            {type !== 'transfer' ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="txn-account">Rekening</Label>
+                <Select items={accountItems} value={accountId} onValueChange={v => { setError(null); setAccountId(String(v)) }}>
+                  <SelectTrigger id="txn-account" className="w-full"><SelectValue placeholder="Pilih rekening" /></SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {accountItems.map(a => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="grid gap-1.5">
+                <Label htmlFor="txn-to">Ke rekening</Label>
+                <Select items={accountItems} value={toAccountId} onValueChange={v => { setError(null); setToAccountId(String(v)) }}>
+                  <SelectTrigger id="txn-to" className="w-full"><SelectValue placeholder="Pilih tujuan" /></SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {accountItems.map(a => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
-          {type !== 'transfer' ? (
-            <div className="grid gap-1.5">
-              <Label htmlFor="txn-account">Rekening</Label>
-              <Select items={accountItems} value={accountId} onValueChange={v => { setError(null); setAccountId(String(v)) }}>
-                <SelectTrigger id="txn-account" className="w-full"><SelectValue placeholder="Pilih rekening" /></SelectTrigger>
-                <SelectContent className="max-h-64">
-                  {accountItems.map(a => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : (
-            <div className="grid gap-1.5">
-              <Label htmlFor="txn-to">Ke rekening</Label>
-              <Select items={accountItems} value={toAccountId} onValueChange={v => { setError(null); setToAccountId(String(v)) }}>
-                <SelectTrigger id="txn-to" className="w-full"><SelectValue placeholder="Pilih tujuan" /></SelectTrigger>
-                <SelectContent className="max-h-64">
-                  {accountItems.map(a => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="txn-date">Tanggal</Label>
+            <Input
+              id="txn-date"
+              type="date"
+              value={date}
+              onChange={e => { setError(null); setDate(e.target.value) }}
+            />
+          </div>
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 

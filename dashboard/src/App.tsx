@@ -16,10 +16,12 @@ import { DebtDialog } from '@/components/DebtDialog'
 import { DebtsPage } from '@/components/DebtsPage'
 import { KpiCards } from '@/components/KpiCards'
 import { MonthPicker } from '@/components/MonthPicker'
+import { PageHeading } from '@/components/PageHeading'
 import { PaceCard } from '@/components/PaceCard'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { ReportsPage } from '@/components/ReportsPage'
 import { TodayCard } from '@/components/TodayCard'
+import { LoadError } from '@/components/LoadError'
 import { LoginScreen } from '@/components/LoginScreen'
 import { SettingsPage, type SettingsSection } from '@/components/SettingsPage'
 import { TransactionDialog } from '@/components/TransactionDialog'
@@ -252,6 +254,8 @@ export default function App() {
             }}
             onError={handleError}
           />
+        ) : overviewPage.failed ? (
+          <LoadError onRetry={() => void reloadOverview()} />
         ) : (
           <div aria-busy={overviewPage.updating} className={cn('space-y-4 transition-opacity sm:space-y-5', overviewPage.updating && 'opacity-60')}>
             {view === 'transactions' ? (
@@ -371,18 +375,6 @@ function HomeGreeting({ action }: { action?: ReactNode }) {
   }, [])
 
   return <PageHeading title={greeting.title} subtitle={greeting.message} action={action} />
-}
-
-function PageHeading({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-2 sm:pb-2">
-      <div className="min-w-0">
-        <h1 className="truncate text-base font-semibold tracking-tight sm:text-2xl">{title}</h1>
-        {subtitle && <p className="mt-1 hidden text-sm text-muted-foreground lg:block">{subtitle}</p>}
-      </div>
-      {action && <div className="shrink-0">{action}</div>}
-    </div>
-  )
 }
 
 /** Login screen also honours the saved theme. */
