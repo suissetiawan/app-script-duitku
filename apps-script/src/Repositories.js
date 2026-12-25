@@ -215,6 +215,30 @@ class BaseRepository {
   }
 
   /**
+   * Appends several entities with ONE write, so they land together or not at all.
+   */
+  appendRows(entities) {
+    if (entities.length === 1) return [this.appendRow(entities[0])];
+    const sheet = this.getSheet();
+    const headerMap = this.getHeaderMap();
+    const values = entities.map(entity => {
+      const row = new Array(headerMap.size).fill('');
+      headerMap.forEach((colIdx, name) => {
+        if (entity[name] !== undefined && entity[name] !== null) row[colIdx] = entity[name];
+      });
+      return row;
+    });
+    const last = sheet.getLastRow();
+    if (typeof sheet.getMaxRows === 'function') {
+      const missing = last + values.length - sheet.getMaxRows();
+      if (missing > 0) sheet.insertRowsAfter(sheet.getMaxRows(), missing);
+    }
+    sheet.getRange(last + 1, 1, values.length, headerMap.size).setValues(values);
+    DataVersion.bump();
+    return entities;
+  }
+
+  /**
    * Inserts or updates the row whose `idField` equals entity[idField].
    * Rows are located by stable ID, never by a caller-supplied row number.
    * @returns {{ entity: Object, created: boolean, before: Object|null }}
@@ -270,6 +294,10 @@ class TransactionRepository extends BaseRepository {
 
   create(transaction) {
     return this.appendRow(transaction);
+  }
+
+  insertMany(transactions) {
+    return this.appendRows(transactions);
   }
 
   findById(fieldOrId, maybeId) {
@@ -652,11 +680,11 @@ class SettingsRepository extends BaseRepository {
 const DEBT_HEADERS = [
   'debt_id', 'debt_type', 'counterparty', 'description',
   'principal_amount', 'paid_amount', 'remaining_amount',
-  'due_date', 'status', 'notes', 'created_at', 'updated_at'
+  'due_date', 'status', 'notes', 'created_at', 'updated_at', 'request_id'
 ];
 
 const DEBT_PAYMENT_HEADERS = [
-  'payment_id', 'debt_id', 'date', 'amount', 'notes', 'status', 'created_at'
+  'payment_id', 'debt_id', 'date', 'amount', 'notes', 'status', 'created_at', 'request_id'
 ];
 
 class DebtRepository extends BaseRepository {

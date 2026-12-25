@@ -30,7 +30,7 @@
 | description | string | yes | Short human-readable description |
 | merchant_name | string | no | Receipt merchant |
 | source_channel | enum | yes | `slack`, `telegram`, `whatsapp`, `web`, `manual` |
-| source_event_id | string | no | Original platform event ID |
+| source_event_id | string | no | Original platform event ID; for `web`, the client's `request_id` |
 | source_message_id | string | no | Original platform message ID |
 | receipt_file_id | string | no | Private Drive file ID or opaque reference |
 | status | enum | yes | `confirmed`, `reversed`, `needs_review` |
@@ -281,6 +281,7 @@ Separate ledger for money owed (`payable`: owner owes counterparty) and money le
 | notes | string | no | Optional note |
 | created_at | datetime | yes | Creation timestamp |
 | updated_at | datetime | yes | Last update |
+| request_id | string | no | ID of the save that created the row; a resend with the same ID is not recorded again. Column added automatically on older sheets |
 
 ## 11c. `DebtPayments`
 
@@ -295,6 +296,7 @@ Installment and settlement log linked to `Debts`.
 | notes | string | no | Optional note |
 | status | enum | yes | `confirmed` or `reversed` |
 | created_at | datetime | yes | Creation timestamp |
+| request_id | string | no | ID of the save that created the row; a resend with the same ID is not recorded again. Column added automatically on older sheets |
 
 ## 12. Indexing and performance
 

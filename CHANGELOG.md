@@ -16,6 +16,13 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ### Diubah
 - Ketuk rekening di kartu **Per rekening** sekarang membuka rinciannya; filter transaksi ada di tombol **Lihat transaksi**.
+- **Dashboard lebih jarang memuat ulang**: membuka aplikasi sekarang cukup 2 panggilan ke server (sebelumnya 6), karena ringkasan, Coffee Corner, dan tagihan kartu datang sekaligus. Halaman yang baru dibuka (kurang dari 1 menit) langsung tampil tanpa memuat lagi.
+- **Dialog langsung tertutup setelah tersimpan**: angka lama diredupkan sebentar sampai angka terbaru datang.
+
+### Diperbaiki
+- **Pesan yang gagal tersimpan tidak lagi dibilang sudah dicatat**: kalau penyimpanan terputus di tengah jalan lalu pesannya diproses ulang, Numi mengecek isi sheet dulu dan menyimpannya bila memang belum ada. Beberapa transaksi dalam satu pesan sekarang ditulis sekaligus.
+- **Simpan ulang dari dashboard tidak lagi tercatat dua kali**: kalau koneksi timeout lalu kamu tekan simpan lagi dengan isi yang sama, Numi mengenalinya. Berlaku untuk transaksi, utang/piutang, dan pembayarannya. Kolom `request_id` di sheet Debts dan DebtPayments dibuat otomatis.
+- **Keamanan**: permintaan bertanda tangan dari Worker dan dashboard hanya diterima sekali (nonce dicek di Apps Script).
 
 ## [v1.7.2] - 2026-12-21
 

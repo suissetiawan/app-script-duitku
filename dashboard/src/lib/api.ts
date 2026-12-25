@@ -4,6 +4,8 @@ import type {
   Budget, Category, NotificationSettings, Settings, Transaction, TransactionInput
 } from './types'
 import { mockApi } from './mock'
+import { pageCache, type PageGroup } from './pageCache'
+import { withRequestId } from './requestId'
 
 /**
  * Dashboard RPC client. Calls Cloudflare Pages Function (`POST /api/rpc`),
@@ -47,6 +49,18 @@ function call<T>(fn: string, ...args: unknown[]): Promise<T> {
   return callHttp<T>(fn, args)
 }
 
+/** Marks pages outdated even when the save fails: after a timeout it may still have landed. */
+async function saving<T>(groups: PageGroup[], request: Promise<T>): Promise<T> {
+  try {
+    return await request
+  } finally {
+    pageCache.markOutdated(...groups)
+  }
+}
+
+const TXN_PAGES: PageGroup[] = ['overview', 'report']
+const SETUP_PAGES: PageGroup[] = ['overview', 'report', 'settings']
+
 const TOKEN_KEY = 'suis_dashboard_token'
 
 export const session = {
@@ -67,13 +81,15 @@ export const api = {
   changePin: (token: string, currentPin: string, newPin: string) =>
     call<{ token: string; expires_at: string }>('dashboardChangePin', token, currentPin, newPin),
   settings: (token: string) => call<Settings>('getSettings', token),
-  saveAccount: (token: string, input: Partial<Account>) => call<Account>('saveAccount', token, input),
-  saveCategory: (token: string, input: Partial<Category>) => call<Category>('saveCategory', token, input),
+  saveAccount: (token: string, input: Partial<Account>) =>
+    saving(SETUP_PAGES, call<Account>('saveAccount', token, input)),
+  saveCategory: (token: string, input: Partial<Category>) =>
+    saving(SETUP_PAGES, call<Category>('saveCategory', token, input)),
   budgets: (token: string, month: string) => call<Budget[]>('listBudgetSettings', token, month),
   saveNotifications: (token: string, input: NotificationSettings) =>
-    call<{ settings: NotificationSettings; schedule: { scheduled: boolean; time?: string; monthly?: { scheduled: boolean; day?: number; time?: string } } }>('saveNotificationSettings', token, input),
+    saving(['settings'], call<{ settings: NotificationSettings; schedule: { scheduled: boolean; time?: string; monthly?: { scheduled: boolean; day?: number; time?: string } } }>('saveNotificationSettings', token, input)),
   savePeriod: (token: string, input: PeriodConfig) =>
-    call<PeriodConfig>('savePeriodSettings', token, input),
+    saving(SETUP_PAGES, call<PeriodConfig>('savePeriodSettings', token, input)),
   sendTestReport: (token: string) => call<{ sent: boolean; date: string }>('sendTestReport', token),
   sendTestMonthlyReport: (token: string) =>
     call<{ sent: boolean; month: string; ai_error: string | null }>('sendTestMonthlyReport', token),
@@ -83,24 +99,25 @@ export const api = {
   monthlyReview: (token: string, month: string, opts: { fresh?: boolean; savedOnly?: boolean } = {}) =>
     call<MonthlyReview>('getMonthlyReview', token, { month, fresh: Boolean(opts.fresh), saved_only: Boolean(opts.savedOnly) }),
   saveBudget: (token: string, month: string, categoryId: string, amount: number) =>
-    call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount }),
+    saving(SETUP_PAGES, call<Budget>('saveBudgetSetting', token, { month, category_id: categoryId, planned_amount: amount })),
   overview: (token: string, month?: string, fresh = false) =>
     call<Overview>('getOverview', token, { ...(month ? { month } : {}), fresh }),
   createTransaction: (token: string, input: TransactionInput) =>
-    call<{ transaction: Transaction; alerts?: string[] }>('createTransaction', token, input),
+    saving(TXN_PAGES, withRequestId('createTransaction', input, body => call<{ transaction: Transaction; alerts?: string[] }>('createTransaction', token, body))),
   updateTransaction: (token: string, input: TransactionInput & { transaction_id: string }) =>
-    call<Transaction>('updateTransaction', token, input),
+    saving(TXN_PAGES, call<Transaction>('updateTransaction', token, input)),
   reverse: (token: string, transactionId: string, reason: string) =>
-    call<unknown>('reverseTransaction', token, transactionId, reason),
+    saving(TXN_PAGES, call<unknown>('reverseTransaction', token, transactionId, reason)),
   coffee: (token: string, month?: string) =>
     call<CoffeeStats>('getCoffeeStats', token, month ? { month } : {}),
   saveCoffeeSettings: (token: string, input: { daily_budget: number }) =>
-    call<{ daily_budget: number }>('saveCoffeeSettings', token, input),
+    saving(['overview'], call<{ daily_budget: number }>('saveCoffeeSettings', token, input)),
   creditCards: (token: string) => call<CreditCardBills>('getCreditCardBills', token),
   debts: (token: string) => call<DebtsView>('listDebts', token),
-  createDebt: (token: string, input: DebtInput) => call<DebtRecord>('createDebt', token, input),
+  createDebt: (token: string, input: DebtInput) =>
+    saving(['debts'], withRequestId('createDebt', input, body => call<DebtRecord>('createDebt', token, body))),
   recordDebtPayment: (token: string, input: DebtPaymentInput) =>
-    call<{ debt: DebtRecord; payment: DebtPayment }>('recordDebtPayment', token, input),
+    saving(['debts'], withRequestId('recordDebtPayment', input, body => call<{ debt: DebtRecord; payment: DebtPayment }>('recordDebtPayment', token, body))),
   cancelDebt: (token: string, debtId: string, reason = '') =>
-    call<DebtRecord>('cancelDebt', token, debtId, reason)
+    saving(['debts'], call<DebtRecord>('cancelDebt', token, debtId, reason))
 }

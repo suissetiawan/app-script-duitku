@@ -220,11 +220,12 @@ const ReportService = {
    * Date window of a period and the comparable window of the previous one.
    * For the running period the window ends today (month-to-date) and the previous
    * window covers the same number of days, so comparisons are like with like.
+   * `pre` = { today, periodConfig } skips reading them again.
    */
-  periodWindow(month) {
+  periodWindow(month, pre = {}) {
     const { utils } = ReportService._d();
-    const today = ReportService.today();
-    const cfg = ReportService.periodConfig();
+    const today = pre.today || ReportService.today();
+    const cfg = pre.periodConfig || ReportService.periodConfig();
     const range = utils.Periods.getRange(month, cfg);
     const isCurrent = utils.Periods.periodForDate(today, cfg) === month;
     const totalDays = range.days;

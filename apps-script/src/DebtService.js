@@ -48,6 +48,17 @@ function _withDebtLock(fn) {
   return fn();
 }
 
+/** Finds what an earlier attempt of the same request saved (see Utils.Ids.requestId). */
+function _findByRequest(repo, requestId) {
+  if (!requestId) return null;
+  if (typeof repo.ensureColumns === 'function') repo.ensureColumns(['request_id']);
+  return repo.listAll().find(r => String(r.request_id || '') === requestId) || null;
+}
+
+function _flushDebts() {
+  if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+}
+
 function _stripRowMeta(row) {
   const clean = Object.assign({}, row);
   delete clean._rowNumber;
@@ -188,6 +199,7 @@ function _createDebtCore(repos, utils, input, actor = { type: 'owner', id: 'web_
   }
 
   const notes = String(data.notes || '').trim().slice(0, 300);
+  const requestId = utils.Ids.requestId(data.request_id);
   const now = new Date().toISOString();
   const debt = {
     debt_id: utils.Ids.debtId(),
@@ -201,16 +213,48 @@ function _createDebtCore(repos, utils, input, actor = { type: 'owner', id: 'web_
     status: 'open',
     notes,
     created_at: now,
-    updated_at: now
+    updated_at: now,
+    request_id: requestId
   };
 
   return _withDebtLock(() => {
+    const saved = _findByRequest(repos.Debts, requestId);
+    if (saved) {
+      const paid = repos.DebtPayments ? repos.DebtPayments.listByDebtId(saved.debt_id) : [];
+      return _normalizeDebtRow(saved, { [saved.debt_id]: paid });
+    }
     repos.Debts.insert(debt);
+    _flushDebts();
     if (repos.AuditLogs) {
       repos.AuditLogs.log('debt', debt.debt_id, 'created', actor.type, actor.id, null, debt);
     }
     return _normalizeDebtRow(debt, {});
   });
+}
+
+/**
+ * The payment row was already written by an earlier attempt. If that attempt died before
+ * updating the debt, bring the debt in line with its payments; never add a second payment.
+ */
+function _resumeDebtPayment(repos, debt, payment) {
+  const id = payment.debt_id;
+  const row = id === debt.debt_id ? debt : repos.Debts.findById(id);
+  const payments = repos.DebtPayments.listByDebtId(id);
+  const principal = _safeNonNegInt(row.principal_amount);
+  const paid = Math.min(principal, payments
+    .filter(p => String(p.status || 'confirmed') === 'confirmed')
+    .reduce((s, p) => s + _safeNonNegInt(p.amount), 0));
+  const behind = row.status !== 'cancelled' && _safeNonNegInt(row.paid_amount) < paid;
+  const current = !behind ? row : repos.Debts.update(id, {
+    paid_amount: paid,
+    remaining_amount: principal - paid,
+    status: paid === principal ? 'settled' : 'partial',
+    updated_at: new Date().toISOString()
+  });
+  if (behind && repos.AuditLogs) {
+    repos.AuditLogs.log('debt', id, 'payment_recorded', 'system', 'retry', _stripRowMeta(row), { debt: current, payment: _stripRowMeta(payment) });
+  }
+  return { debt: _normalizeDebtRow(current, { [id]: payments }), payment: _stripRowMeta(payment) };
 }
 
 function _recordDebtPaymentCore(repos, utils, input, actor = { type: 'owner', id: 'web_dashboard' }) {
@@ -232,10 +276,13 @@ function _recordDebtPaymentCore(repos, utils, input, actor = { type: 'owner', id
   }
 
   const notes = String(data.notes || '').trim().slice(0, 300);
+  const requestId = utils.Ids.requestId(data.request_id);
 
   return _withDebtLock(() => {
     const existing = repos.Debts.findById(debtId);
     if (!existing) throw new Error('NOT_FOUND: Catatan utang/piutang tidak ditemukan.');
+    const saved = _findByRequest(repos.DebtPayments, requestId);
+    if (saved) return _resumeDebtPayment(repos, existing, saved);
     if (existing.status === 'settled') {
       throw new Error('VALIDATION_FAILED: Catatan ini sudah lunas.');
     }
@@ -262,9 +309,11 @@ function _recordDebtPaymentCore(repos, utils, input, actor = { type: 'owner', id
       amount,
       notes,
       status: 'confirmed',
-      created_at: now
+      created_at: now,
+      request_id: requestId
     };
     repos.DebtPayments.insert(payment);
+    _flushDebts();
 
     const before = _stripRowMeta(existing);
     const updated = repos.Debts.update(debtId, {

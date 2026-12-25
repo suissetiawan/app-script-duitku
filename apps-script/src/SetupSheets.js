@@ -141,13 +141,13 @@ function setupDatabaseSchema() {
       headers: [
         'debt_id', 'debt_type', 'counterparty', 'description',
         'principal_amount', 'paid_amount', 'remaining_amount',
-        'due_date', 'status', 'notes', 'created_at', 'updated_at'
+        'due_date', 'status', 'notes', 'created_at', 'updated_at', 'request_id'
       ]
     },
     {
       name: 'DebtPayments',
       headers: [
-        'payment_id', 'debt_id', 'date', 'amount', 'notes', 'status', 'created_at'
+        'payment_id', 'debt_id', 'date', 'amount', 'notes', 'status', 'created_at', 'request_id'
       ]
     }
   ];

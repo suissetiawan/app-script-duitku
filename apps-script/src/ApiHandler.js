@@ -46,6 +46,8 @@ function _apiConfig() {
   return require('./Config.js').Config;
 }
 
+const NONCE_TTL_SECONDS = 11 * 60;
+
 const DASHBOARD_ALLOWED_FNS = [
   'getAppInfo', 'dashboardLogin', 'dashboardChangePin',
   'getOverview', 'getDashboardSummary', 'getMonthlyReview', 'getReport',
@@ -74,6 +76,9 @@ class ApiHandler {
     this.slashCommands = options.slashCommands || null;
     this.clarifications = options.clarifications !== undefined ? options.clarifications : _apiGetClarifications();
     this.dashboardFns = options.dashboardFns || null;
+    this.nonceCache = options.nonceCache !== undefined
+      ? options.nonceCache
+      : ((typeof CacheService !== 'undefined') ? CacheService.getScriptCache() : null);
   }
 
   getSharedSecret() {
@@ -112,6 +117,10 @@ class ApiHandler {
       return this._formatResponse(false, null, { code: 'INVALID_SIGNATURE', message: verification.error }, correlationId);
     }
 
+    if (!this._claimNonce(envelope.nonce, correlationId)) {
+      return this._formatResponse(false, null, { code: 'REPLAYED_NONCE', message: 'Permintaan ini sudah pernah diproses.' }, correlationId);
+    }
+
     // 2. Action Routing
     const action = envelope.payload ? envelope.payload.action : null;
     if (action === 'processEvent') {
@@ -130,6 +139,25 @@ class ApiHandler {
     }
 
     return this._formatResponse(false, null, { code: 'UNKNOWN_ACTION', message: `Unknown action: ${action}` }, correlationId);
+  }
+
+  /**
+   * Accepts each signed envelope once. Only called after the signature is verified, so
+   * strangers cannot fill the cache. Entries outlive the ±300 s timestamp window.
+   * Best effort: CacheService has no atomic "add", and if the cache is down the request
+   * still passes on its signature; saves are protected separately by their own IDs.
+   */
+  _claimNonce(nonce, correlationId) {
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(String(nonce))) return false;
+    if (!this.nonceCache) return true;
+    try {
+      const key = `nonce:${nonce}`;
+      if (this.nonceCache.get(key)) return false;
+      this.nonceCache.put(key, '1', NONCE_TTL_SECONDS);
+    } catch (err) {
+      console.error(`[${correlationId}] Nonce check unavailable: ${String(err && err.message || err).slice(0, 200)}`);
+    }
+    return true;
   }
 
   /**
@@ -212,7 +240,10 @@ class ApiHandler {
     // Idempotency check via ProcessedEvents
     if (this.repos && this.repos.ProcessedEvents) {
       const existing = this.repos.ProcessedEvents.getEvent(eventKey);
-      if (existing && existing.status === 'completed') {
+      const saved = Boolean(existing) && (existing.status === 'completed' ||
+        (this.txService && typeof this.txService.findSavedForEvent === 'function' &&
+          this.txService.findSavedForEvent(event.channel || 'manual', event.event_id, event.message_id).length > 0));
+      if (saved) {
         return this._formatResponse(true, {
           status: 'duplicate',
           message: 'Event already processed',
@@ -312,6 +343,8 @@ class ApiHandler {
         }
       }
     } catch (valErr) {
+      const failed = /^SAVE_FAILED:\s*(.+)$/.exec(String(valErr && valErr.message));
+      if (failed) return this._formatResponse(false, null, { code: 'SAVE_FAILED', message: failed[1] }, correlationId);
       return this._formatResponse(false, null, { code: 'VALIDATION_FAILED', message: valErr.message }, correlationId);
     }
 
@@ -385,7 +418,10 @@ class ApiHandler {
     const money = (v) => (utils && utils.Money ? utils.Money.formatIdr(v) : `Rp${v}`);
     const results = [];
 
-    for (const c of debtCandidates) {
+    // One stable ID per item, so the same message processed again never records a debt twice.
+    const requestIdFor = (i) => `${eventKey}_${i}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(-100);
+
+    for (const [index, c] of debtCandidates.entries()) {
       const action = c.action === 'pay' || candidateData.intent === 'record_debt_payment' ? 'pay' : 'create';
       const counterparty = String(c.counterparty || '').trim();
       if (!counterparty) {
@@ -428,7 +464,7 @@ class ApiHandler {
           ? c.amount
           : target.remaining_amount;
         try {
-          const paid = debtSvc._recordDebtPaymentCore(this.repos, utils, { debt_id: target.debt_id, amount: payAmount }, actor);
+          const paid = debtSvc._recordDebtPaymentCore(this.repos, utils, { debt_id: target.debt_id, amount: payAmount, request_id: requestIdFor(index) }, actor);
           results.push({ kind: 'pay', debt: paid.debt, payment: paid.payment });
         } catch (err) {
           return this._formatResponse(false, null, { code: 'VALIDATION_FAILED', message: err.message }, correlationId);
@@ -446,7 +482,8 @@ class ApiHandler {
             counterparty,
             description: c.description || '',
             principal_amount: c.amount,
-            due_date: c.due_date || ''
+            due_date: c.due_date || '',
+            request_id: requestIdFor(index)
           }, actor);
           results.push({ kind: 'create', debt: created });
         } catch (err) {
@@ -456,12 +493,17 @@ class ApiHandler {
     }
 
     if (eventKey && this.repos && this.repos.ProcessedEvents && typeof this.repos.ProcessedEvents.markEvent === 'function') {
-      this.repos.ProcessedEvents.markEvent({
-        event_key: eventKey,
-        status: 'completed',
-        transaction_ids: JSON.stringify(results.map(r => (r.payment ? r.payment.payment_id : r.debt.debt_id))),
-        processed_at: utils && utils.Dates ? utils.Dates.nowIso() : new Date().toISOString()
-      });
+      try {
+        this.repos.ProcessedEvents.markEvent({
+          event_key: eventKey,
+          status: 'completed',
+          transaction_ids: JSON.stringify(results.map(r => (r.payment ? r.payment.payment_id : r.debt.debt_id))),
+          processed_at: utils && utils.Dates ? utils.Dates.nowIso() : new Date().toISOString()
+        });
+      } catch (err) {
+        // The debts are already saved, so the owner must still be told so.
+        console.error(`[${correlationId}] Event ledger failed after commit: ${String(err && err.message || err).slice(0, 200)}`);
+      }
     }
 
     this._timings.save_ms = Date.now() - saveStart;

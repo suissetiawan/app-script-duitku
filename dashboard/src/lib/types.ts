@@ -295,6 +295,9 @@ export interface Overview {
   summary: DashboardSummary
   transactions: { items: Transaction[]; total: number; truncated: boolean }
   today?: TodaySnapshot
+  /** Missing on older servers, null when it failed: the card then loads by itself. */
+  coffee?: CoffeeStats | null
+  card_bills?: CreditCardBills | null
   generated_at: string
   cached?: boolean
 }

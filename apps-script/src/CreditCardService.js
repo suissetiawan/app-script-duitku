@@ -206,17 +206,20 @@ const CreditCardService = {
     });
   },
 
-  /** Every active credit-card account, most urgent first. */
-  stats() {
+  /**
+   * Every active credit-card account, most urgent first.
+   * `pre` = { transactions (all dates), accounts (active), today } skips reading them again.
+   */
+  stats(pre = {}) {
     const d = CreditCardService._d();
-    const today = d.reports.today();
-    const cards = d.repos.Accounts.listActive().filter(a => a.account_type === CC_TYPE);
+    const today = pre.today || d.reports.today();
+    const cards = (pre.accounts || d.repos.Accounts.listActive()).filter(a => a.account_type === CC_TYPE);
     if (!cards.length) return { today, has_cards: false, cards: [], totals: { remaining_statement: 0, running_amount: 0, total_outstanding: 0 } };
 
     const ids = {};
     cards.forEach(c => { ids[c.account_id] = true; });
-    const rows = d.repos.Transactions.list({ to_date: today })
-      .filter(t => ids[t.account_id] || ids[t.to_account_id]);
+    const rows = (pre.transactions || d.repos.Transactions.list({ to_date: today }))
+      .filter(t => t.date <= today && (ids[t.account_id] || ids[t.to_account_id]));
 
     const urgency = { overdue: 0, due_soon: 1, upcoming: 2, paid: 3, unconfigured: 4 };
     const bills = cards.map(c => CreditCardService.computeCard(c, rows, today)).sort((a, b) => {

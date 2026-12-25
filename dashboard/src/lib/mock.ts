@@ -154,7 +154,9 @@ export const mockApi = {
       days_left: isCurrent ? Math.max(1, range.days - daysCounted + 1) : 0,
       elapsed_pct: Math.round((daysCounted / range.days) * 100)
     }
+    const [coffee, card_bills] = await Promise.all([mockApi.getCoffeeStats(_t, { month }), mockApi.getCreditCardBills()])
     return delay({
+      coffee, card_bills,
       month, period, period_progress, daily_trend, accounts: activeAccounts, categories: activeCategories,
       summary: { ...summary, month, period }, transactions: { items, total: items.length, truncated: false }, today, generated_at: new Date().toISOString()
     }, 600)

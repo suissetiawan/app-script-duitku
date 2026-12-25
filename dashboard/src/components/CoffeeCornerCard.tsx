@@ -19,8 +19,11 @@ interface Props {
   token: string
   /** Selected period; null until the overview has loaded. */
   month: string | null
+  /** Stats that came with the overview; without them the card loads its own. */
+  data?: CoffeeStats | null
   /** Changes whenever the overview is refreshed, so this card refreshes with it. */
   refreshKey?: string
+  onBudgetSaved: () => void
   periodConfig?: PeriodConfig
   onError: (err: unknown, title: string) => void
 }
@@ -97,34 +100,29 @@ function BudgetForm({ token, current, onSaved, onError }: {
  * optional daily budget. A read-only view of expenses that mention coffee, so it is
  * already inside the totals and never adds to them.
  */
-export function CoffeeCornerCard({ token, month, refreshKey, periodConfig, onError }: Props) {
+export function CoffeeCornerCard({ token, month, data, refreshKey, onBudgetSaved, periodConfig, onError }: Props) {
   const [stats, setStats] = useState<CoffeeStats>()
   const [open, setOpen] = useState(false)
-  const cache = useRef(new Map<string, CoffeeStats>())
   const onErrorRef = useRef(onError)
   useEffect(() => { onErrorRef.current = onError }, [onError])
-  const key = month ? `${month}:${periodConfig?.mode}:${periodConfig?.payday_day}` : null
 
   useEffect(() => {
-    if (!month || !key) return
+    setStats(data ?? undefined) // another month's numbers are never shown
+    if (data || !month) return
     let stale = false
-    setStats(cache.current.get(key)) // another month's numbers are never shown
     api.coffee(token, month)
-      .then(data => {
-        cache.current.set(key, data)
-        if (!stale) setStats(data)
-      })
+      .then(res => { if (!stale) setStats(res) })
       .catch(err => { if (!stale) onErrorRef.current(err, 'Gagal memuat Coffee Corner') })
     return () => { stale = true }
-  }, [token, month, key, refreshKey])
+  }, [token, month, data, refreshKey])
 
   function applyBudget(dailyBudget: number) {
-    cache.current.clear() // the budget applies to every period
     setStats(s => s && {
       ...s,
       daily_budget: dailyBudget,
       over_budget_days: dailyBudget > 0 ? s.daily.filter(d => d.amount > dailyBudget).length : 0
     })
+    onBudgetSaved()
   }
 
   const payday = isCustomPayday(periodConfig)

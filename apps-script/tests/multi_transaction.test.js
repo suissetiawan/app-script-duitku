@@ -26,7 +26,7 @@ beforeEach(() => {
   events = new Map();
   audits = [];
   service = new TransactionService({
-    Transactions: { insert: (t) => { txns.push(t); return t; } },
+    Transactions: { insert: (t) => { txns.push(t); return t; }, list: () => txns.slice() },
     Accounts: { listActive: () => accounts },
     Categories: { listActive: () => categories },
     AuditLogs: { log: (e) => audits.push(e) },

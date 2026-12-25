@@ -26,7 +26,10 @@ import { TransactionDialog } from '@/components/TransactionDialog'
 import { TransactionsCard, type TypeFilter } from '@/components/TransactionsCard'
 import { api, AuthError, humanMessage, isMockMode, session } from '@/lib/api'
 import { formatFriendlyGreeting, periodForDate } from '@/lib/format'
+import { pageCache } from '@/lib/pageCache'
 import { useTheme } from '@/lib/theme'
+import { usePageData } from '@/lib/usePageData'
+import { cn } from '@/lib/utils'
 import type { AppInfo, DebtInput, Overview, PeriodConfig, TodaySnapshot, Transaction, TransactionInput } from '@/lib/types'
 
 export default function App() {
@@ -50,18 +53,10 @@ export default function App() {
   const [accFilter, setAccFilter] = useState<{ id: string; name: string } | null>(null)
   const [txnDialog, setTxnDialog] = useState<{ open: boolean; editing: Transaction | null }>({ open: false, editing: null })
   const [debtDialogOpen, setDebtDialogOpen] = useState(false)
-  const [debtReloadSignal, setDebtReloadSignal] = useState(0)
-  const [overview, setOverview] = useState<Overview>()
-  const [loading, setLoading] = useState(false)
   // "Today" does not depend on the selected month, so keep it across month switches.
   const [today, setToday] = useState<TodaySnapshot>()
-  // In-memory only (never localStorage): month → last overview. Lets month/tab
-  // switches render instantly while a fresh copy loads in the background.
-  const cacheRef = useRef(new Map<string, Overview>())
-  const monthRef = useRef(month)
   const scrollRef = useRef<HTMLDivElement>(null)
   const viewRefreshRef = useRef<(() => Promise<void>) | null>(null)
-  useEffect(() => { monthRef.current = month }, [month])
   useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }) }, [view])
 
   useEffect(() => {
@@ -75,9 +70,8 @@ export default function App() {
     session.clear()
     setToken(null)
     setMonth(null)
-    setOverview(undefined)
     setToday(undefined)
-    cacheRef.current.clear()
+    pageCache.clear('overview', 'report', 'review', 'debts', 'settings')
     setLoginNotice(notice)
   }, [])
 
@@ -86,31 +80,28 @@ export default function App() {
     else toast.error(prefix, { description: humanMessage(err) })
   }, [logout])
 
-  /** Stale-while-revalidate: show the cached month at once, then refresh it. */
-  const loadOverview = useCallback(async (fresh = false) => {
-    if (!token) return
-    const target = month
-    setOverview(target ? cacheRef.current.get(target) : undefined) // undefined → skeleton, never another month's numbers
-    setLoading(true)
-    try {
-      const data = await api.overview(token, target ?? undefined, fresh)
-      cacheRef.current.set(data.month, data)
-      if (data.today) setToday(data.today)
-      if (data.period) setPeriodConfig({ mode: data.period.mode, payday_day: data.period.payday_day })
-      if (monthRef.current === target) {
-        if (!target) setMonth(data.month)
-        setOverview(data)
-      }
-    } catch (err) {
-      handleError(err, 'Gagal memuat data')
-    } finally {
-      if (monthRef.current === target) setLoading(false)
-    }
-  }, [token, month, handleError])
+  // No month chosen = the running period, which the server knows. Never copied into `month`,
+  // because that would load the same page twice.
+  const overviewPage = usePageData<Overview>({
+    key: `overview:${month ?? 'current'}`,
+    fetch: force => api.overview(token!, month ?? undefined, force),
+    enabled: !!token && view === 'overview',
+    onError: err => handleError(err, 'Gagal memuat data')
+  })
+  const { data: overview, loading, reload: reloadOverview } = overviewPage
+  useEffect(() => {
+    if (!overview) return
+    if (overview.today) setToday(overview.today)
+    const p = overview.period
+    if (p) setPeriodConfig(c => (c.mode === p.mode && c.payday_day === p.payday_day ? c : { mode: p.mode, payday_day: p.payday_day }))
+  }, [overview])
 
-  useEffect(() => { if (view === 'overview') loadOverview() }, [loadOverview, view])
+  /** The save is already confirmed, so its dialog closes while the numbers catch up. */
+  const refreshAfterSave = () => {
+    void reloadOverview(err => handleError(err, 'Sudah tersimpan, tapi angka terbaru gagal dimuat'))
+  }
 
-  const cardBills = useCreditCardBills(token, view === 'overview', overview?.generated_at, handleError)
+  const cardBills = useCreditCardBills(token, view === 'overview', overview, handleError)
   const summary = overview?.summary
   const items = useMemo(() => {
     const all = overview?.transactions.items
@@ -156,7 +147,7 @@ export default function App() {
         toast.warning('Batas harian terlewati', { description: res.alerts[0].replace(/\*/g, '') })
       }
     }
-    await loadOverview(true)
+    refreshAfterSave()
   }
 
   const showPace = loading || !!overview?.period_progress
@@ -165,7 +156,7 @@ export default function App() {
     if (!token) return
     await api.createDebt(token, input)
     toast.success(input.debt_type === 'receivable' ? 'Piutang tercatat ✨' : 'Utang tercatat ✨')
-    setDebtReloadSignal(s => s + 1)
+    void viewRefreshRef.current?.()
   }
 
   async function reverse(t: Transaction, reason: string) {
@@ -173,7 +164,7 @@ export default function App() {
     try {
       await api.reverse(token, t.transaction_id, reason)
       toast.success('Transaksi dibatalkan')
-      await loadOverview(true)
+      refreshAfterSave()
     } catch (err) {
       handleError(err, 'Gagal membatalkan transaksi')
     }
@@ -206,14 +197,13 @@ export default function App() {
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain sm:overflow-visible">
         <PullToRefresh
           scrollRef={scrollRef}
-          onRefresh={() => (view === 'overview' ? loadOverview(true) : (viewRefreshRef.current?.() ?? Promise.resolve()))}
+          onRefresh={() => (view === 'overview' ? reloadOverview() : (viewRefreshRef.current?.() ?? Promise.resolve()))}
         />
         <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-6">
         {view === 'debts' ? (
           <DebtsPage
             token={token}
             refreshRef={viewRefreshRef}
-            reloadSignal={debtReloadSignal}
             onAdd={() => setDebtDialogOpen(true)}
             onError={handleError}
           />
@@ -229,18 +219,18 @@ export default function App() {
             refreshRef={viewRefreshRef}
             onPeriodSaved={next => {
               setPeriodConfig(next)
-              cacheRef.current.clear()
-              setMonth(periodForDate(new Date(), next))
+              pageCache.clear('overview', 'report', 'review')
+              setMonth(null)
             }}
             onError={handleError}
           />
         ) : (
-          <>
+          <div aria-busy={overviewPage.updating} className={cn('space-y-4 transition-opacity sm:space-y-6', overviewPage.updating && 'opacity-60')}>
             <HomeGreeting
               action={(
                 <MonthPicker
-                  value={month ?? periodForDate(new Date(), periodConfig)}
-                  onChange={m => { setMonth(m); setCatFilter(null); setAccFilter(null) }}
+                  value={month ?? overview?.month ?? periodForDate(new Date(), periodConfig)}
+                  onChange={m => { setMonth(m === periodForDate(new Date(), periodConfig) ? null : m); setCatFilter(null); setAccFilter(null) }}
                   period={periodConfig}
                   compactOnMobile
                 />
@@ -270,7 +260,9 @@ export default function App() {
               <CoffeeCornerCard
                 token={token}
                 month={overview?.month ?? null}
+                data={overview?.coffee}
                 refreshKey={overview?.generated_at}
+                onBudgetSaved={refreshAfterSave}
                 periodConfig={periodConfig}
                 onError={handleError}
               />
@@ -306,7 +298,7 @@ export default function App() {
             <TransactionsCard
               items={items}
               loading={loading && !items}
-              periodKey={month ?? undefined}
+              periodKey={month ?? 'current'}
               filter={filter}
               onFilterChange={setFilter}
               search={search}
@@ -322,7 +314,7 @@ export default function App() {
               onReverse={reverse}
             />
             </div>
-          </>
+          </div>
         )}
         </main>
       </div>

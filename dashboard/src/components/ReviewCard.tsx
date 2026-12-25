@@ -5,6 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, humanMessage } from '@/lib/api'
 import { monthLabel, shortDate, shortRange } from '@/lib/format'
+import { pageCache, type PageKey } from '@/lib/pageCache'
+import { usePageData } from '@/lib/usePageData'
 import type { MonthlyReview, PeriodConfig } from '@/lib/types'
 
 interface Props {
@@ -17,37 +19,28 @@ interface Props {
 /**
  * AI review of the selected month/period. Opening a month loads the saved review (no
  * Gemini call); "Buat review" generates one and the server saves it to the sheet;
- * ↻ regenerates. Kept in memory per month+period while the page is open.
+ * ↻ regenerates. Kept in memory per month+period.
  */
 export function ReviewCard({ token, month, period, onError }: Props) {
-  const [byKey, setByKey] = useState<Record<string, MonthlyReview>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [checked, setChecked] = useState<Record<string, boolean>>({})
-  const cacheKey = `${month}:${period?.mode ?? 'monthly'}:${period?.payday_day ?? 25}`
-  const data = byKey[cacheKey]?.review ? byKey[cacheKey] : undefined
+  const cacheKey: PageKey = `review:${month}:${period?.mode ?? 'monthly'}:${period?.payday_day ?? 25}`
+  const { data: saved } = usePageData<MonthlyReview>({
+    key: cacheKey,
+    fetch: () => api.monthlyReview(token, month, { savedOnly: true }),
+    onError: () => { /* the button still works */ }
+  })
+  const data = saved?.review ? saved : undefined
   const review = data?.review
 
-  useEffect(() => {
-    setError(null)
-    if (checked[cacheKey]) return
-    let alive = true
-    api.monthlyReview(token, month, { savedOnly: true })
-      .then(res => {
-        if (!alive) return
-        setChecked(c => ({ ...c, [cacheKey]: true }))
-        if (res.review) setByKey(m => ({ ...m, [cacheKey]: res }))
-      })
-      .catch(() => { /* the button still works */ })
-    return () => { alive = false }
-  }, [token, month, cacheKey, checked])
+  useEffect(() => { setError(null) }, [cacheKey])
 
   async function generate(fresh: boolean) {
     setBusy(true)
     setError(null)
     try {
       const res = await api.monthlyReview(token, month, { fresh })
-      setByKey(m => ({ ...m, [cacheKey]: res }))
+      pageCache.put(cacheKey, res)
     } catch (err) {
       if (/AI_UNAVAILABLE/.test(String((err as Error)?.message))) setError(humanMessage(err))
       else onError(err, 'Review gagal dibuat')

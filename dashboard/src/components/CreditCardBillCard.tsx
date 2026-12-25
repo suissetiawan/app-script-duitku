@@ -9,26 +9,30 @@ import { InfoTip } from '@/components/settings/shared'
 import { api } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { CreditCardBill, CreditCardBills, CreditCardStatus } from '@/lib/types'
+import type { CreditCardBill, CreditCardBills, CreditCardStatus, Overview } from '@/lib/types'
 
 /**
  * Credit-card bills for the dashboard. `undefined` while loading; the card is only
- * rendered once at least one active credit card exists. Reloads whenever `enabled`
- * turns on again (coming back to Ringkasan after editing a card in Pengaturan).
+ * rendered once at least one active credit card exists. They come with the overview and
+ * are only loaded separately when it arrived without them.
  */
-export function useCreditCardBills(token: string | null, enabled: boolean, refreshKey: string | undefined, onError: (err: unknown, title: string) => void) {
+export function useCreditCardBills(token: string | null, enabled: boolean, overview: Overview | undefined, onError: (err: unknown, title: string) => void) {
   const [bills, setBills] = useState<CreditCardBills>()
   const onErrorRef = useRef(onError)
   useEffect(() => { onErrorRef.current = onError }, [onError])
 
   useEffect(() => {
-    if (!enabled || !token) return
+    if (!enabled || !token || !overview) return
+    if (overview.card_bills) {
+      setBills(overview.card_bills)
+      return
+    }
     let stale = false
     api.creditCards(token)
       .then(data => { if (!stale) setBills(data) })
       .catch(err => { if (!stale) onErrorRef.current(err, 'Gagal memuat tagihan kartu') })
     return () => { stale = true }
-  }, [token, enabled, refreshKey])
+  }, [token, enabled, overview])
 
   return bills
 }

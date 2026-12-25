@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -8,6 +8,7 @@ import { ReviewCard } from '@/components/ReviewCard'
 import { RupiahText } from '@/components/RupiahText'
 import { api } from '@/lib/api'
 import { isCustomPayday, periodForDate, shortDate, shortRange } from '@/lib/format'
+import { usePageData } from '@/lib/usePageData'
 import { cn } from '@/lib/utils'
 import type { PeriodConfig, Report, ReportPeriod } from '@/lib/types'
 
@@ -57,9 +58,6 @@ function Loading() {
 export function ReportsPage({ token, periodConfig, refreshRef, onError }: Props) {
   const [period, setPeriod] = useState<ReportPeriod>('today')
   const [month, setMonth] = useState(() => periodForDate(new Date(), periodConfig))
-  const [report, setReport] = useState<Report>()
-  const [loading, setLoading] = useState(false)
-  const cache = useRef(new Map<string, Report>())
   const cfgKey = `${periodConfig?.mode ?? 'monthly'}:${periodConfig?.payday_day ?? 25}`
   const key = period === 'month' ? `month:${month}:${cfgKey}` : `${period}:${cfgKey}`
   const customPayday = isCustomPayday(periodConfig)
@@ -68,29 +66,15 @@ export function ReportsPage({ token, periodConfig, refreshRef, onError }: Props)
     setMonth(periodForDate(new Date(), periodConfig))
   }, [periodConfig])
 
-  const latestKeyRef = useRef(key)
-  useEffect(() => { latestKeyRef.current = key }, [key])
-
-  const load = useCallback(async (force = false) => {
-    if (force) cache.current.delete(key)
-    else setReport(cache.current.get(key))
-    setLoading(true)
-    try {
-      const r = await api.report(token, period, period === 'month' ? month : undefined)
-      cache.current.set(key, r)
-      if (latestKeyRef.current === key) setReport(r)
-    } catch (err) {
-      if (latestKeyRef.current === key) onError(err, 'Gagal memuat laporan')
-    } finally {
-      if (latestKeyRef.current === key) setLoading(false)
-    }
-  }, [token, period, month, key, onError])
-
-  useEffect(() => { load() }, [load])
+  const { data: report, loading, updating, reload } = usePageData<Report>({
+    key: `report:${key}`,
+    fetch: () => api.report(token, period, period === 'month' ? month : undefined),
+    onError: err => onError(err, 'Gagal memuat laporan')
+  })
   useEffect(() => {
-    if (refreshRef) refreshRef.current = () => load(true)
+    if (refreshRef) refreshRef.current = () => reload()
     return () => { if (refreshRef) refreshRef.current = null }
-  }, [refreshRef, load])
+  }, [refreshRef, reload])
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -108,7 +92,7 @@ export function ReportsPage({ token, periodConfig, refreshRef, onError }: Props)
       </div>
 
       {!report ? (loading ? <Loading /> : null) : (
-        <div className={cn('space-y-4 transition-opacity sm:space-y-6', loading && 'opacity-60')}>
+        <div aria-busy={updating} className={cn('space-y-4 transition-opacity sm:space-y-6', updating && 'opacity-60')}>
           <Card>
             <CardContent className="space-y-4">
               <div className="space-y-1">

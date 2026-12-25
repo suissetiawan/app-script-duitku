@@ -3,6 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/lib/api'
 import type { ThemePref } from '@/lib/theme'
+import { usePageData } from '@/lib/usePageData'
 import type { PeriodConfig, Settings } from '@/lib/types'
 import { AccountsSettings } from './settings/AccountsSettings'
 import { AppearanceSettings } from './settings/AppearanceSettings'
@@ -38,14 +39,13 @@ interface Props {
 
 export function SettingsPage({ initialSection = 'accounts', token, onTokenChange, theme, onThemeChange, onPeriodSaved, refreshRef, onError }: Props) {
   const [section, setSection] = useState<SettingsSection>(initialSection)
-  const [data, setData] = useState<Settings | null>(null)
+  const { data, reload } = usePageData<Settings>({
+    key: 'settings:all',
+    fetch: () => api.settings(token),
+    onError: err => onError(err, 'Gagal memuat pengaturan')
+  })
+  const load = useCallback(() => reload(), [reload])
 
-  const load = useCallback(async () => {
-    try { setData(await api.settings(token)) }
-    catch (err) { onError(err, 'Gagal memuat pengaturan') }
-  }, [token, onError])
-
-  useEffect(() => { load() }, [load])
   useEffect(() => {
     if (refreshRef) refreshRef.current = load
     return () => { if (refreshRef) refreshRef.current = null }

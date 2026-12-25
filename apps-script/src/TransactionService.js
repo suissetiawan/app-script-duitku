@@ -114,6 +114,37 @@ class TransactionService {
   }
 
   /**
+   * Transactions already written for this message or request. This, not the event ledger,
+   * proves a save happened: the ledger can be left at "processing" by a crashed attempt.
+   */
+  findSavedForEvent(channel, eventId, messageId) {
+    const field = eventId ? 'source_event_id' : 'source_message_id';
+    const id = String(eventId || messageId || '');
+    if (!id || !this.txnRepo || typeof this.txnRepo.list !== 'function') return [];
+    return this.txnRepo.list({}).filter(t => String(t[field] || '') === id && t.source_channel === channel);
+  }
+
+  /** Writes pending changes now, so a failure surfaces here and the next lock holder sees the rows. */
+  _flush() {
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+  }
+
+  _insertAll(rows) {
+    if (typeof this.txnRepo.insertMany === 'function') return this.txnRepo.insertMany(rows);
+    const method = ['insert', 'create', 'appendRow'].find(m => typeof this.txnRepo[m] === 'function');
+    return rows.map(r => this.txnRepo[method](r));
+  }
+
+  /** Bookkeeping after the commit: a failure is logged, never reported as "not saved". */
+  _afterCommit(label, correlationId, fn) {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`[${correlationId}] ${label} failed after commit: ${String(err && err.message || err).slice(0, 200)}`);
+    }
+  }
+
+  /**
    * Process and save a validated transaction candidate.
    * Enforces idempotency via event_key if provided.
    */
@@ -126,7 +157,11 @@ class TransactionService {
    * - the event idempotency check runs once for the whole message;
    * - every candidate is validated before anything is written, so an invalid
    *   item never leaves the message half-saved;
+   * - all rows are written in one call, so a crash cannot leave half a message;
    * - the event is marked completed with all transaction IDs.
+   * An earlier attempt that never completed is judged by the rows it left behind:
+   * rows found means it was saved (duplicate), none means this attempt saves it.
+   * `eventContext.request_id` (dashboard) works the same way without an event row.
    * A validation failure marks the event "failed" (not "processing"), so the
    * owner can resend the corrected message.
    */
@@ -137,14 +172,38 @@ class TransactionService {
       const utils = _txGetUtils();
       const first = list[0];
       const channel = eventContext.channel || first.source_channel || 'manual';
-      const eventId = eventContext.event_id || first.source_event_id;
-      const eventKey = eventContext.event_key || (eventId ? `${channel}:${eventId}` : null);
+      const requestId = eventContext.request_id || '';
+      const eventId = requestId || eventContext.event_id || first.source_event_id;
+      const eventKey = requestId ? null : (eventContext.event_key || (eventId ? `${channel}:${eventId}` : null));
+      const findSaved = () => this.findSavedForEvent(channel, eventId, first.source_message_id);
       const correlationId = eventContext.correlation_id || (utils ? utils.Ids.correlationId() : 'corr_default');
 
       // 1. Idempotency check, once per message (TC013)
+      if (requestId) {
+        const saved = findSaved();
+        if (saved.length) {
+          return {
+            success: true,
+            status: 'duplicate',
+            message: 'Request has already been saved.',
+            transactions: saved,
+            transaction_ids: saved.map(t => t.transaction_id),
+            correlation_id: correlationId
+          };
+        }
+      }
       if (eventKey && this.eventRepo) {
         const existingEvent = this.eventRepo.findByEventKey(eventKey);
-        if (existingEvent && (existingEvent.status === 'completed' || existingEvent.status === 'processing')) {
+        const completed = Boolean(existingEvent) && existingEvent.status === 'completed';
+        // We hold the lock, so an event that is not completed belongs to an attempt that died.
+        const leftBehind = existingEvent && !completed ? findSaved() : [];
+        if (leftBehind.length) {
+          existingEvent.transaction_ids = JSON.stringify(leftBehind.map(t => t.transaction_id));
+          this._afterCommit('Event ledger repair', correlationId, () => this.eventRepo.markEvent({
+            event_key: eventKey, status: 'completed', transaction_ids: existingEvent.transaction_ids
+          }));
+        }
+        if (completed || leftBehind.length) {
           return {
             success: true,
             status: 'duplicate',
@@ -183,17 +242,29 @@ class TransactionService {
         throw err;
       }
 
-      // 4. Persist + audit each
-      validated.forEach(v => {
-        if (typeof this.txnRepo.insert === 'function') {
-          this.txnRepo.insert(v);
-        } else if (typeof this.txnRepo.create === 'function') {
-          this.txnRepo.create(v);
-        } else if (typeof this.txnRepo.appendRow === 'function') {
-          this.txnRepo.appendRow(v);
+      // 4. Persist all, then audit each
+      try {
+        this._insertAll(validated);
+        this._flush();
+      } catch (err) {
+        console.error(`[${correlationId}] Saving transactions failed: ${String(err && err.message || err).slice(0, 200)}`);
+        // The write may have landed although the call failed; only the sheet knows.
+        let landed = null;
+        try { landed = eventId || first.source_message_id ? findSaved().length : null; } catch (e) { /* stays unknown */ }
+        if (!landed) {
+          if (eventKey && this.eventRepo) {
+            this._afterCommit('Marking event failed', correlationId, () => this.eventRepo.markEvent({
+              event_key: eventKey, status: 'failed', last_error_code: 'SAVE_FAILED'
+            }));
+          }
+          throw new Error(landed === 0
+            ? 'SAVE_FAILED: Transaksinya belum tersimpan. Coba lagi sebentar lagi ya.'
+            : 'SAVE_FAILED: Aku belum bisa memastikan transaksinya tersimpan. Cek transaksi terakhir dulu sebelum kirim ulang ya.');
         }
+      }
+      validated.forEach(v => {
         if (this.auditRepo) {
-          this.auditRepo.log({
+          this._afterCommit(`Audit log for ${v.transaction_id}`, correlationId, () => this.auditRepo.log({
             entityType: 'transaction',
             entityId: v.transaction_id,
             action: 'created',
@@ -202,18 +273,18 @@ class TransactionService {
             before: null,
             after: v,
             correlationId
-          });
+          }));
         }
       });
 
       // 5. Event ledger → completed with every ID
       if (eventKey && this.eventRepo) {
-        this.eventRepo.markEvent({
+        this._afterCommit('Event ledger', correlationId, () => this.eventRepo.markEvent({
           event_key: eventKey,
           status: 'completed',
           transaction_ids: JSON.stringify(validated.map(v => v.transaction_id)),
           processed_at: utils ? utils.Dates.nowIso() : new Date().toISOString()
-        });
+        }));
       }
 
       return {

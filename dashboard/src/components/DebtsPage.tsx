@@ -19,6 +19,7 @@ import { SectionHeader } from '@/components/settings/shared'
 import { api } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import { paginate } from '@/lib/pagination'
+import { usePageData } from '@/lib/usePageData'
 import { cn } from '@/lib/utils'
 import type { DebtInput, DebtPaymentInput, DebtRecord, DebtsView } from '@/lib/types'
 import { DebtPaymentDialog } from './DebtPaymentDialog'
@@ -30,7 +31,6 @@ interface Props {
   token: string
   refreshRef?: MutableRefObject<(() => Promise<void>) | null>
   onAdd: () => void
-  reloadSignal?: number
   onError: (err: unknown, title: string) => void
 }
 
@@ -39,9 +39,7 @@ function localTodayYmd() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-export function DebtsPage({ token, refreshRef, onAdd, reloadSignal = 0, onError }: Props) {
-  const [data, setData] = useState<DebtsView | null>(null)
-  const [loading, setLoading] = useState(true)
+export function DebtsPage({ token, refreshRef, onAdd, onError }: Props) {
   const [filter, setFilter] = useState<DebtFilter>('open')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -50,22 +48,20 @@ export function DebtsPage({ token, refreshRef, onAdd, reloadSignal = 0, onError 
   const [cancelBusy, setCancelBusy] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      setData(await api.debts(token))
-    } catch (err) {
-      onError(err, 'Gagal memuat utang & piutang')
-    } finally {
-      setLoading(false)
-    }
-  }, [token, onError])
+  const { data, loading, updating, reload } = usePageData<DebtsView>({
+    key: 'debts:all',
+    fetch: () => api.debts(token),
+    onError: err => onError(err, 'Gagal memuat utang & piutang')
+  })
+  const reloadAfterSave = useCallback(
+    () => reload(err => onError(err, 'Sudah tersimpan, tapi catatan terbaru gagal dimuat')),
+    [reload, onError]
+  )
 
-  useEffect(() => { load() }, [load, reloadSignal])
   useEffect(() => {
-    if (refreshRef) refreshRef.current = load
+    if (refreshRef) refreshRef.current = () => reload()
     return () => { if (refreshRef) refreshRef.current = null }
-  }, [refreshRef, load])
+  }, [refreshRef, reload])
 
   useEffect(() => { setPage(1) }, [filter, search])
 
@@ -93,7 +89,7 @@ export function DebtsPage({ token, refreshRef, onAdd, reloadSignal = 0, onError 
   async function submitPayment(input: DebtPaymentInput) {
     const res = await api.recordDebtPayment(token, input)
     toast.success(res.debt.status === 'settled' ? 'Utang/piutang lunas ✨' : 'Pembayaran tercatat')
-    await load()
+    void reloadAfterSave()
   }
 
   async function confirmCancel() {
@@ -103,7 +99,7 @@ export function DebtsPage({ token, refreshRef, onAdd, reloadSignal = 0, onError 
       await api.cancelDebt(token, cancelling.debt_id)
       toast.success('Catatan dibatalkan')
       setCancelling(null)
-      await load()
+      void reloadAfterSave()
     } catch (err) {
       onError(err, 'Gagal membatalkan catatan')
     } finally {
@@ -114,7 +110,7 @@ export function DebtsPage({ token, refreshRef, onAdd, reloadSignal = 0, onError 
   const net = sum?.net_position ?? 0
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div aria-busy={updating} className={cn('space-y-4 transition-opacity sm:space-y-6', updating && 'opacity-60')}>
       <SectionHeader
         title="Utang & Piutang"
         description="Buku terpisah dari Pemasukan dan Pengeluaran bulanan supaya arus kas dan anggaran tetap akurat."

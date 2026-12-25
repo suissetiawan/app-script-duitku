@@ -303,6 +303,16 @@ const Utils = {
       return `bgt_${month}_${categoryId}`;
     },
 
+    /**
+     * Client-made ID of one save attempt; resending it must never save twice.
+     * @returns {string} '' when absent (older clients)
+     */
+    requestId(value) {
+      const id = String(value === undefined || value === null ? '' : value).trim();
+      if (id && !/^[A-Za-z0-9_-]{8,100}$/.test(id)) throw new Error('VALIDATION_FAILED: ID permintaan tidak valid.');
+      return id;
+    },
+
     debtId() {
       return Utils.Ids.generateId('dbt');
     },

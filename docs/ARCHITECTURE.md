@@ -172,16 +172,24 @@ Worker should:
 
 Apps Script should:
 1. Validate timestamp age and allowed clock skew.
-2. Validate nonce/event replay against processed-event storage.
+2. Accept each nonce once: after the signature is verified, `ApiHandler` remembers it in the script cache for 11 minutes (longer than the ±300 s window) and answers a reuse with `REPLAYED_NONCE`. Best effort: the cache has no atomic add, and during a cache outage the request passes on its signature. Saves have their own protection (§7).
 3. Recompute HMAC over canonical payload.
 4. Compare signatures using a constant-time comparison where practical.
 5. Reject invalid or replayed envelopes.
 
 Protect the Apps Script web app URL and gateway secret. If GAS limitations make robust verification impractical, put a second authenticated relay/queue consumer in a service that supports headers and use Apps Script only for internal execution; document this as an architectural risk.
 
+### Dashboard page cache
+
+`dashboard/src/lib/pageCache.ts` keeps each page's last answer in memory only (never `localStorage`; cleared on logout). A copy younger than 60 seconds is shown without a request; an older one is shown while a new one loads. A save marks the pages it affects as outdated, even when it fails, because a timed-out save may have landed. Outdated numbers are dimmed until the new ones arrive. Changes made in Slack or Sheets therefore appear within 60 seconds of the next visit, or at once with pull to refresh or a browser reload.
+
 ## 7. Event processing states
 
 `received -> processing -> completed`
+
+`completed` always means saved. An event found as `processing` or `failed` while holding the script lock belongs to an attempt that died, so the `Transactions` rows decide (matched on `source_channel` + `source_event_id`, or `source_message_id`): rows found means duplicate and the event is repaired to `completed`; none means the message is saved now. All rows of one message are written in one call. Once they are written, an audit or event-ledger failure is only logged.
+
+Dashboard saves have no event row. The browser sends a `request_id`, checked under the same lock against the saved rows, so a resend after a timeout returns the first result.
 
 Alternative terminal/paused states:
 - `needs_clarification`

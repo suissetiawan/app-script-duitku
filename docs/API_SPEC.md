@@ -135,7 +135,7 @@ POST to the deployed Apps Script Web App URL with JSON envelope:
 Signature input must be specified identically in Worker and Apps Script, for example:
 `version + "\n" + timestamp + "\n" + nonce + "\n" + canonical_payload_json`.
 
-Both sides must use the exact same canonical serialization. Reject expired timestamps, reused nonces, invalid signatures, and unknown actions. Keep payload size bounded.
+Both sides must use the exact same canonical serialization. Reject expired timestamps, reused nonces (`REPLAYED_NONCE`; format `[A-Za-z0-9_-]{8,128}`), invalid signatures, and unknown actions. Keep payload size bounded.
 
 Important implementation note: Apps Script `doPost(e)` does not expose arbitrary HTTP headers in the same way as a standard server. Put authentication metadata in the signed body and verify it before processing. Evaluate Apps Script execution and payload limitations with integration tests.
 
@@ -153,7 +153,7 @@ Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
 - `getAppInfo()` → `{ env: 'production' | 'staging' }` (no token; non-sensitive label for the login screen)
 - `dashboardLogin(pin)` → `{ token, expires_at }`
 - `dashboardChangePin(token, currentPin, newPin)` → `{ token, expires_at }` (revokes all other sessions)
-- `getOverview(token, { month?, fresh? })` → `{ month, period, period_progress, daily_trend, accounts, categories, summary, transactions: { items, total, truncated }, today, generated_at, cached }` (the overview page's only data call; see below). When `month` is omitted, uses the active period for today (`period_mode` / `payday_day`). `summary.expense_by_account` = `[{ account_id, account_name, amount, share_pct }]` (confirmed expenses by paying account; transfers and reversals excluded; sums to `total_expense`). `summary.account_budgets` = `{ elapsed_pct, accounts, unallocated: [{ category_id, category_name, planned }] }`; each account has `account_id, account_name, amount, share_pct, planned, used, remaining, used_pct, status` (`over` / `watch` / `on_track` / `no_budget`) plus `allocated` and `outside`, lists of `{ category_id, category_name, planned, spent_here, spent_elsewhere, spent_total, remaining, used_pct, status, budget_account_id, budget_account_name }` (rules in PRD FR-19). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }], accounts }` and is always today (Asia/Jakarta), whatever month is selected.
+- `getOverview(token, { month?, fresh? })` → `{ month, period, period_progress, daily_trend, accounts, categories, summary, transactions: { items, total, truncated }, today, coffee, card_bills, generated_at, cached }` (the overview page's only data call; see below). `coffee` and `card_bills` have the same shape and numbers as `getCoffeeStats` for that month and `getCreditCardBills`, built from the rows already read; either is `null` when it failed, and the dashboard then calls that function itself. When `month` is omitted, uses the active period for today (`period_mode` / `payday_day`). `summary.expense_by_account` = `[{ account_id, account_name, amount, share_pct }]` (confirmed expenses by paying account; transfers and reversals excluded; sums to `total_expense`). `summary.account_budgets` = `{ elapsed_pct, accounts, unallocated: [{ category_id, category_name, planned }] }`; each account has `account_id, account_name, amount, share_pct, planned, used, remaining, used_pct, status` (`over` / `watch` / `on_track` / `no_budget`) plus `allocated` and `outside`, lists of `{ category_id, category_name, planned, spent_here, spent_elsewhere, spent_total, remaining, used_pct, status, budget_account_id, budget_account_name }` (rules in PRD FR-19). `today` = `{ date, total_expense, total_income, transaction_count, categories: [{ category_id, category_name, amount, daily_limit, is_over_limit }], accounts }` and is always today (Asia/Jakarta), whatever month is selected.
 - `getMonthlyReview(token, { month, fresh?, saved_only? })` → `{ month, is_month_to_date, days_counted, review: { summary, highlights[], suggestions[], generated_at, reused } | null }`.
   - Returns the saved review from `AiReviews` when there is one; otherwise generates and saves one.
   - `fresh: true` regenerates.
@@ -166,7 +166,9 @@ Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
 - `sendTestMonthlyReport(token)` → `{ sent, month, ai_error }` (last month, regardless of schedule)
 - `getDashboardSummary(token, filters)`
 - `listTransactions(token, filters, pagination)`
-- `createTransaction(token, input)`
+- `createTransaction(token, input)` → `{ transaction, alerts }`. Optional `input.request_id` (see below).
+- **`request_id`** (`createTransaction`, `createDebt`, `recordDebtPayment`): `[A-Za-z0-9_-]{8,100}`, made by the client for one save. The same ID never saves twice: a resend returns the record already saved, without repeating alerts. The dashboard reuses the ID when identical content is sent again after a failure, for 10 minutes. Without it there is no resend protection.
+- `SAVE_FAILED`: the sheet write failed. The message says either that nothing was saved or that Numi cannot tell, in which case the owner checks the latest transactions first.
 - `getTransaction(token, transactionId)`
 - `updateTransaction(token, input)` (validates merged fields against `Validators.validateTransaction`; rejects reversed rows)
 - `reverseTransaction(token, transactionId, reason)`
@@ -178,8 +180,8 @@ Dashboard RPC functions exposed through `POST /api/rpc` → `dashboardCall`:
 - `saveBudget(token, input)`
 - `getReport(token, period, filters)`
 - `listDebts(token)` returns active + settled/cancelled debts (`items`), attached `payments`, and `summary` (`total_receivable_open`, `total_payable_open`, `net_position`, open counts, overdue count).
-- `createDebt(token, { debt_type, counterparty, description?, principal_amount, due_date?, notes? })` creates a debt/receivable row in `Debts` without modifying `Transactions`.
-- `recordDebtPayment(token, { debt_id, amount, date?, notes? })` records a confirmed installment/settlement in `DebtPayments`, updates `Debts.paid_amount`, `remaining_amount`, and `status` (`partial` or `settled`), and rejects overpayments.
+- `createDebt(token, { debt_type, counterparty, description?, principal_amount, due_date?, notes?, request_id? })` creates a debt/receivable row in `Debts` without modifying `Transactions`.
+- `recordDebtPayment(token, { debt_id, amount, date?, notes?, request_id? })` records a confirmed installment/settlement in `DebtPayments`, updates `Debts.paid_amount`, `remaining_amount`, and `status` (`partial` or `settled`), and rejects overpayments.
 - `cancelDebt(token, debtId, reason?)` marks an active (`open`/`partial`) debt as `cancelled` (never hard deletes).
 
 Notification functions (`NotificationService.js`):

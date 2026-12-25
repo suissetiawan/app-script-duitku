@@ -116,13 +116,16 @@ const CoffeeService = {
   /**
    * Coffee stats for one period (same window and month-to-date comparison as the
    * monthly report). Callers must authorize first.
+   * `pre` = { repos, transactions (all dates), categories, today, periodConfig } lets
+   * getOverview reuse rows it already read.
    */
-  stats(month) {
+  stats(month, pre = {}) {
     const d = CoffeeService._d();
-    const w = d.reports.periodWindow(month);
-    const catById = d.reports._categoryMap();
+    const repos = pre.repos || d.repos;
+    const w = d.reports.periodWindow(month, pre);
+    const catById = d.reports._categoryMap(pre.categories);
     // One read covers the previous window and the current one.
-    const rows = d.repos.Transactions.list({ from_date: w.prevRange.from, to_date: w.to });
+    const rows = pre.transactions || repos.Transactions.list({ from_date: w.prevRange.from, to_date: w.to });
     const curRows = rows.filter(t => t.date >= w.range.from && t.date <= w.to);
     const prevRows = rows.filter(t => t.date >= w.prevRange.from && t.date <= w.prevTo);
 
@@ -136,7 +139,7 @@ const CoffeeService = {
     for (let date = w.range.from; date <= w.to; date = d.utils.Periods.shiftDate(date, 1)) {
       daily.push({ date, amount: cur.days[date] || 0, count: countByDay[date] || 0 });
     }
-    const dailyBudget = _coffeeBudget(d.repos);
+    const dailyBudget = _coffeeBudget(repos);
     // "Today" only exists for the running period; w.to is today there.
     const today = w.isCurrent ? { date: w.to, total: cur.days[w.to] || 0, count: countByDay[w.to] || 0 } : null;
 

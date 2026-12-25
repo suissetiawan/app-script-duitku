@@ -32,6 +32,25 @@ function _dashGetNotifications() {
   return typeof require !== 'undefined' ? require('./NotificationService.js').NotificationService : null;
 }
 
+function _dashGetCoffee() {
+  if (typeof CoffeeService !== 'undefined') return CoffeeService;
+  return require('./CoffeeService.js').CoffeeService;
+}
+function _dashGetCreditCards() {
+  if (typeof CreditCardService !== 'undefined') return CreditCardService;
+  return require('./CreditCardService.js').CreditCardService;
+}
+
+/** One card of the overview. A failure gives null, so it never takes the whole page down. */
+function _overviewCard(name, build) {
+  try {
+    return build();
+  } catch (err) {
+    console.error(`Overview ${name} failed: ${String(err && err.message || err).slice(0, 200)}`);
+    return null;
+  }
+}
+
 let _customRepos = null;
 
 function setRepositories(repos) {
@@ -277,8 +296,8 @@ function _dataVersion() {
 }
 
 /**
- * One round trip for the overview page: month summary plus that month's
- * transactions (newest first, all types; the browser filters by type).
+ * One round trip for the overview page: month summary, that month's transactions
+ * (newest first, all types; the browser filters by type), Coffee Corner and card bills.
  * filters: { month: 'YYYY-MM', fresh?: boolean } — fresh skips the cache.
  */
 function getOverview(token, filters = {}) {
@@ -292,7 +311,7 @@ function getOverview(token, filters = {}) {
     ? filters.month
     : (utils && utils.Periods ? utils.Periods.periodForDate(today, periodCfg) : today.slice(0, 7));
   // Today's date & period config are part of the key so midnight rollover and cycle changes never serve stale data.
-  const key = `overview:v4:${month}:${periodCfg.mode}:${periodCfg.payday_day}:${today}:${_dataVersion()}`;
+  const key = `overview:v5:${month}:${periodCfg.mode}:${periodCfg.payday_day}:${today}:${_dataVersion()}`;
 
   if (!filters.fresh) {
     const hit = OverviewCache.get(key);
@@ -328,8 +347,8 @@ function getOverview(token, filters = {}) {
   });
 
   const isRowActive = (r) => !('is_active' in r) || r.is_active === true || String(r.is_active).toUpperCase() === 'TRUE';
-  const activeAccounts = accounts
-    .filter(isRowActive)
+  const activeAccountRows = accounts.filter(isRowActive);
+  const activeAccounts = activeAccountRows
     .map(a => ({ account_id: a.account_id, account_name: a.account_name, account_type: a.account_type || 'other' }));
   const activeCategories = categories
     .filter(isRowActive)
@@ -379,6 +398,11 @@ function getOverview(token, filters = {}) {
     summary,
     transactions: { items, total: transactions.length, truncated: transactions.length > items.length },
     today: todaySnapshot,
+    // A future month has no coffee yet: show the running period, like getCoffeeStats.
+    coffee: _overviewCard('coffee', () => _dashGetCoffee().stats(isCurrent || month < currentPeriod ? month : currentPeriod,
+      { repos, transactions: allRows, categories, today, periodConfig: periodCfg })),
+    card_bills: _overviewCard('card bills', () => _dashGetCreditCards().stats(
+      { transactions: allRows, accounts: activeAccountRows, today })),
     generated_at: new Date().toISOString()
   };
   OverviewCache.put(key, result);
@@ -469,6 +493,7 @@ function createTransaction(token, input) {
   const txMod = _dashGetTxService();
   const txService = typeof txMod === 'function' ? new txMod(repos || {}) : txMod;
   const type = String(input.type || '').toLowerCase().trim();
+  const requestId = _dashGetUtils().Ids.requestId(input.request_id);
   const candidate = {
     type,
     date: input.date,
@@ -480,11 +505,15 @@ function createTransaction(token, input) {
     to_account_id: type === 'transfer' ? input.to_account_id : '',
     notes: input.notes || '',
     source_channel: 'web',
+    source_event_id: requestId,
     status: 'confirmed',
     confidence: 1
   };
-  const created = txService.createTransaction(candidate, {}, { actor_type: 'owner', actor_id: 'web_dashboard' });
-  const txn = created && created.transaction ? created.transaction : created;
+  const created = txService.createTransaction(candidate, {}, { actor_type: 'owner', actor_id: 'web_dashboard', request_id: requestId });
+  const txn = Object.assign({}, created && created.transaction ? created.transaction : created);
+  delete txn._rowNumber;
+  // A resent request: the first attempt already saved it and raised its alerts.
+  if (created && created.status === 'duplicate') return { transaction: txn, alerts: [] };
 
   // Best-effort daily limit check; never fail a committed transaction.
   let alerts = [];
