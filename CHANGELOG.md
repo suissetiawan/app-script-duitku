@@ -10,6 +10,8 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+## [v1.8.1] - 2026-12-25
+
 ### Diperbaiki
 - **Pesan tidak lagi menggantung tanpa balasan**: panggilan ke Gemini sekarang punya batas waktu. Sebelumnya satu panggilan yang macet bisa menghabiskan jatah 6 menit Apps Script, lalu berhenti tanpa kabar. Kegagalan lain saat memproses pesan juga selalu dibalas di chat.
 - **Tombol rekening langsung menyimpan** tanpa memanggil AI lagi, kalau yang kurang memang hanya rekeningnya.
