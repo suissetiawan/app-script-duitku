@@ -99,6 +99,13 @@ const GEMINI_REVIEW_INSTRUCTION = [
   'Jangan memberi saran investasi, produk keuangan, pinjaman, atau pajak. Jangan menghakimi atau memakai kata seperti "boros", "gagal", "tidak terkendali". Paling banyak satu emoji di summary, tidak ada emoji di highlights dan suggestions.'
 ].join('\n');
 
+// One stuck call must leave time for a fallback model within the budget.
+const GEMINI_CALL_TIMEOUT_S = 20;
+const GEMINI_SLOW_CALL_TIMEOUT_S = 45; // receipt photos and the monthly review
+const GEMINI_MIN_TIMEOUT_S = 3;
+const GEMINI_BUDGET_MS = 45000;
+const GEMINI_SLOW_BUDGET_MS = 75000;
+
 class GeminiClient {
   constructor(apiKey = null, model = null) {
     this._apiKey = apiKey;
@@ -209,9 +216,9 @@ class GeminiClient {
   /**
    * Helper to execute HTTP POST to Gemini API with model fallback and retry for transient errors
    */
-  _callApi(requestBody, maxRetries = 1, timeBudgetMs = 18000) {
-    // The gateway gives Apps Script ~25s in total. Stop trying fallback models once the
-    // budget is spent so the user gets an error reply instead of no reply at all.
+  _callApi(requestBody, maxRetries = 1, timeBudgetMs = GEMINI_BUDGET_MS, callTimeoutS = GEMINI_CALL_TIMEOUT_S) {
+    // Every call gets a deadline: UrlFetchApp waits up to 6 minutes by default, which is also
+    // the Apps Script execution limit, so one stuck call would end the run without any reply.
     const startedAt = Date.now();
     const apiKey = this.getApiKey();
     const primaryModel = this.getModel();
@@ -225,18 +232,23 @@ class GeminiClient {
     let lastError = null;
 
     for (const model of candidateModels) {
-      if (Date.now() - startedAt > timeBudgetMs) {
+      if (Date.now() - startedAt >= timeBudgetMs) {
         lastError = lastError || new Error('Gemini timeout');
         break;
       }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const payloadStr = JSON.stringify(requestBody);
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const callStart = Date.now();
         try {
           if (typeof UrlFetchApp !== 'undefined' && UrlFetchApp.fetch) {
+            const leftMs = timeBudgetMs - (Date.now() - startedAt);
             const response = UrlFetchApp.fetch(url, {
               method: 'post',
+              // In a header, not the URL: fetch errors quote the URL.
+              headers: { 'x-goog-api-key': apiKey },
+              timeoutSeconds: Math.max(GEMINI_MIN_TIMEOUT_S, Math.min(callTimeoutS, Math.ceil(leftMs / 1000))),
               contentType: 'application/json',
               payload: payloadStr,
               muteHttpExceptions: true
@@ -256,7 +268,7 @@ class GeminiClient {
           } else {
             // Node.js environment fallback using stdin for large JSON payload
             const { execSync } = require('child_process');
-            const stdout = execSync(`curl -s -X POST -H "Content-Type: application/json" --data-binary @- "${url}"`, {
+            const stdout = execSync(`curl -s -X POST -H "Content-Type: application/json" --data-binary @- "${url}?key=${apiKey}"`, {
               input: payloadStr,
               encoding: 'utf-8',
               maxBuffer: 10 * 1024 * 1024,
@@ -276,6 +288,7 @@ class GeminiClient {
           }
         } catch (err) {
           lastError = err;
+          if (Date.now() - callStart > 5000) break; // timed out: try another model instead
         }
       }
     }
@@ -353,7 +366,7 @@ class GeminiClient {
         temperature: 0.4
       }
     };
-    return this._parseCandidateResponse(this._callApi(requestBody, 1, 20000));
+    return this._parseCandidateResponse(this._callApi(requestBody, 1, GEMINI_SLOW_BUDGET_MS, GEMINI_SLOW_CALL_TIMEOUT_S));
   }
 
   /**
@@ -399,7 +412,7 @@ class GeminiClient {
       }
     };
 
-    const response = this._callApi(requestBody);
+    const response = this._callApi(requestBody, 1, GEMINI_SLOW_BUDGET_MS, GEMINI_SLOW_CALL_TIMEOUT_S);
     return this._parseCandidateResponse(response);
   }
 

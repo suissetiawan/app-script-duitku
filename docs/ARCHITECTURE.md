@@ -92,7 +92,7 @@ Responsibilities:
 - Preserve correlation/event identifiers.
 - Avoid logging raw receipt images or full sensitive message bodies.
 
-Free-plan fallback (no `INBOUND_QUEUE` binding): the Worker ACKs the webhook and processes the event with `ctx.waitUntil`. That background work is cut off about 30 seconds after the response, without retries. The Worker therefore aborts the Apps Script call after 25 seconds and sends an error reply to the chat. Gemini model fallback inside Apps Script stops trying new models after 18 seconds.
+Free-plan fallback (no `INBOUND_QUEUE` binding): the Worker ACKs the webhook and processes the event with `ctx.waitUntil`. That background work is cut off about 30 seconds after the response, without retries. The Worker therefore aborts the Apps Script call after 25 seconds and sends an error reply to the chat. Apps Script keeps running and posts the reply itself. Every Gemini call has a deadline (20 s for text within a 45 s budget; 45 s for receipts and reviews within 75 s), because `UrlFetchApp` waits 6 minutes by default, which is also the execution limit: one stuck call would end the run with no reply. Any other failure in `processEvent` is also turned into a chat reply, and once the Worker has stopped waiting a failed delivery is retried twice.
 
 ### 4.3 Apps Script application
 Logical modules:
@@ -213,8 +213,9 @@ Do not treat arbitrary follow-up messages as clarification unless they match an 
 Implementation (`ClarificationService.js`, wired in `ApiHandler.processEvent`):
 - The match key is channel + `user_id` + conversation. In a Slack channel the conversation includes the thread (`conversation_id` is stored as `<channel>:<thread_ts>`); DMs and Telegram chats are one conversation.
 - The reply is sent to the AI as `message_text` together with `clarification_context` (`question_asked`, `original_message`, `previous_candidate`). The AI merges them; the result still goes through deterministic validation.
+- Shortcut without AI: when the reply is exactly one active account's name (what a button sends) and the account is the only thing missing from an income or expense, `completeWithAccount` fills it in. Validation and saving are unchanged.
 - A reply that still lacks something updates the same pending row (`turn` +1, max 3, then it is cancelled). A saved reply marks the row `resolved`; a failed save leaves it `pending` until it expires.
-- Expiry is checked lazily when the next message arrives (`CLARIFICATION_TTL_MINUTES`, default 30). A new question in a conversation cancels any older open one.
+- Expiry is checked lazily when the next message arrives (`CLARIFICATION_TTL_MINUTES`, default 30). A new question in a conversation cancels any older open one, and marks up to 5 overdue rows from other threads `expired`. Until then an overdue row still reads `pending`, but it is never used as a match.
 - Retries: the row keeps the latest `event_key`; the same event again repeats the stored question. A resolved reply is protected by the transaction idempotency key.
 - A pending-tab failure is logged and the message is processed as a normal new one.
 - Slack buttons: an account question includes `reply.buttons`; the Worker renders Block Kit, and `/webhooks/slack/interactions` (signature + owner check) turns a click into a normalized text event that re-enters this same lifecycle. The Worker holds no business logic for it.

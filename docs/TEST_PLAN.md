@@ -64,6 +64,7 @@ Verify transaction correctness, safe AI extraction, secure channel ingestion, id
 | TC043 | Signed envelope replayed | Second use of a nonce gets `REPLAYED_NONCE` and runs nothing; an invalid signature does not use up the nonce; cache outage does not block requests |
 | TC044 | Overview in one call | `coffee` and `card_bills` equal the separate calls for running, past and future months; Transactions read once; a failing card is `null` and the page still loads; session required |
 | TC045 | Page cache | Fresh copy sends no request; save outdates only its own pages; an answer requested before a save never replaces a newer one; late answers after logout dropped; unsaved settings survive a background refresh |
+| TC046 | No message left without a reply | A stuck Gemini call is cut off within its budget and a fallback model is tried; an unexpected failure and an AI failure both send a chat reply without internal details; delivery is retried only after the Worker stopped waiting; a button answer is saved without AI; overdue questions in other threads become `expired` |
 
 ## 4. Channel tests
 

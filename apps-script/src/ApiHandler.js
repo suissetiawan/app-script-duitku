@@ -47,6 +47,9 @@ function _apiConfig() {
 }
 
 const NONCE_TTL_SECONDS = 11 * 60;
+// The Worker stops waiting at 25 s; close to that, nobody else can post the reply.
+const WORKER_GONE_AFTER_MS = 20000;
+const DELIVERY_RETRY_WAITS_MS = [2000, 5000];
 
 const DASHBOARD_ALLOWED_FNS = [
   'getAppInfo', 'dashboardLogin', 'dashboardChangePin',
@@ -125,7 +128,17 @@ class ApiHandler {
     const action = envelope.payload ? envelope.payload.action : null;
     if (action === 'processEvent') {
       const startedAt = Date.now();
-      const result = this.processEvent(envelope.payload.event, correlationId);
+      let result;
+      try {
+        result = this.processEvent(envelope.payload.event, correlationId);
+      } catch (err) {
+        // Must become a chat reply: the Worker may no longer be there to report it.
+        console.error(`[${correlationId}] processEvent failed:`, err && err.stack);
+        result = this._formatResponse(false, null, {
+          code: 'INTERNAL_ERROR',
+          message: 'Numi belum bisa memastikan pesan ini tercatat. Cek transaksi terakhir dulu, lalu kirim ulang kalau belum ada ya.'
+        }, correlationId);
+      }
       const delivered = this._deliverToChat(envelope.payload.event, result, correlationId, startedAt);
       // Timings on every outcome (saved, clarification, error) so slow requests can be diagnosed.
       delivered.timings = Object.assign({}, this._timings, { total_ms: Date.now() - startedAt });
@@ -196,7 +209,7 @@ class ApiHandler {
 
     const answering = pending && !hasImage ? pending : null;
     this._candidate = null;
-    const result = this._processEventCore(event, correlationId, answering ? svc.contextFor(answering) : null);
+    const result = this._processEventCore(event, correlationId, answering ? svc.contextFor(answering) : null, answering);
 
     try {
       const status = result && result.success && result.data ? result.data.status : null;
@@ -226,7 +239,7 @@ class ApiHandler {
     return `${event.channel}:${event.event_id || event.message_id || Date.now()}`;
   }
 
-  _processEventCore(event, correlationId, clarification) {
+  _processEventCore(event, correlationId, clarification, answering = null) {
     if (!event || typeof event !== 'object') {
       return this._formatResponse(false, null, { code: 'INVALID_EVENT', message: 'Event object is required' }, correlationId);
     }
@@ -258,8 +271,8 @@ class ApiHandler {
     this._timings.load_ms = Date.now() - loadStart;
     const aiStart = Date.now();
     // 1. AI Extraction
-    let candidateData;
-    try {
+    let candidateData = answering ? this.clarifications.completeWithAccount(answering, event.text, accounts) : null;
+    if (!candidateData) try {
       if (event.attachments && event.attachments.length > 0 && event.attachments[0].base64) {
         // Receipt image extraction
         const att = event.attachments[0];
@@ -278,7 +291,8 @@ class ApiHandler {
       }
     } catch (aiErr) {
       this._timings.ai_ms = Date.now() - aiStart;
-      let friendlyMsg = aiErr.message;
+      console.error(`[${correlationId}] AI extraction failed: ${String(aiErr && aiErr.message || aiErr).slice(0, 300)}`);
+      let friendlyMsg = 'Numi belum bisa membaca pesanmu sekarang, jadi belum ada yang dicatat. Coba kirim lagi sebentar lagi ya.';
       if (aiErr.message && (aiErr.message.includes('429') || aiErr.message.includes('RESOURCE_EXHAUSTED') || aiErr.message.includes('Quota exceeded'))) {
         friendlyMsg = 'Numi lagi kehabisan kuota AI nih. Coba kirim lagi beberapa saat lagi ya.';
       }
@@ -567,7 +581,7 @@ class ApiHandler {
       const notification = { channel: 'slack', target: rc.channel, thread_ts: rc.thread_ts || null, text, kind: 'chat_reply', timings };
       const buttons = result && result.success && result.data && result.data.reply ? result.data.reply.buttons : null;
       if (Array.isArray(buttons) && buttons.length) notification.buttons = buttons;
-      notify.send(notification);
+      this._sendReply(notify, notification, startedAt, correlationId);
     } catch (err) {
       console.error(`[${correlationId}] Reply via gateway failed, Worker will post: ${err && err.message}`);
       return result;
@@ -581,6 +595,19 @@ class ApiHandler {
     this._timings = Object.assign(this._timings || {}, { deliver_ms: Date.now() - deliverStart });
     result.reply_delivered = true;
     return result;
+  }
+
+  /** Sends the reply; retries only once the Worker has stopped waiting and cannot post it instead. */
+  _sendReply(notify, notification, startedAt, correlationId) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return notify.send(notification);
+      } catch (err) {
+        if (attempt >= DELIVERY_RETRY_WAITS_MS.length || Date.now() - startedAt < WORKER_GONE_AFTER_MS) throw err;
+        console.error(`[${correlationId}] Reply attempt ${attempt + 1} failed: ${err && err.message}`);
+        if (typeof Utilities !== 'undefined' && Utilities.sleep) Utilities.sleep(DELIVERY_RETRY_WAITS_MS[attempt]);
+      }
+    }
   }
 
   /**

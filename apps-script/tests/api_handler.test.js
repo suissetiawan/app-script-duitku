@@ -177,6 +177,46 @@ describe('ApiHandler End-to-End Tests', () => {
     assert.match(res.data.reply.text, /Sip! Transaksinya sudah tercatat ✨\n\*Kopi\* — Rp18\.000/);
   });
 
+  const signed = (event, nonce) => {
+    const payload = { action: 'processEvent', event };
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = AuthSecurity.computeHmacSha256(AuthSecurity.buildSignatureString('1', timestamp, nonce, payload), secret);
+    return JSON.stringify({ version: '1', timestamp, nonce, correlation_id: 'corr_x', payload, signature });
+  };
+  const slackEvent = { channel: 'slack', event_id: 'evt_x', text: 'Beli kopi 18rb', reply_context: { channel: 'C1', thread_ts: '1.2' } };
+
+  test('An unexpected failure still sends a chat reply, without internal details', () => {
+    const sent = [];
+    handler.notifications = { send: (n) => sent.push(n), checkDailyLimits: () => [] };
+    mockRepos.Accounts.listActive = () => { throw new Error('Service Spreadsheets timed out sheet-id-123'); };
+    const res = handler.handlePost(signed(slackEvent, 'nonce-fail-1'));
+    assert.equal(res.success, false);
+    assert.equal(res.reply_delivered, true);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /Cek transaksi terakhir dulu/);
+    assert.doesNotMatch(sent[0].text, /sheet-id-123/);
+    assert.equal(mockTxService.saved.length, 0);
+  });
+
+  test('AI failure reply never contains the raw error (may quote a URL or key)', () => {
+    mockGemini.extractFromText = () => { throw new Error('Timeout: https://example.test/?key=SECRET'); };
+    const res = handler.handlePost(signed(slackEvent, 'nonce-fail-2'));
+    assert.equal(res.error.code, 'AI_UNAVAILABLE');
+    assert.doesNotMatch(res.error.message, /SECRET|https/);
+    assert.match(res.error.message, /belum ada yang dicatat/);
+  });
+
+  test('Reply delivery is retried only once the Worker has stopped waiting', () => {
+    const attempt = (startedAt) => {
+      let calls = 0;
+      handler.notifications = { send: () => { calls += 1; if (calls < 3) throw new Error('HTTP 500'); } };
+      const res = handler._deliverToChat(slackEvent, { success: true, data: { reply: { text: 'ok' } } }, 'c', startedAt);
+      return { calls, delivered: res.reply_delivered === true };
+    };
+    assert.deepEqual(attempt(Date.now()), { calls: 1, delivered: false });
+    assert.deepEqual(attempt(Date.now() - 30000), { calls: 3, delivered: true });
+  });
+
   test('Ambiguous event returns clarification question', () => {
     const timestamp = Math.floor(Date.now() / 1000);
     const nonce = 'nonce-789';

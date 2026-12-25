@@ -10,6 +10,13 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+### Diperbaiki
+- **Pesan tidak lagi menggantung tanpa balasan**: panggilan ke Gemini sekarang punya batas waktu. Sebelumnya satu panggilan yang macet bisa menghabiskan jatah 6 menit Apps Script, lalu berhenti tanpa kabar. Kegagalan lain saat memproses pesan juga selalu dibalas di chat.
+- **Tombol rekening langsung menyimpan** tanpa memanggil AI lagi, kalau yang kurang memang hanya rekeningnya.
+- Pesan "masih memproses" sekarang memberi tahu apa yang dilakukan kalau balasan tidak datang.
+- Pertanyaan lama yang tidak dijawab ditandai `expired` di `PendingClarifications` saat ada pertanyaan baru.
+- Pesan error AI di chat tidak lagi memuat detail teknis, dan API key Gemini dikirim lewat header, bukan URL.
+
 ## [v1.8.0] - 2026-12-25
 
 ### Ditambahkan

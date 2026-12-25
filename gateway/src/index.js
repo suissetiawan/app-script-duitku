@@ -354,9 +354,11 @@ async function processEventDirect(normalizedEvent, env) {
       console.error(`Apps Script did not answer within ${GAS_TIMEOUT_MS}ms`);
       // Apps Script keeps running after we stop waiting, so the message may still be saved.
       // Never suggest resending blindly: that creates a duplicate transaction.
-      // Apps Script keeps running and posts the reply itself when it is done
-      // (see ApiHandler._deliverToChat), so never ask the user to resend.
-      await replyError('⏳ Numi masih memproses pesanmu, balasannya menyusul di sini ya. Jangan kirim ulang dulu supaya tidak tercatat dua kali.');
+      // Apps Script posts the reply itself when it is done (ApiHandler._deliverToChat), but
+      // Google stops a run at 6 minutes, so say what to do if nothing arrives by then.
+      const command = (env.SLASH_COMMAND_NAME || '').trim() || (isStaging(env) ? '/numi-staging' : '/numi');
+      await replyError('⏳ Numi masih memproses pesanmu, balasannya menyusul di sini ya. Jangan kirim ulang dulu supaya tidak tercatat dua kali.' +
+        `\nKalau lebih dari 6 menit belum ada balasan, cek \`${command} terakhir\`. Belum ada di sana? Kirim ulang saja.`);
     } else {
       console.error('Error in processEventDirect:', err);
       await replyError(`⚠️ Terjadi error internal gateway: ${err.message}`);

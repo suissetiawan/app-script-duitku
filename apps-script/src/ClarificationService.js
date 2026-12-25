@@ -16,6 +16,7 @@ const CLARIFY_MAX_TURNS = 3;
 const CLARIFY_DEFAULT_TTL_MINUTES = 30;
 const CLARIFY_ORIGINAL_MAX = 300;
 const CLARIFY_STATE_MAX = 8000;
+const CLARIFY_SWEEP_MAX = 5; // each one is a sheet write while the owner waits
 
 const CLARIFY_CANCEL_PHRASES = [
   'batal', 'batalkan', 'batalin', 'cancel', 'skip', 'lupakan', 'lupain',
@@ -125,6 +126,35 @@ class ClarificationService {
   }
 
   /**
+   * The parked candidate completed with the account the owner named, or null when the AI
+   * has to read the answer. Only for the plain case: the reply is exactly one active
+   * account's name (what a button sends) and the account is the only thing missing.
+   */
+  completeWithAccount(pending, text, accounts) {
+    const st = pending.state || this._parseState(pending.candidate_json);
+    const txs = Array.isArray(st.transactions) ? st.transactions : [];
+    const debts = Array.isArray(st.debts) ? st.debts : [];
+    if (st.intent !== 'create_transaction' || !txs.length || debts.length) return null;
+    if (!/rekening|akun|account|dompet|kartu|pakai apa|pakai mana/i.test(String(pending.question || ''))) return null;
+
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    const answer = norm(text);
+    const named = (accounts || []).filter(a => a && a.account_id && norm(a.account_name) === answer);
+    if (!answer || named.length !== 1) return null;
+
+    const onlyAccountMissing = txs.every(t => t && (t.type === 'expense' || t.type === 'income') &&
+      Number.isInteger(t.amount) && t.amount > 0 && t.description && t.category_id &&
+      [].concat(t.missing_fields || []).every(f => f === 'account_id' || f === 'account'));
+    if (!onlyAccountMissing || txs.every(t => t.account_id)) return null;
+
+    return {
+      intent: st.intent,
+      needs_clarification: false,
+      transactions: txs.map(t => Object.assign({}, t, { account_id: t.account_id || named[0].account_id, missing_fields: [] }))
+    };
+  }
+
+  /**
    * Parks the question. A reply that needs yet another answer updates the same row;
    * a first question replaces any other open one in this conversation.
    * @returns {{ row: Object, turn: number }}
@@ -157,6 +187,10 @@ class ClarificationService {
 
     this.repo.listActive(event.channel, event.user_id, this.conversationKey(event)).forEach(old => {
       this.repo.update(old.pending_id, { status: 'cancelled', updated_at: nowIso });
+    });
+    // Unanswered questions in other threads are never looked up again, so close them here.
+    this.repo.listExpired(this.now()).slice(0, CLARIFY_SWEEP_MAX).forEach(old => {
+      this.repo.update(old.pending_id, { status: 'expired', updated_at: nowIso });
     });
     const row = this.repo.create({
       pending_id: _clIds().pendingId(),

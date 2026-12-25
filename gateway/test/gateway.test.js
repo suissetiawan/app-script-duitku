@@ -346,6 +346,7 @@ describe('Slack reply delivery (processEventDirect)', () => {
       // Apps Script keeps running and posts the reply itself: say it will follow, never "resend".
       assert.match(m.slackPosts[0].text, /masih memproses pesanmu, balasannya menyusul/);
       assert.match(m.slackPosts[0].text, /Jangan kirim ulang/);
+      assert.match(m.slackPosts[0].text, /6 menit belum ada balasan, cek `\/numi terakhir`/);
     } finally { globalThis.setTimeout = realSetTimeout; m.restore(); }
   });
 

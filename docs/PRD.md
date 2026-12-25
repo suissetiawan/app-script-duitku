@@ -130,7 +130,7 @@ The system shall show, per active `credit_card` account, what is still due on th
 When Numi asks a question, the owner's next message in the same conversation is read as the answer.
 
 - The question and the half-extracted candidate are parked in `PendingClarifications`. Only the same channel, user and conversation (a Slack thread in a channel; the whole DM or Telegram chat) can answer it; a message anywhere else is a new message.
-- The answer and the parked candidate go back through the AI, then the normal validation and save path. Numi never saves before every mandatory field is valid, and never says it saved before the commit succeeds.
+- The answer and the parked candidate go back through the AI (or straight on, when the answer is just an account name and only the account was missing), then the normal validation and save path. Numi never saves before every mandatory field is valid, and never says it saved before the commit succeeds.
 - A question expires after `CLARIFICATION_TTL_MINUTES` (default 30). After 3 questions on one message Numi stops and asks the owner to resend it in one message. "batal" / "gak jadi" cancels. A receipt photo is never an answer.
 - A platform retry of the same event repeats the question instead of asking twice.
 - The Slack `/numi` command opens a **button menu**: every command that needs no keyword (today, week, month, budget, pace, categories, accounts, coffee, card bills, recent, debts, review, undo-last, dashboard) is one click, and the answer replaces the menu with a "← Menu" button. Undo-last shows the transaction and asks for "Ya, batalkan" before reversing anything. Typed commands keep working, and keyword commands (`cari`, `kategori <nama>`, `rekening <nama>`) are still typed.

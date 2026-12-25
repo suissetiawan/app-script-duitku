@@ -60,7 +60,7 @@ function _notifDeps() {
     calc: (typeof FinancialCalculator !== 'undefined') ? FinancialCalculator : pick('FinancialCalculator', './FinancialCalculator.js'),
     utils: (typeof Utils !== 'undefined') ? Utils : pick('Utils', './Utils.js'),
     fetch: (url, options) => {
-      const res = UrlFetchApp.fetch(url, Object.assign({ muteHttpExceptions: true }, options));
+      const res = UrlFetchApp.fetch(url, Object.assign({ muteHttpExceptions: true, timeoutSeconds: 20 }, options));
       return { status: res.getResponseCode(), body: res.getContentText() };
     },
     reports: (typeof ReportService !== 'undefined') ? ReportService : pick('ReportService', './ReportService.js', 'ReportService'),

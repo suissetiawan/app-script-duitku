@@ -216,6 +216,44 @@ describe('multi-turn clarification', () => {
     assert.equal(saved.length, 0);
   });
 
+  test('a button answer (exact account name) is saved without calling the AI', () => {
+    handler.processEvent(dm(), 'c1');
+    geminiScript = () => { throw new Error('Gemini timeout'); };
+    const res = handler.processEvent(dm({ event_id: 'Ev2', text: 'BRI Debit' }), 'c2');
+    assert.equal(res.data.status, 'saved');
+    assert.equal(geminiCalls.length, 1);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].account_id, 'acc_bri');
+    assert.equal(saved[0].amount, 18000);
+    assert.equal(rows()[0].status, 'resolved');
+  });
+
+  test('the shortcut leaves anything but a missing account to the AI', () => {
+    const pending = (tx, over = {}) => ({
+      question: 'Bayarnya pakai rekening apa? 👀',
+      state: Object.assign({ intent: 'create_transaction', debts: [], transactions: [Object.assign({ type: 'expense', amount: 18000, description: 'Kopi', category_id: 'cat_food', account_id: null }, tx)] }, over)
+    });
+    const run = (p, text = 'BCA Debit', accts = accounts) => svc.completeWithAccount(p, text, accts);
+    assert.equal(run(pending({})).transactions[0].account_id, 'acc_bca');
+    assert.equal(run(pending({}), 'bca debit aja'), null);
+    assert.equal(run(pending({}), ''), null);
+    assert.equal(run(pending({}), 'BCA Debit', [...accounts, { account_id: 'acc_2', account_name: 'bca debit' }]), null);
+    assert.equal(run(pending({ amount: null })), null);
+    assert.equal(run(pending({ category_id: null })), null);
+    assert.equal(run(pending({ type: 'transfer' })), null);
+    assert.equal(run(pending({ missing_fields: ['account_id', 'amount'] })), null);
+    assert.equal(run(pending({}, { transactions: [] })), null);
+    assert.equal(run(pending({}, { intent: 'create_debt' })), null);
+    assert.equal(run(Object.assign(pending({}), { question: 'Berapa harganya? 👀' })), null);
+  });
+
+  test('a new question closes expired ones left in other threads', () => {
+    handler.processEvent(dm({ conversation_id: 'D222' }), 'c1');
+    nowMs += 31 * 60000;
+    handler.processEvent(dm({ event_id: 'Ev2' }), 'c2');
+    assert.deepEqual(rows().map(r => r.status), ['expired', 'pending']);
+  });
+
   test('without the service wired, behaviour is unchanged (stateless)', () => {
     handler.clarifications = null;
     const res = handler.processEvent(dm(), 'c1');

@@ -549,6 +549,11 @@ class PendingClarificationRepository extends BaseRepository {
       String(r.conversation_id) === String(conversationId));
   }
 
+  /** Still-pending rows of any conversation whose expiry has passed (oldest first). */
+  listExpired(nowMs) {
+    return this.getAllRows().filter(r => r.status === 'pending' && new Date(r.expires_at).getTime() <= nowMs);
+  }
+
   create(entity) {
     this.appendRow(entity);
     return entity;
