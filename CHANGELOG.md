@@ -10,6 +10,8 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+## [v1.9.0] - 2026-12-26
+
 ### Ditambahkan
 - **Splash screen** saat dashboard dibuka: maskot dan logo Numi menggantikan layar kosong, dengan animasi uang muncul dari dompet, mengikuti tema terang atau gelap. Di iPhone, aplikasi yang dipasang di layar utama perlu dihapus lalu ditambahkan lagi supaya gambar pembukanya ikut muncul.
 
