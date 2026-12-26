@@ -39,10 +39,14 @@
       #splash {
         position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 20px;
-        background: #FAFBFB; color: #263746; transition: opacity 0.2s ease-out;
+        background: #FAFBFB; color: #263746; transition: opacity 0.45s 0.25s ease-in-out;
       }
       .dark #splash { background: #1B2833; color: #F1F4F5; }
       #splash.is-leaving { opacity: 0; pointer-events: none; }
+      /* The mascot goes first, so it never overlaps the page showing through.
+         translate/scale, not transform: the wallet's transform is still running its float. */
+      #splash svg, #splash .splash-logo { transition: opacity 0.3s ease-in, translate 0.3s ease-in, scale 0.3s ease-in; }
+      #splash.is-leaving svg, #splash.is-leaving .splash-logo { opacity: 0; translate: 0 -16px; scale: 0.96; }
       #splash svg { width: 128px; height: 128px; overflow: visible; }
       #splash .splash-logo {
         font: 800 40px/1 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.025em;
@@ -60,15 +64,15 @@
       #splash .splash-slow button:focus-visible { outline: 3px solid #8FA9B8; outline-offset: 2px; }
       /* The note rises out of the wallet, the wallet hops, the sparkles light up. The first frame
          matches public/splash/*.png, so iPhone moves from the still image into the animation. */
-      #splash svg { animation: splash-hop 0.5s 0.3s ease-out, splash-float 3.2s 1.2s ease-in-out infinite; }
-      #splash svg > g:first-of-type { animation: splash-note 0.5s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
-      #splash svg > g:last-of-type { transform-origin: 98px 26px; animation: splash-sparkle 0.3s 0.6s ease-out backwards; }
+      #splash svg { animation: splash-hop 0.8s 0.6s ease-in-out, splash-float 3.2s 1.8s ease-in-out infinite; }
+      #splash svg > g:first-of-type { animation: splash-note 1s 0.3s cubic-bezier(0.34, 1.35, 0.64, 1) backwards; }
+      #splash svg > g:last-of-type { transform-origin: 98px 26px; animation: splash-sparkle 0.5s 1.2s ease-out backwards; }
       @keyframes splash-note { from { translate: 0 30px; } }
       @keyframes splash-hop { 40% { transform: translateY(-8px); } }
       @keyframes splash-sparkle { from { opacity: 0; transform: scale(0.4); } }
       @keyframes splash-float { 50% { transform: translateY(-5px); } }
       @media (prefers-reduced-motion: reduce) {
-        #splash { transition: none; }
+        #splash, #splash svg, #splash .splash-logo { transition: none; }
         #splash svg, #splash svg > g:first-of-type, #splash svg > g:last-of-type { animation: none; }
       }
     </style>

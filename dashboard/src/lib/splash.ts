@@ -1,8 +1,9 @@
 /** Shorter than this and a cached start flashes the splash instead of showing it. */
 export const SPLASH_MIN_MS = 700
 /** Longest wait for the intro animation, in case the browser pauses it (background tab). */
-const INTRO_MAX_MS = 1200
-const FADE_MS = 200
+const INTRO_MAX_MS = 2500
+/** Same as the leaving transition in index.html, delay included. */
+const FADE_MS = 700
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
