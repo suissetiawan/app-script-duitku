@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { hideSplash } from './lib/splash'
 import { applyTheme, readTheme } from './lib/theme'
 
 // Apply the saved theme (light by default) before first paint.
@@ -22,3 +23,5 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </StrictMode>
 )
+
+void hideSplash()

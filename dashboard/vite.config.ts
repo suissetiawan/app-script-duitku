@@ -4,6 +4,18 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+/** Inlines the brand mascot into the splash, so it is painted without waiting for JS or a request. */
+function splashMascotPlugin(): Plugin {
+  const file = path.resolve(import.meta.dirname, '../docs/brand/numi-mascot.svg')
+  return {
+    name: 'numi-splash-mascot',
+    transformIndexHtml(html) {
+      const svg = fs.readFileSync(file, 'utf8').replace(/<title>.*?<\/title>/, '').replace('<svg ', '<svg aria-hidden="true" ')
+      return html.replace('<!-- numi-mascot -->', () => svg.trim())
+    }
+  }
+}
+
 function appBrandingPlugin(isStaging: boolean): Plugin {
   const outDir = path.resolve(import.meta.dirname, './dist-pages')
   const appName = isStaging ? 'Numi Staging' : 'Numi'
@@ -34,7 +46,7 @@ function appBrandingPlugin(isStaging: boolean): Plugin {
 export default defineConfig(({ mode }) => {
   const isStaging = process.env.NUMI_APP_ENV === 'staging' || mode === 'staging'
   return {
-    plugins: [react(), tailwindcss(), appBrandingPlugin(isStaging)],
+    plugins: [react(), tailwindcss(), splashMascotPlugin(), appBrandingPlugin(isStaging)],
     // Release label from scripts/deploy-pages.sh ("v1.7.0 (99a2af8)" or "staging main@sha").
     define: { __APP_VERSION__: JSON.stringify(process.env.NUMI_APP_VERSION || 'dev') },
     resolve: {

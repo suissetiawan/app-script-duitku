@@ -38,7 +38,7 @@ Applies to every screen in `dashboard/`. The brand is **Numi** ([BRAND.md](BRAND
 8. **Mobile first.** Everything works at a 390 px width without horizontal scrolling. Tables become lists below `lg`. On phones, **Coffee Corner**, **Tagihan kartu** and **Per rekening** form a swipeable carousel (`HomeCarousel`): one full-width card per view with pager dots. Never squeeze two cards side by side to save height. From `sm` up they are a normal grid.
 9. **Light and dark themes are both checked** before release.
 10. **Mascot sparingly** (`NumiMascot` in `components/brand.tsx`).
-    - Use it only on the login screen, the error screen, empty states, and the one **Coffee Corner** card on the home page (mood `coffee`, a deliberate exception chosen by the product owner).
+    - Use it only on the splash screen, the login screen, the error screen, empty states, and the one **Coffee Corner** card on the home page (mood `coffee`, a deliberate exception chosen by the product owner).
     - Never put it in any other card with numbers, in reports, or in every response.
     - Available moods: `happy`, `thinking`, `sad`, `coffee`.
 11. **Logo** is the lowercase wordmark `numi.` with a peach dot (`NumiLogo`). Do not recolor it or add symbols.
@@ -56,6 +56,8 @@ Applies to every screen in `dashboard/`. The brand is **Numi** ([BRAND.md](BRAND
 23. **Dialogs**: never taller than the screen; the dialog scrolls and its buttons stay in view. Phones show the buttons side by side at full width. In a form, the amount is the largest field (`RupiahInput`) and shows exact digits.
 24. **Loading, empty and failed are different.** Loading shows skeletons, empty shows one short line, and a page that could not load shows `LoadError` with "Coba lagi". A failed load never shows Rp0.
 25. **Pinch zoom is off on purpose** (`index.html`), chosen by the product owner so the PWA feels like an app. Do not report or change it.
+
+26. **Splash** (`index.html`, `lib/splash.ts`): mascot and wordmark only, on the page background. The note rises out of the wallet and the sparkles light up (0.9 s, skipped with reduced motion); the splash leaves when that has played and the app has rendered. No tagline, spinner or progress bar. After 10 s it offers "Muat ulang". Page data still loads behind skeletons, not behind the splash. The installed iPhone app shows `public/splash/*.png` first (the animation's first frame, light only, because iOS cannot read the saved theme); redo them when the mascot, the wordmark or this layout changes. Android builds its own from the manifest.
 
 ## 2a. Copy (UI and bot)
 

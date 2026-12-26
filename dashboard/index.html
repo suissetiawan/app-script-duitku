@@ -13,10 +13,83 @@
     <title>Numi</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+    <!-- Not render-blocking, so a slow font server cannot hold back the splash. -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <link rel="apple-touch-startup-image" href="/splash/750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1260x2736.png" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <script>
+      // Same key and default as src/lib/theme.ts, applied before the splash is painted.
+      try {
+        var pref = localStorage.getItem('suis_theme')
+        if (pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark')
+        }
+      } catch (e) { /* storage blocked: light */ }
+    </script>
+    <style>
+      #splash {
+        position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 20px;
+        background: #FAFBFB; color: #263746; transition: opacity 0.2s ease-out;
+      }
+      .dark #splash { background: #1B2833; color: #F1F4F5; }
+      #splash.is-leaving { opacity: 0; pointer-events: none; }
+      #splash svg { width: 128px; height: 128px; overflow: visible; }
+      #splash .splash-logo {
+        font: 800 40px/1 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.025em;
+      }
+      #splash .splash-logo span { color: #EDA47C; }
+      #splash .splash-slow {
+        position: absolute; left: 24px; right: 24px; bottom: calc(48px + env(safe-area-inset-bottom));
+        text-align: center; font: 400 14px/1.5 'Inter', ui-sans-serif, system-ui, sans-serif;
+      }
+      #splash .splash-slow[hidden] { display: none; }
+      #splash .splash-slow button {
+        display: block; min-height: 44px; margin: 12px auto 0; padding: 0 20px; border: 0; border-radius: 14px;
+        background: #58798C; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer;
+      }
+      #splash .splash-slow button:focus-visible { outline: 3px solid #8FA9B8; outline-offset: 2px; }
+      /* The note rises out of the wallet, the wallet hops, the sparkles light up. The first frame
+         matches public/splash/*.png, so iPhone moves from the still image into the animation. */
+      #splash svg { animation: splash-hop 0.5s 0.3s ease-out, splash-float 3.2s 1.2s ease-in-out infinite; }
+      #splash svg > g:first-of-type { animation: splash-note 0.5s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+      #splash svg > g:last-of-type { transform-origin: 98px 26px; animation: splash-sparkle 0.3s 0.6s ease-out backwards; }
+      @keyframes splash-note { from { translate: 0 30px; } }
+      @keyframes splash-hop { 40% { transform: translateY(-8px); } }
+      @keyframes splash-sparkle { from { opacity: 0; transform: scale(0.4); } }
+      @keyframes splash-float { 50% { transform: translateY(-5px); } }
+      @media (prefers-reduced-motion: reduce) {
+        #splash { transition: none; }
+        #splash svg, #splash svg > g:first-of-type, #splash svg > g:last-of-type { animation: none; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Removed by src/lib/splash.ts once the app has rendered. -->
+    <div id="splash">
+      <!-- numi-mascot -->
+      <div class="splash-logo" role="img" aria-label="Numi">numi<span>.</span></div>
+      <div id="splash-slow" class="splash-slow" role="status" hidden>
+        Koneksinya lagi lambat nih.
+        <button type="button" onclick="location.reload()">Muat ulang</button>
+      </div>
+    </div>
+    <script>
+      setTimeout(function () {
+        var slow = document.getElementById('splash-slow')
+        if (slow) slow.hidden = false
+      }, 10000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
