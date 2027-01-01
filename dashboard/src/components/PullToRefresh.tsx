@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { RefreshCw } from 'lucide-react'
+import { EDIT_TAP_RADIUS } from '@/lib/editTap'
 import { cn } from '@/lib/utils'
 
 const TRIGGER_AT = 56
@@ -27,14 +28,15 @@ export function PullToRefresh({ scrollRef, onRefresh }: Props) {
     const el = scrollRef.current
     if (!el) return
 
-    let tracking: { x: number; y: number; active: boolean } | null = null
+    let tracking: { x: number; y: number; active: boolean; threshold: number } | null = null
 
     function onTouchStart(e: TouchEvent) {
       if (window.innerWidth >= 640 || refreshingRef.current || e.touches.length !== 1) return
       if (!el || el.scrollTop > 1) return
       if (e.target instanceof Element && e.target.closest('[data-slot="tabs-list"], [role="dialog"]')) return
       const t = e.touches[0]
-      tracking = { x: t.clientX, y: t.clientY, active: false }
+      const editRow = e.target instanceof Element && e.target.closest('[data-edit-row]')
+      tracking = { x: t.clientX, y: t.clientY, active: false, threshold: editRow ? EDIT_TAP_RADIUS + 1 : 6 }
     }
 
     function onTouchMove(e: TouchEvent) {
@@ -44,7 +46,7 @@ export function PullToRefresh({ scrollRef, onRefresh }: Props) {
       const dx = t.clientX - tracking.x
 
       if (!tracking.active) {
-        if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return
+        if (Math.abs(dy) < tracking.threshold && Math.abs(dx) < tracking.threshold) return
         if (dy <= 0 || Math.abs(dx) >= dy || el.scrollTop > 1) {
           tracking = null
           return

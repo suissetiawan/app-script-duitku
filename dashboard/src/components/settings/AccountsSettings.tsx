@@ -12,6 +12,55 @@ import { api, humanMessage } from '@/lib/api'
 import { digitsOnly, groupDigits } from '@/lib/format'
 import { isActive, type Account, type AccountType } from '@/lib/types'
 import { EditRow, Field, SectionHeader, SwitchRow } from './shared'
+import { CardFace, cardColor } from '../CardFace'
+import { BillingSettings } from './BillingSettings'
+
+const styleChoices = [
+  { label: 'Warna', choices: { auto: 'Ikuti logo', slate: 'Biru tua', sage: 'Hijau', peach: 'Persik', cloud: 'Krem' } },
+  { label: 'Logo', choices: { none: 'Tanpa logo', bca: 'BCA', jago: 'Bank Jago', blu: 'blu by BCA Digital', mandiri: 'Mandiri', bri: 'BRI', bni: 'BNI', cimb: 'CIMB Niaga', gopay: 'GoPay', ovo: 'OVO', dana: 'DANA', shopeepay: 'ShopeePay' } },
+  { label: 'Jaringan', choices: { none: 'Tanpa jaringan', visa: 'Visa', mastercard: 'Mastercard', gpn: 'GPN' } }
+]
+
+function CardDesign({ draft, change }: { draft: Partial<Account>; change: (value: string) => void }) {
+  const defaults = 'auto:none:none:off'
+  const parts = (draft.card_style || defaults).split(':')
+  function update(index: number, value: string) {
+    parts[index] = value
+    change(parts.join(':'))
+  }
+  return (
+    <div className="space-y-3">
+      <SwitchRow title="Desain kartu">
+        <Switch aria-label="Desain kartu" checked={!!draft.card_style} onCheckedChange={enabled => change(enabled ? defaults : '')} />
+      </SwitchRow>
+      {draft.card_style && (
+        <>
+          <div className={`relative h-[152px] overflow-hidden rounded-xl ${cardColor(draft.card_style)}`}>
+            <CardFace card={{ ...draft, account_name: draft.account_name || 'Nama rekening' }} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {styleChoices.map(({ label, choices }, index) => {
+              const items = Object.entries(choices).map(([value, label]) => ({ value, label }))
+              return (
+                <Field key={label} id={`style-${index}`} label={label}>
+                  <Select items={items} value={parts[index]} onValueChange={value => value && update(index, value)}>
+                    <SelectTrigger id={`style-${index}`} className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )
+            })}
+          </div>
+          <SwitchRow title="Ikon nirsentuh">
+            <Switch aria-label="Ikon nirsentuh" checked={parts[3] === 'on'} onCheckedChange={v => update(3, v ? 'on' : 'off')} />
+          </SwitchRow>
+        </>
+      )}
+    </div>
+  )
+}
 
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: 'bank', label: 'Bank' },
@@ -131,9 +180,15 @@ export function AccountsSettings({ token, accounts, onSaved, onError }: Props) {
                   </Field>
                 </div>
               )}
+              {draft.account_type === 'credit_card' && draft.account_id && (
+                <BillingSettings token={token} draft={draft} set={set} onError={onError} />
+              )}
               <Field id="acc-inst" label="Institusi" hint="Opsional, misalnya BCA, Jago, GoTo.">
                 <Input id="acc-inst" maxLength={60} value={draft.institution ?? ''} onChange={e => set({ institution: e.target.value })} />
               </Field>
+              {['bank', 'credit_card', 'ewallet'].includes(draft.account_type ?? '') && (
+                <CardDesign draft={draft} change={card_style => set({ card_style })} />
+              )}
               <Field id="acc-aliases" label="Alias" hint="Sebutanmu di chat, pisahkan dengan koma. Harus unik antar rekening aktif.">
                 <Input id="acc-aliases" maxLength={400} value={draft.aliases ?? ''} onChange={e => set({ aliases: e.target.value })} placeholder="jago, kantong belanja, qris jago" />
               </Field>

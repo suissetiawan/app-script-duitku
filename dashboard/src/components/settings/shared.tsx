@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode, type Touch } from 'react'
+import { withinEditTap } from '@/lib/editTap'
 import { ChevronRight, Info } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -44,13 +45,35 @@ export function Field({ id, label, hint, tip, children, className }: {
 
 /** One settings item: name, one line of facts, and the whole row opens its form. */
 export function EditRow({ name, meta, inactive, onOpen }: { name: string; meta?: string; inactive?: boolean; onOpen: () => void }) {
+  const tap = useRef<Touch | null>(null)
   const line = [inactive && 'Nonaktif', meta].filter(Boolean).join(' · ')
   return (
     <li>
       <button
         type="button"
+        data-edit-row=""
         onClick={onOpen}
-        className="flex min-h-14 w-full items-center gap-3 px-(--card-spacing) py-2 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset active:bg-muted"
+        onTouchStart={event => {
+          tap.current = event.touches.length === 1 ? event.touches[0] : null
+        }}
+        onTouchMove={event => {
+          const start = tap.current
+          const current = event.touches[0]
+          if (!start || event.touches.length !== 1 || !withinEditTap(start, current)) {
+            tap.current = null
+          }
+        }}
+        onTouchCancel={() => { tap.current = null }}
+        onTouchEnd={event => {
+          const start = tap.current
+          tap.current = null
+          if (!start || !event.cancelable || event.touches.length) return
+          const end = event.changedTouches[0]
+          if (!withinEditTap(start, end)) return
+          event.preventDefault()
+          event.currentTarget.click()
+        }}
+        className="flex min-h-16 w-full touch-manipulation select-none items-center gap-3 px-(--card-spacing) py-2 text-left sm:min-h-14 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset active:bg-muted"
       >
         <span className="min-w-0 flex-1">
           <span className={cn('block truncate text-sm font-medium', inactive && 'text-muted-foreground')}>{name}</span>

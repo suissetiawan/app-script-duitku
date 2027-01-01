@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { CardStack } from './CardStack'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DetailDialog, OpenableHeader } from '@/components/DetailDialog'
@@ -107,6 +109,8 @@ function BillDetail({ bill, today, onSetup }: { bill: CreditCardBill; today: str
           </p>
         )}
         <Row label="Belanja siklus ini" value={<RupiahText amount={bill.cycle_charges ?? bill.running_amount} />} />
+        {!!bill.installment_due && <Row label="Cicilan berikutnya" value={<RupiahText amount={bill.installment_due} />} />}
+        {!!bill.deferred_principal && <Row label="Pokok setelahnya" value={<RupiahText amount={bill.deferred_principal} />} />}
         {(bill.prior_credit ?? 0) > 0 && (
           <Row label="Saldo lebih lalu" value={<>−<RupiahText amount={bill.prior_credit ?? 0} /></>} />
         )}
@@ -118,7 +122,7 @@ function BillDetail({ bill, today, onSetup }: { bill: CreditCardBill; today: str
             <span className="inline-flex items-center gap-1">
               {`Est. tagihan${bill.next_statement_date ? ` ${shortDate(bill.next_statement_date)}` : ''}`}
               <InfoTip label="Perhitungan tagihan berikutnya">
-                Pembelian setelah tanggal cetak terakhir s.d. hari ini, dikurangi pembayaran duluan atau saldo lebih sebelum tanggal cetak berikutnya.
+                Belanja sampai hari ini dan cicilan untuk cetakan berikutnya, dikurangi pembayaran awal dan saldo lebih.
               </InfoTip>
             </span>
           }
@@ -135,7 +139,9 @@ function BillDetail({ bill, today, onSetup }: { bill: CreditCardBill; today: str
 }
 
 interface Props {
+  accounts?: import('@/lib/types').OverviewAccount[]
   bills: CreditCardBills
+  onTransactions?: (id: string, name: string) => void
   /** Opens Pengaturan so the owner can set the statement day. */
   onSetup?: () => void
 }
@@ -145,57 +151,89 @@ interface Props {
  * from the arrow. A read-only view over transactions: repayments are transfers, so nothing here
  * adds to Pengeluaran.
  */
-export function CreditCardBillCard({ bills, onSetup }: Props) {
+export function CreditCardBillCard({ bills, accounts = [], onSetup, onTransactions }: Props) {
   const [open, setOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const cards = [
+    ...bills.cards.map(card => ({ ...card, card_style: accounts.find(a => a.account_id === card.account_id)?.card_style })),
+    ...accounts.filter(a => a.card_style && ['bank', 'ewallet'].includes(a.account_type))
+  ]
+  const index = Math.max(0, cards.findIndex(card => card.account_id === selectedId))
+  const selected = cards[index]
+  if (!selected) return null
   const bill = bills.cards[0]
-  if (!bill) return null
 
-  const owing = bill.remaining_statement > 0
-  const paid = bill.paid_since_statement
-  const paidPct = bill.statement_amount > 0 ? Math.min(100, Math.floor((paid * 100) / bill.statement_amount)) : 0
-  const hero = bill.configured ? (owing ? bill.remaining_statement : bill.running_amount) : bill.total_outstanding
-  const when = !bill.configured
+  const owing = bill?.remaining_statement > 0
+  const paid = bill?.paid_since_statement
+  const paidPct = bill?.statement_amount > 0 ? Math.min(100, Math.floor((paid * 100) / bill.statement_amount)) : 0
+  const hero = bill?.configured ? (owing ? bill.remaining_statement : bill.running_amount) : bill?.total_outstanding
+  const when = !bill?.configured
     ? 'Utang kartu'
     : owing
       ? (bill.due_date ? `Jatuh tempo ${shortDate(bill.due_date)}` : 'Sisa tagihan')
-      : `Berjalan${bill.next_statement_date ? `, cetak ${shortDate(bill.next_statement_date)}` : ''}`
+      : `Est. tagihan${bill.next_statement_date ? ` ${shortDate(bill.next_statement_date)}` : ''}`
 
   return (
     <Card className="h-full">
-      <OpenableHeader title="Tagihan kartu" onOpen={() => setOpen(true)} />
-      <CardContent className="flex flex-1 flex-col">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-2xl font-semibold tracking-tight tabular-nums"><RupiahText amount={hero} /></p>
-          <StatusChip bill={bill} />
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">{bills.cards.length > 1 && `${bill.account_name} · `}{when}</p>
-        {bill.configured && bill.statement_amount > 0 && (
-          <div className="mt-auto pt-4">
-            <Progress value={paidPct} aria-label={`Tagihan terbayar ${paidPct}%`} />
-            <div className="mt-2 flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-              <span>Dibayar <RupiahText amount={paid} /></span>
-              {owing && <span>Siklus ini <RupiahText amount={bill.cycle_charges ?? bill.running_amount} /></span>}
-            </div>
+      <OpenableHeader title={bill ? 'Tagihan kartu' : 'Kartu kamu'} onOpen={() => { setSelectedId(cards[0].account_id); setOpen(true) }} />
+      {bill ? <CardContent className="flex flex-1 flex-col">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-2xl font-semibold tracking-tight tabular-nums"><RupiahText amount={hero} /></p>
+            <StatusChip bill={bill} />
           </div>
-        )}
-      </CardContent>
+          <p className="mt-1 text-xs text-muted-foreground break-words">{bill.account_name} · {when}</p>
+          {bill.configured && bill.statement_amount > 0 && (
+            <div className="mt-auto pt-4">
+              <Progress value={paidPct} aria-label={`Tagihan terbayar ${paidPct}%`} />
+              <div className="mt-2 flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                <span>Dibayar <RupiahText amount={paid} /></span>
+                {owing && <span>Siklus ini <RupiahText amount={bill.cycle_charges ?? bill.running_amount} /></span>}
+              </div>
+            </div>
+          )}
+      </CardContent> : <CardContent>{cards.map(card => card.account_name).join(' · ')}</CardContent>}
 
       <DetailDialog
         open={open}
         onOpenChange={setOpen}
-        title="Tagihan kartu"
-        info="Dihitung dari pembelian dengan kartu. Pelunasan dicatat sebagai transfer ke akun kartu, jadi tidak dihitung sebagai pengeluaran dua kali."
+        title="Kartu kamu"
+        info={bill && 'Dihitung dari pembelian dengan kartu. Pelunasan dicatat sebagai transfer ke akun kartu, jadi tidak dihitung sebagai pengeluaran dua kali.'}
       >
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
+          <CardStack cards={cards} index={index} onSelect={setSelectedId} />
+          {onTransactions && (
+            <Button variant="outline" className="h-11 w-full justify-between sm:h-11"
+              onClick={() => onTransactions(selected.account_id, selected.account_name)}>
+              Transaksi kartu <ChevronRight aria-hidden="true" />
+            </Button>
+          )}
+          <div className="grid grid-cols-1">
+            {'account_type' in selected && (
+              <div className="col-start-1 row-start-1 space-y-2 rounded-lg border p-3">
+                <h3 className="break-words font-semibold">{selected.account_name}</h3>
+                <Row label="Jenis" value={selected.account_type === 'bank' ? 'Debit' : 'E-wallet'} />
+              </div>
+            )}
+            {bills.cards.map(card => (
+              <div
+                key={card.account_id}
+                aria-hidden={card.account_id !== selected.account_id}
+                className="col-start-1 row-start-1 min-w-0 aria-hidden:invisible"
+              >
+                <BillDetail
+                  bill={card}
+                  today={bills.today}
+                  onSetup={onSetup ? () => { setOpen(false); onSetup() } : undefined}
+                />
+              </div>
+            ))}
+          </div>
           {bills.cards.length > 1 && (
             <div className="space-y-0.5">
               <p className="text-2xl font-semibold tabular-nums"><RupiahText amount={bills.totals.total_outstanding} /></p>
-              <p className="text-xs text-muted-foreground">Total semua kartu</p>
+              <p className="text-xs text-muted-foreground">Total utang kredit</p>
             </div>
           )}
-          {bills.cards.map(c => (
-            <BillDetail key={c.account_id} bill={c} today={bills.today} onSetup={onSetup ? () => { setOpen(false); onSetup() } : undefined} />
-          ))}
         </div>
       </DetailDialog>
     </Card>

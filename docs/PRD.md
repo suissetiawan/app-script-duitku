@@ -110,6 +110,9 @@ The system shall show, per active `credit_card` account, what is still due on th
 - Purchases up to and including the statement day belong to that statement. The due date is the first `due_day` after the statement date (next month when `due_day` ≤ `statement_day`); days clamp to the month length.
 - Unpaid older bills carry forward; overpayment first covers the statement, then the running purchases, and is never shown as a negative amount.
 - A card without a statement day only reports its total debt and asks the owner to set the day.
+- The latest reconciled statement replaces the ledger balance through that date. Include same-day credits only when the owner confirms they posted after printing. Later cycles carry the net balance forward. Clearing reconciliation restores the ledger calculation.
+- An installment schedule replaces a confirmed credit-card purchase only in bill calculations. The original expense remains in its purchase period. The next bill includes the scheduled principal, the final installment uses the remaining principal, and later principal remains outstanding. Reversed purchases drop out. Interest and fees require separate confirmed transactions.
+
 ## 7. Data and business rules
 
 - `income`: increases income totals.

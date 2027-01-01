@@ -10,6 +10,16 @@ Cara merilis versi baru dijelaskan di [docs/HOW_TO.md](docs/HOW_TO.md#6-versioni
 
 ## [Unreleased]
 
+## [v1.10.0] - 2027-01-01
+
+### Ditambahkan
+- **Kartu kamu** menampilkan tumpukan kartu yang bisa digeser atau diketuk. Warna, logo, jaringan, dan ikon nirsentuh bisa diatur per rekening.
+- **Cocokkan tagihan** memakai nominal cetakan bank sebagai acuan dan bisa memperhitungkan pelunasan pada hari cetak.
+- **Cicilan** membagi pokok pembelian ke beberapa tagihan. Pengeluaran tetap tercatat satu kali saat pembelian.
+
+### Diperbaiki
+- Baris rekening dan kategori di HP lebih mudah diketuk saat jari sedikit bergeser.
+
 ## [v1.9.0] - 2026-12-26
 
 ### Ditambahkan

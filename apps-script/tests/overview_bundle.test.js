@@ -60,6 +60,44 @@ afterEach(() => {
 });
 
 describe('getOverview with coffee and card bills', () => {
+  test('January statement spans two payday periods and accounts for early payments', () => {
+    ReportService.deps.today = () => '2027-01-01';
+    sheets.Settings = sheet('Settings', ['setting_key', 'setting_value'], [['period_mode', 'payday'], ['payday_day', 26]]);
+    const rows = [
+      ['2026-11-20', 'expense', 500000, 'acc_cc', '', 'confirmed'],
+      ['2026-12-05', 'expense', 300000, 'acc_cc', '', 'confirmed'],
+      ['2026-12-27', 'expense', 150000, 'acc_cc', '', 'confirmed'],
+      ['2027-01-01', 'expense', 50000, 'acc_cc', '', 'confirmed']
+    ];
+    sheets.Transactions = sheet('Transactions', ['date', 'type', 'amount', 'account_id', 'to_account_id', 'status'], rows);
+    const overview = month => DashboardService.getOverview(token, { month, fresh: true });
+    const december = overview('2026-12');
+    const january = overview('2027-01');
+    assert.equal(january.period.from, '2026-12-26');
+    assert.equal(january.summary.summary.total_expense, 200000);
+    assert.deepEqual(december.card_bills, january.card_bills);
+    const bill = january.card_bills.cards[0];
+    assert.equal(bill.last_statement_date, '2026-12-04');
+    assert.equal(bill.next_statement_date, '2027-01-04');
+    assert.equal(bill.remaining_statement, 500000);
+    assert.equal(bill.running_amount, 500000);
+    rows.push(['2026-12-10', 'transfer', 500000, 'acc_bca', 'acc_cc', 'confirmed']);
+    const paid = overview('2027-01').card_bills.cards[0];
+    assert.equal(paid.remaining_statement, 0);
+    assert.equal(paid.running_amount, 500000);
+    rows.push(['2027-01-01', 'transfer', 500000, 'acc_bca', 'acc_cc', 'confirmed']);
+    const prepaid = overview('2027-01').card_bills.cards[0];
+    assert.equal(prepaid.cycle_charges, 500000);
+    assert.equal(prepaid.paid_early, 500000);
+    assert.equal(prepaid.running_amount, 0);
+    rows[4][0] = '2026-12-04';
+    const noPrintedBalance = overview('2027-01').card_bills.cards[0];
+    assert.equal(noPrintedBalance.statement_amount, 0);
+    assert.equal(noPrintedBalance.status, 'paid');
+    assert.equal(noPrintedBalance.cycle_charges, 500000);
+    assert.equal(noPrintedBalance.running_amount, 0);
+  });
+
   test('same numbers as the separate calls, for the running, a past and a future month', () => {
     ['2026-11', '2026-10', '2026-12'].forEach(month => {
       const o = DashboardService.getOverview(token, { month });

@@ -65,8 +65,13 @@ Verify transaction correctness, safe AI extraction, secure channel ingestion, id
 | TC044 | Overview in one call | `coffee` and `card_bills` equal the separate calls for running, past and future months; Transactions read once; a failing card is `null` and the page still loads; session required |
 | TC045 | Page cache | Fresh copy sends no request; save outdates only its own pages; an answer requested before a save never replaces a newer one; late answers after logout dropped; unsaved settings survive a background refresh |
 | TC046 | No message left without a reply | A stuck Gemini call is cut off within its budget and a fallback model is tried; an unexpected failure and an AI failure both send a chat reply without internal details; delivery is retried only after the Worker stopped waiting; a button answer is saved without AI; overdue questions in other threads become `expired` |
+| TC047 | Dashboard credit card stack | Swipe repeatedly from the same coordinates between configured and unconfigured cards. Dialog bounds and stack position stay fixed, including when scrolled. Only the selected details are visible and keyboard accessible. Tap a name or press Enter on a dot and check the transaction filter. Switching sends no request. A single card hides the pager. Zero cards omit the section. |
+
+On mobile, tap the name, whitespace and arrow in Rekening and Kategori. Each tap with up to 12 px movement should open one editor. Scrolling must keep it closed.
 
 ## 4. Channel tests
+
+Verify reconciled same-day payments once across a year boundary, early payments across payday periods, repeated saves, authorization, invalid plans, duplicate purchase IDs, final installment remainder, reversals and unchanged original expense.
 
 ### Slack
 - Valid signature accepted.

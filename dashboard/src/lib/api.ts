@@ -83,6 +83,8 @@ export const api = {
   settings: (token: string) => call<Settings>('getSettings', token),
   saveAccount: (token: string, input: Partial<Account>) =>
     saving(SETUP_PAGES, call<Account>('saveAccount', token, input)),
+  cardPurchases: (token: string, account_id: string) =>
+    call<{ items: Transaction[] }>('listTransactions', token, { account_id, type: 'expense', status: 'confirmed' }, { page: 1, pageSize: 10000 }),
   saveCategory: (token: string, input: Partial<Category>) =>
     saving(SETUP_PAGES, call<Category>('saveCategory', token, input)),
   budgets: (token: string, month: string) => call<Budget[]>('listBudgetSettings', token, month),

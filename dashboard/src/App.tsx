@@ -305,7 +305,14 @@ export default function App() {
                     periodConfig={periodConfig}
                     onError={handleError}
                   />
-                  {cardBills?.has_cards && <CreditCardBillCard bills={cardBills} onSetup={() => openView('settings')} />}
+                  {cardBills && (cardBills.has_cards || overview?.accounts?.some(a => a.card_style && ['bank', 'ewallet'].includes(a.account_type))) && (
+                    <CreditCardBillCard
+                      accounts={overview?.accounts}
+                      bills={cardBills}
+                      onSetup={() => openView('settings')}
+                      onTransactions={(id, name) => openTransactions({ account: { id, name } })}
+                    />
+                  )}
                   <AccountCard
                     budgets={summary?.account_budgets?.accounts}
                     amounts={summary?.expense_by_account}

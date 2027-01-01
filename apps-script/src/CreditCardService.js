@@ -115,7 +115,7 @@ function _ccEvents(cardId, txns, today) {
     if (!Number.isInteger(t.amount) || t.amount <= 0) return;
     const date = String(t.date || '').slice(0, 10);
     if (!date || date > today) return;
-    if (t.type === 'expense' && t.account_id === cardId) events.push({ date, charge: t.amount, credit: 0 });
+    if (t.type === 'expense' && t.account_id === cardId) events.push({ date, charge: t.amount, credit: 0, purchase: t.transaction_id });
     else if (t.type === 'income' && t.account_id === cardId) events.push({ date, charge: 0, credit: t.amount });
     else if (t.type === 'transfer' && t.account_id === cardId && t.to_account_id !== cardId) events.push({ date, charge: t.amount, credit: 0 });
     else if (t.type === 'transfer' && t.to_account_id === cardId && t.account_id !== cardId) events.push({ date, charge: 0, credit: t.amount });
@@ -167,15 +167,42 @@ const CreditCardService = {
 
     const last = _ccLastStatement(today, statementDay);
     const next = _ccNextStatement(last, statementDay);
-    const balanceAtLast = opening + sum(charge, null, last) - sum(credit, null, last);
+    const plans = account.installments ? JSON.parse(account.installments) : [];
+    let installmentDue = 0;
+    let deferred = 0;
+    for (const plan of plans) {
+      const purchase = events.find(e => e.purchase === plan.transaction_id);
+      if (!purchase || purchase.charge <= plan.monthly * (plan.months - 1)) continue;
+      const [year, month] = plan.first.split('-').map(Number);
+      const first = _ccYmd(year, month, statementDay);
+      if (purchase.date > first) continue;
+      const principal = purchase.charge;
+      purchase.charge = 0;
+      for (let i = 0; i < plan.months; i++) {
+        const target = _ccShiftMonth(year, month, i);
+        const date = _ccYmd(target.year, target.month, statementDay);
+        const amount = i === plan.months - 1 ? principal - plan.monthly * i : plan.monthly;
+        if (date <= last) events.push({ date, charge: amount, credit: 0 });
+        else if (date === next) installmentDue += amount;
+        else deferred += amount;
+      }
+    }
+    const check = account.statement_check ? JSON.parse(account.statement_check) : null;
+    const anchor = check && check.date <= last ? check : null;
+    const sameDayPaid = anchor?.includePayments
+      ? events.reduce((total, event) => total + (event.date === anchor.date ? event.credit : 0), 0) : 0;
+    const atAnchor = anchor?.date === last;
+    const balanceAtLast = anchor
+      ? anchor.amount - (atAnchor ? 0 : sameDayPaid) + sum(charge, anchor.date, last) - sum(credit, anchor.date, last)
+      : opening + sum(charge, null, last) - sum(credit, null, last);
     const statement = Math.max(0, balanceAtLast);
     const creditBalance = Math.max(0, -balanceAtLast);
-    const paidAfter = sum(credit, last, today);
+    const paidAfter = sum(credit, last, today) + (atAnchor ? sameDayPaid : 0);
     const chargedAfter = sum(charge, last, today);
     const remaining = Math.max(0, statement - paidAfter);
     const excess = Math.max(0, paidAfter - statement);
-    const running = Math.max(0, chargedAfter - excess - creditBalance);
-    const overpaid = Math.max(0, excess + creditBalance - chargedAfter);
+    const running = Math.max(0, chargedAfter + installmentDue - excess - creditBalance);
+    const overpaid = Math.max(0, excess + creditBalance - chargedAfter - installmentDue);
     const cycleStart = today > last ? _ccAddDays(last, 1) : null;
 
     const dueDate = dueDay ? _ccDueDate(last, statementDay, dueDay) : null;
@@ -197,7 +224,9 @@ const CreditCardService = {
       paid_since_statement: Math.min(paidAfter, statement),
       remaining_statement: remaining,
       running_amount: running,
-      total_outstanding: remaining + running,
+      total_outstanding: remaining + running + Math.max(0, deferred - overpaid),
+      installment_due: installmentDue,
+      deferred_principal: deferred,
       cycle_start_date: cycleStart,
       cycle_charges: chargedAfter,
       paid_early: excess,

@@ -356,6 +356,80 @@ describe('saveAccount card settings', () => {
   const save = (o) => saveAccount(token, Object.assign({ account_id: 'acc_cc', account_name: 'Kartu BCA', account_type: 'credit_card' }, o));
   const row = () => repos.Accounts.findById('acc_cc');
 
+  test('reconciles a paid statement once and rolls the net estimate into January', () => {
+    const statement_check = { date: '2025-12-04', amount: 900000, includePayments: true };
+    purchase('2025-11-26', 110000);
+    repay('2025-12-04', 900000);
+    purchase('2025-12-25', 510000);
+    repay('2025-12-09', 75000);
+    repay('2025-12-13', 35000);
+    save({ statement_check });
+    save({ statement_check });
+    today = '2026-01-01';
+    const c = only();
+    assert.equal(c.statement_amount, 900000);
+    assert.equal(c.remaining_statement, 0);
+    assert.equal(c.running_amount, 400000);
+    today = '2026-01-04';
+    assert.equal(only().statement_amount, 400000);
+    save({ statement_check: '' });
+    assert.equal(only().statement_amount, 0);
+  });
+
+  test('bills principal once per statement and preserves the purchase', () => {
+    purchase('2026-12-10', 1000000);
+    const plan = { transaction_id: 't1', first: '2027-01', months: 3, monthly: 333333 };
+    save({ installments: [plan] });
+    save({ installments: [plan] });
+    today = '2027-01-01';
+    assert.equal(only().running_amount, 333333);
+    assert.equal(only().total_outstanding, 1000000);
+    today = '2027-01-04';
+    assert.equal(only().statement_amount, 333333);
+    assert.equal(only().running_amount, 333333);
+    today = '2027-02-04';
+    assert.equal(only().running_amount, 333334);
+    today = '2027-03-04';
+    assert.equal(only().statement_amount, 1000000);
+    assert.equal(only().running_amount, 0);
+    assert.equal(repos.Transactions.list({})[0].amount, 1000000);
+    for (const bad of [[plan, plan], [{ ...plan, months: 1 }], [{ ...plan, first: '2026-12' }], [{}]]) {
+      assert.throws(() => save({ installments: bad }), /INVALID_SETTINGS/);
+    }
+    repos.Transactions.markReversed('t1', 'r1', 'test');
+    assert.equal(only().total_outstanding, 0);
+  });
+
+  test('rejects incomplete and unauthorized reconciliations', () => {
+    const statement_check = { date: '2026-11-04', amount: 10000, includePayments: false };
+    for (const bad of [{}, { ...statement_check, amount: null }, { ...statement_check, date: '2026-11-05' }]) {
+      assert.throws(() => save({ statement_check: bad }), /INVALID_SETTINGS/);
+    }
+    assert.throws(() => saveAccount('nope', { statement_check }), /UNAUTHORIZED|LOGIN_NOT_CONFIGURED|session|token/i);
+  });
+
+  for (const issuer of ['jago', 'blu']) {
+    test(`saves the ${issuer} debit card design`, () => {
+      const card_style = `auto:${issuer}:none:off`;
+      saveAccount(token, { account_id: 'acc_bca', account_name: 'Debit', account_type: 'bank', card_style });
+      assert.equal(repos.Accounts.findById('acc_bca').card_style, card_style);
+    });
+  }
+
+  test('persists only supported card designs and preserves them across billing edits', () => {
+    const card_style = 'auto:bca:visa:on';
+    save({ card_style });
+    save({ card_style });
+    save({ statement_day: 5 });
+    assert.equal(row().card_style, card_style);
+    for (const invalid of [null, 12, 'sage:bca', 'sage:url:visa:on', 'sage:bca:fake:on']) {
+      assert.throws(() => save({ card_style: invalid }), /INVALID_SETTINGS/);
+    }
+    assert.equal(row().statement_day, 5);
+    save({ card_style: '' });
+    assert.equal(row().card_style, '');
+  });
+
   test('saves statement day, due day and opening balance, with an audit entry', () => {
     save({ statement_day: '4', due_day: 24, opening_balance: '250000' });
     assert.equal(row().statement_day, 4);

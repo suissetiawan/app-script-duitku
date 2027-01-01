@@ -227,6 +227,8 @@ export interface CoffeeStats {
 export type CreditCardStatus = 'unconfigured' | 'paid' | 'upcoming' | 'due_soon' | 'overdue'
 
 export interface CreditCardBill {
+  installment_due?: number
+  deferred_principal?: number
   account_id: string
   account_name: string
   institution: string
@@ -262,6 +264,7 @@ export interface CreditCardBills {
 }
 
 export interface OverviewAccount {
+  card_style?: string
   account_id: string
   account_name: string
   account_type: AccountType | string
@@ -309,6 +312,9 @@ export interface AppInfo {
 export type AccountType = 'bank' | 'cash' | 'credit_card' | 'ewallet' | 'investment' | 'other'
 
 export interface Account {
+  statement_check?: '' | { date: string; amount: number | null; includePayments: boolean }
+  installments?: '' | { transaction_id: string; first: string; months: number; monthly: number }[]
+  card_style?: string
   account_id: string
   account_name: string
   account_type: AccountType

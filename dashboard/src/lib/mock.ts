@@ -1,5 +1,5 @@
 import type {
-  Account, AppInfo, Budget, Category, CoffeePurchase, CoffeeStats, CreditCardBills, DashboardSummary,
+  Account, AppInfo, Budget, Category, CoffeePurchase, CoffeeStats, CreditCardBill, CreditCardBills, DashboardSummary,
   DebtInput, DebtPayment, DebtPaymentInput, DebtRecord, DebtsView,
   MonthlyReview, NotificationSettings, Overview, PeriodConfig, Report,
   Settings, Transaction, TransactionInput
@@ -8,6 +8,7 @@ import { periodForDate, periodRange, shiftDateYmd } from './format'
 
 // Synthetic data for local UI development only (npm run dev). Never real finances.
 const txns: Transaction[] = [
+  { transaction_id: 'demo_cc', date: '2026-11-12', type: 'expense', amount: 450000, description: 'Kursi kerja', category_id: 'cat_subs', category_name: 'Langganan', account_id: 'acc_cc_bca', account_name: 'Kartu BCA', status: 'confirmed' },
   { transaction_id: 't1', date: '2026-11-27', type: 'expense', amount: 45000, description: 'Makan siang', category_id: 'cat_food', category_name: 'Food & Beverage', account_id: 'acc_bca_debit', account_name: 'BCA Debit', status: 'confirmed' },
   { transaction_id: 't2', date: '2026-11-26', type: 'expense', amount: 18000, description: 'Kopi susu', category_id: 'cat_food', category_name: 'Food & Beverage', account_id: 'acc_gopay', account_name: 'GoPay', status: 'confirmed' },
   { transaction_id: 't3', date: '2026-11-25', type: 'income', amount: 9300000, description: 'Gaji November', category_id: 'cat_salary', category_name: 'Salary', account_id: 'acc_bca_debit', account_name: 'BCA Debit', status: 'confirmed' },
@@ -20,7 +21,10 @@ const accounts: Account[] = [
   { account_id: 'acc_cash', account_name: 'Cash', account_type: 'cash', aliases: 'tunai, cash', is_active: true },
   { account_id: 'acc_bca_debit', account_name: 'BCA Debit', account_type: 'bank', institution: 'BCA', aliases: 'bca, m-bca, qris bca', is_active: true },
   { account_id: 'acc_gopay', account_name: 'GoPay', account_type: 'ewallet', aliases: 'gopay', ai_notes: 'Dipakai untuk ojek dan jajan', is_active: true },
-  { account_id: 'acc_cc_bca', account_name: 'Kartu BCA', account_type: 'credit_card', institution: 'BCA', aliases: 'kartu bca, cc bca', statement_day: 4, due_day: 1, opening_balance: '', is_active: true },
+  { account_id: 'acc_cc_bca', account_name: 'Kartu BCA', card_style: 'auto:bca:visa:on', account_type: 'credit_card', institution: 'BCA', aliases: 'kartu bca, cc bca', statement_day: 4, due_day: 1, opening_balance: '', is_active: true },
+  { account_id: 'acc_cc_demo', account_name: 'Kartu Demo', card_style: 'auto:bni:mastercard:on', account_type: 'credit_card', opening_balance: '', is_active: true },
+  { account_id: 'acc_cc_travel', account_name: 'Kartu Liburan', card_style: 'auto:mandiri:visa:off', account_type: 'credit_card', is_active: true },
+  { account_id: 'acc_cc_daily', account_name: 'Kartu Harian', card_style: 'auto:bri:mastercard:on', account_type: 'credit_card', is_active: true },
   { account_id: 'acc_old', account_name: 'Rekening Lama', account_type: 'bank', is_active: false }
 ]
 const categories: Category[] = [
@@ -143,7 +147,7 @@ export const mockApi = {
       const date = shiftDateYmd(range.from, i)
       return { date, amount: dailyTotals[date] || 0 }
     })
-    const activeAccounts = accounts.filter(a => a.is_active).map(({ account_id, account_name, account_type }) => ({ account_id, account_name, account_type }))
+    const activeAccounts = accounts.filter(a => a.is_active).map(({ account_id, account_name, account_type, card_style }) => ({ account_id, account_name, account_type, card_style }))
     const activeCategories = categories.filter(c => c.is_active).map(({ category_id, category_name, category_type }) => ({ category_id, category_name, category_type }))
     const isCurrent = month === periodForDate('2026-11-28', periodConfig)
     const daysCounted = isCurrent ? Math.min(range.days, 28) : range.days
@@ -250,6 +254,8 @@ export const mockApi = {
     if (i >= 0) accounts[i] = row; else accounts.push(row)
     return delay(row)
   },
+  listTransactions: (_t: string, filters: { account_id: string }) =>
+    delay({ items: txns.filter(t => t.account_id === filters.account_id && t.type === 'expense' && t.status === 'confirmed') }),
   saveCategory: (_t: string, input: Partial<Category>) => {
     const i = categories.findIndex(c => c.category_id === input.category_id)
     const row = { ...(i >= 0 ? categories[i] : { category_id: `cat_${Date.now()}` }), ...input } as Category
@@ -317,12 +323,12 @@ export const mockApi = {
   getCreditCardBills: (): Promise<CreditCardBills> => {
     const card = accounts.find(a => a.account_id === 'acc_cc_bca')
     const configured = !!card && Number(card.statement_day) > 0
-    const bill = {
+    const bill: CreditCardBill = {
       account_id: 'acc_cc_bca', account_name: 'Kartu BCA', institution: 'BCA', configured,
       statement_day: Number(card?.statement_day) || 0, due_day: Number(card?.due_day) || 0, opening_balance: 0,
       last_statement_date: configured ? '2026-11-04' : null, next_statement_date: configured ? '2026-12-04' : null,
       due_date: configured ? '2026-12-01' : null, days_to_due: configured ? 3 : null,
-      status: configured ? 'due_soon' as const : 'unconfigured' as const,
+      status: configured ? 'due_soon' : 'unconfigured',
       statement_amount: configured ? 1850000 : 0, paid_since_statement: configured ? 500000 : 0,
       remaining_statement: configured ? 1350000 : 0, running_amount: 450000,
       total_outstanding: configured ? 1800000 : 450000,
@@ -332,9 +338,26 @@ export const mockApi = {
       prior_credit: 0,
       overpaid_amount: 0
     }
+    const cards = card?.is_active && card.account_type === 'credit_card' ? [bill] : []
+    for (const demo of accounts) {
+      if (demo === card || !demo.is_active || demo.account_type !== 'credit_card') continue
+      const statementDay = Number(demo.statement_day) || 0
+      cards.push({
+        account_id: demo.account_id, account_name: demo.account_name, institution: demo.institution ?? '',
+        configured: statementDay > 0, statement_day: statementDay, due_day: Number(demo.due_day) || 0, opening_balance: 0,
+        last_statement_date: null, next_statement_date: null, due_date: null, days_to_due: null,
+        status: statementDay > 0 ? 'paid' : 'unconfigured', statement_amount: 0, paid_since_statement: 0, remaining_statement: 0,
+        running_amount: 0, total_outstanding: 0
+      })
+    }
+    const first = cards[0]
     return delay({
-      today: '2026-11-28', has_cards: true, cards: [bill],
-      totals: { remaining_statement: bill.remaining_statement, running_amount: bill.running_amount, total_outstanding: bill.total_outstanding }
+      today: '2026-11-28', has_cards: cards.length > 0, cards,
+      totals: {
+        remaining_statement: first?.remaining_statement ?? 0,
+        running_amount: first?.running_amount ?? 0,
+        total_outstanding: first?.total_outstanding ?? 0
+      }
     })
   },
   getCoffeeStats: (_t: string, f: { month?: string } = {}): Promise<CoffeeStats> => {

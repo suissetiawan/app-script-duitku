@@ -225,6 +225,10 @@ Owner authentication (MVP, single owner): the Web App is deployed with access "A
 
 ## 7. Use case contracts
 
+For credit cards, saveAccount accepts statement_check {date, amount, includePayments} or an empty string to clear, and installments [{transaction_id, first (YYYY-MM), months (2–120), monthly (integer rupiah)}] or [] to clear. getSettings returns parsed values. Omitted fields preserve saved settings. getCreditCardBills and overview add installment_due (included in running_amount) and deferred_principal (later installments). Total outstanding includes deferred principal net of excess credit.
+
+Optional `Accounts.card_style` is returned by getSettings and included when set in getOverview.accounts. saveAccount accepts an empty string to reset or four colon-separated options: auto/slate/sage/peach/cloud, none/bca/jago/blu/mandiri/bni/bri/cimb/gopay/ovo/dana/shopeepay, none/visa/mastercard/gpn, on/off. Omission preserves the previous value on eligible accounts. Saving creates the column on legacy sheets. These choices only control presentation.
+
 ### processEvent
 Input: authenticated normalized event.  
 Output:

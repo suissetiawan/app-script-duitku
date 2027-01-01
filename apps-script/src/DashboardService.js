@@ -349,7 +349,10 @@ function getOverview(token, filters = {}) {
   const isRowActive = (r) => !('is_active' in r) || r.is_active === true || String(r.is_active).toUpperCase() === 'TRUE';
   const activeAccountRows = accounts.filter(isRowActive);
   const activeAccounts = activeAccountRows
-    .map(a => ({ account_id: a.account_id, account_name: a.account_name, account_type: a.account_type || 'other' }));
+    .map(a => ({
+      account_id: a.account_id, account_name: a.account_name, account_type: a.account_type || 'other',
+      ...(a.card_style ? { card_style: a.card_style } : {})
+    }));
   const activeCategories = categories
     .filter(isRowActive)
     .map(c => ({ category_id: c.category_id, category_name: c.category_name, category_type: c.category_type || 'expense' }));

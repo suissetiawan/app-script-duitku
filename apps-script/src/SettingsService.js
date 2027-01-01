@@ -110,6 +110,8 @@ function _audit(repos, type, id, created, before, after) {
 
 function _strip(row) {
   const out = Object.assign({}, row);
+  if (out.statement_check) out.statement_check = JSON.parse(out.statement_check);
+  if (out.installments) out.installments = JSON.parse(out.installments);
   delete out._rowNumber;
   return out;
 }
@@ -174,9 +176,56 @@ const SettingsService = {
       const now = new Date().toISOString();
       const existing = all.find(a => a.account_id === id);
       const card = _cardFields(input, type, existing);
-      if (Object.keys(card).length && typeof repos.Accounts.ensureColumns === 'function') {
-        repos.Accounts.ensureColumns(CARD_COLUMNS); // older sheets get the new columns on first save
+      if (type === 'credit_card' && input.statement_check !== undefined) {
+        const check = input.statement_check;
+        if (check !== '') {
+          if (!check || typeof check.date !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(check.date) ||
+              !Number.isSafeInteger(check.amount) || check.amount < 0 || check.amount > 10000000000 ||
+              typeof check.includePayments !== 'boolean') throw new SettingsError('Lengkapi tanggal dan nominal tagihan.');
+          const [year, month, day] = check.date.split('-').map(Number);
+          const statementDay = Number(card.statement_day ?? existing?.statement_day);
+          if (!statementDay || day !== Math.min(statementDay, new Date(Date.UTC(year, month, 0)).getUTCDate()) ||
+              check.date > utils.Dates.todayDate()) throw new SettingsError('Pilih tanggal cetak yang sudah lewat.');
+        }
+        fields.statement_check = check === '' ? '' : JSON.stringify({ date: check.date, amount: check.amount, includePayments: check.includePayments });
+      } else if (type !== 'credit_card' && existing?.statement_check) fields.statement_check = '';
+      if (type === 'credit_card' && input.installments !== undefined && input.installments !== '') {
+        const plans = input.installments;
+        if (!Array.isArray(plans) || plans.length > 100) throw new SettingsError('Maksimal 100 cicilan per kartu.');
+        const day = Number(card.statement_day ?? existing?.statement_day);
+        const purchases = new Map(plans.length ? repos.Transactions.list({ account_id: id, type: 'expense', status: 'confirmed' })
+          .map(t => [t.transaction_id, t]) : []);
+        const saved = plans.map(plan => {
+          const purchase = plan && purchases.get(plan.transaction_id);
+          if (!purchase || purchase.account_id !== id || !day) throw new SettingsError('Pilih pembelian yang berbeda dan isi tanggal cetak.');
+          purchases.delete(plan.transaction_id);
+          const { first, months, monthly } = plan;
+          if (typeof first !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(first) ||
+              !Number.isInteger(months) || months < 2 || months > 120 ||
+              !Number.isSafeInteger(monthly) || monthly < 1 || monthly * (months - 1) >= purchase.amount) {
+            throw new SettingsError('Periksa bulan pertama, tenor, dan nominal cicilan.');
+          }
+          const [year, month] = first.split('-').map(Number);
+          const printDay = Math.min(day, new Date(Date.UTC(year, month, 0)).getUTCDate());
+          if (first + '-' + String(printDay).padStart(2, '0') < purchase.date) throw new SettingsError('Cicilan pertama mendahului pembelian.');
+          return { transaction_id: purchase.transaction_id, first, months, monthly };
+        });
+        fields.installments = saved.length ? JSON.stringify(saved) : '';
+      } else if (type !== 'credit_card' && existing?.installments) fields.installments = '';
+      const supportsStyle = ['credit_card', 'bank', 'ewallet'].includes(type);
+      if (supportsStyle && input.card_style !== undefined) {
+        const style = input.card_style;
+        const valid = /^(auto|slate|sage|peach|cloud):(none|bca|jago|blu|mandiri|bni|bri|cimb|gopay|ovo|dana|shopeepay):(none|visa|mastercard|gpn):(on|off)$/;
+        if (typeof style !== 'string' || (style && !valid.test(style))) {
+          throw new SettingsError('Pilih desain kartu yang tersedia.');
+        }
+        fields.card_style = style;
+      } else if (!supportsStyle && existing && existing.card_style) {
+        fields.card_style = '';
       }
+      const columns = ['statement_check', 'installments', 'card_style'].filter(key => fields[key] !== undefined);
+      if (Object.keys(card).length) columns.push(...CARD_COLUMNS);
+      if (columns.length && typeof repos.Accounts.ensureColumns === 'function') repos.Accounts.ensureColumns(columns);
       const entity = Object.assign({ account_id: id, updated_at: now }, fields, card);
       if (!existing) {
         entity.created_at = now;

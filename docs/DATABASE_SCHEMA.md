@@ -65,6 +65,9 @@ Constraints:
 | statement_day | integer | no | `credit_card` only: day of month (1–31) the statement is printed. Purchases up to and including it belong to that statement. Blank = bills not tracked |
 | due_day | integer | no | `credit_card` only: day of month (1–31) the bill is due; not after `statement_day` means next month. Needs `statement_day` |
 | opening_balance | integer | no | `credit_card` only: debt in integer rupiah from before Numi started recording. Repayments recorded in Numi reduce it |
+| card_style | string | no | Display preference for bank, ewallet and credit_card accounts. Format: color:issuer:network:contactless. Blank uses defaults. |
+| statement_check | JSON | no | Latest bank statement anchor: date, amount in rupiah, includePayments flag for credits posted after printing on that date. |
+| installments | JSON | no | Card purchase schedules keyed by transaction_id, with first statement month, months and monthly principal in rupiah. |
 
 Do not store full account numbers, card numbers, PINs, CVVs, passwords, or OTPs.
 
